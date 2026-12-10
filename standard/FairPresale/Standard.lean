@@ -475,8 +475,9 @@ def H1 : Prop := ∀ pid s s' as, Run P pid s s' as → H1.Body A pid s s' as
 while it is announced (the protocol's allocation with it), nothing once reclaimed (all back to the launcher), and
 after Finalize the contributors' tokens not yet claimed and the team's not yet paid. In every step that changes a
 launch's state or its token counters, its vault is in the step, and its balance less what it owes in tokens does
-not go down. So no token leaves the vault for the protocol, or anyone, but as the slots say: Finalize (F6, H1),
-claims (F3), the team (F12), Reclaim (F10). -/
+not go down (the step into RECLAIMED, which returns the whole vault to the launcher, is F10's). So no token leaves
+the vault for the protocol, or anyone, but as the slots say: Finalize (F6, H1), claims (F3), the team (F12),
+Reclaim (F10). -/
 def owedTokens (A : Adapter) (s : SvmState) (l : AccountView) : Nat :=
   if byte s l A.stateAt = A.announcedState then
     word s l A.presaleAt + word s l A.poolTokensAt + word s l A.teamTokensAt + word s l A.protoTokensAt
@@ -486,6 +487,7 @@ def owedTokens (A : Adapter) (s : SvmState) (l : AccountView) : Nat :=
 
 def H2.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → IsLaunch A pid s' l →
+    byte s' l A.stateAt ≠ A.reclaimedState →
     (byte s' l A.stateAt ≠ byte s l A.stateAt ∨ word s' l A.claimedAt ≠ word s l A.claimedAt ∨
       word s' l A.teamClaimedAt ≠ word s l A.teamClaimedAt) →
     ∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧
@@ -497,7 +499,8 @@ def H2 : Prop := ∀ pid s s' as, Run P pid s s' as → H2.Body A pid s s' as
 receipt of a SOL launch (the data `refundSol`, the accounts launch, receipt, contributor), when the launch is
 refundable (not finalized, and the window closed with the soft cap missed or the deadline passed), whoever sends
 it: the run succeeds and the contributor gets exactly the receipt's amount and its lamports. Hypotheses: the
-launch is writable and holds the amount (F8a gives it), the counters do not overflow. -/
+launch is writable and holds the amount, and its counters cover the receipt (F8a, F8b give both on every chain the
+program reaches), no balance overflows. -/
 def F8r (refundSol : UInt8) : Prop :=
   ∀ pid s (l r o : AccountView) ix len pidp, Laid s pid [l, r, o] ix len pidp →
     len = 1 → s.mem ix = refundSol → l ≠ r → r ≠ o → l ≠ o → IsLaunch A pid s l → isSol A s l → ReceiptOf A pid s l r →
@@ -507,7 +510,7 @@ def F8r (refundSol : UInt8) : Prop :=
       word s l A.deadlineAt ≤ s.unixTimestamp.toNat) →
     word s r A.rAmountAt ≤ lamports s l →
     lamports s o + word s r A.rAmountAt + lamports s r < 2 ^ 64 →
-    paidBackOf A s l + word s r A.rAmountAt < 2 ^ 64 → 1 ≤ word s l A.openAt →
+    paidBackOf A s l + word s r A.rAmountAt ≤ raisedOf A s l → 1 ≤ word s l A.openAt →
     ∃ s', P [l, r, o] ix len pidp s = .ok () s' ∧
       lamports s' o = lamports s o + word s r A.rAmountAt + lamports s r ∧ ¬ IsReceipt A pid s' r
 

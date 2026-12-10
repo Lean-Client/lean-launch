@@ -1,7 +1,150 @@
-# Fair presale launchpad in Lean: design (draft 1, 2026-12-10)
+# Fair presale launchpad in Lean: design (draft 2, 2026-12-10)
 
-**Status: design only. Nothing here is built, deployed or proven.** Names are placeholders (§10): the launchpad is
-called "the launchpad", its program "the presale program", and its standard the **Fair Presale Standard v1**.
+**Status: built and tested in LiteSVM (README.md); source-level theorems in progress; nothing deployed.** Draft 1
+was design only; §A below records the owner's decisions and every place the build differs from draft 1, and wins
+where they disagree. Names are placeholders (§10): the launchpad is called "the launchpad", its program "the presale
+program", and its standard the **Fair Presale Standard v1**.
+
+## A. As built (2026-12-10): the owner's decisions and what changed
+
+### A.1 The owner's decisions
+
+| Question (§10) | Decision | Where |
+|---|---|---|
+| Notice | **1 day** (86,400 s) between Announce and the window, a build constant; the devnet builds use 60 s (and a 10-minute finalize window instead of 2 days). Times are unix seconds from the Clock sysvar, not slots | `Net.notice`, `Net.window` |
+| Team allocation | Allowed, **≤ 10% of supply**, vested **linearly over 182.5 days** from the pool's opening (Finalize), paid to a recipient fixed at Announce; visible in the launch account (amount, recipient, vesting length, opened, paid) | `teamClaim`, F5 (T1), F12 (T2) |
+| Currencies | **SOL and USDC**. SOL raises are the launch account's lamports; USDC raises sit in a quote vault the authority holds. USDC has a freeze authority: the no-stuck-funds slot holds for SOL launches, and for USDC launches **only if the issuer does not freeze** the quote vault or the destination (F8r states it so) | F8r |
+| Venues | **All three**, one build per venue: a frozen copy of the Lean AMM (build c4f6e7e8), Raydium CPMM, Meteora DAMM v2 | six builds |
+| Fee | **Exactly 5% of what is used**: `⌊used/20⌋/2` to the treasury, the rest of `⌊used/20⌋` to the buyback pot | F4 |
+| Tokenomics | An **allocation table** (≤ 6 entries: presale, pool, team, protocol) that must make the whole supply; the raise split 5% fee / pool share / rest to a pinned protocol; the **protocol handover** at Finalize after an on-chain frozen-and-hash check | §A.4, F5, H1, H2 |
+
+### A.2 What the build changed in draft 1, and why
+
+- **No bond, no tip.** The finalizer lends the authority the lamports the venue needs for its accounts' rent and
+  pool fee (a System transfer in the same transaction); what the venue does not spend goes back to the finalizer at
+  the end of Finalize, with the temporary wSOL account's rent. Fewer lamport paths to prove; anyone can still
+  finalize. (§1.3, §1.2 `bond`.)
+- **Claims are immediate**, one Claim per receipt pays the tokens and the part above the hard cap and closes the
+  receipt; no claim schedule for contributors (§10 question 6 was not decided; the team vests).
+- **Shares round so the vault always covers them.** A contributor gets `⌊amount·t_presale/raised⌋` tokens and
+  `⌊amount·(raised−used)/raised⌋` back. Draft 1's `used_i = ⌊amount·used/raised⌋`, back `amount − used_i`, rounds the
+  refund *up*, so the excess owed could exceed `raised − used` by up to one unit per receipt.
+- **The opening price is exact, not within ε.** Announce requires the pool's tokens to be `⌊t_presale·bps/10000⌋`
+  where `bps` is the pool's share of what is used (9,500 without a protocol, i.e. 19/20): the pool then opens at the
+  contributors' price to within rounding (tests: ratio 1.000000000 on the Lean AMM and CPMM, 0.9999999 on DAMM v2).
+- **Every movement is measured.** Each instruction reads, before its calls, every balance it will move, and ends by
+  requiring that exactly what it asked for moved (tokens and lamports). The proofs then need nothing of the token
+  programs or the venues but Agave's rule that a call cannot change an account the program owns.
+- **Dust.** At most one part in 100,000 of what the venue is offered may remain (`dust`). SOL: what the venue
+  left in the temporary wSOL account goes back with that account's rent to the finalizer, who paid it (draft 1 sent
+  it to the buyback pot, which would have broken F4's exactness by the rent). USDC: it stays in the quote vault.
+- **Token-2022 allow-list: metadata pointer and token metadata only** (types 18, 19), the extensions all three venues
+  accept permissionlessly (CPMM and DAMM v2 refuse group extensions); the farm allows 18–23.
+- **Accounts may repeat only where a token program's slot repeats another** (an SPL Token token on an SPL Token
+  quote): every other account of every instruction is a distinct entry.
+- **Guards the proof agents asked for:** contributions require that nothing was paid back; a refund or claim never
+  pays back more than `raised − paidBack (− used)`; claims require `used ≤ raised`; Finalize requires that nothing
+  was paid back; the vault's mint is re-checked after Announce's calls. Each excluded an unreachable state in which a
+  slot was false.
+- **Error codes, record layout, instruction data**: LeanLaunch/Program.lean's header is the reference (600-byte
+  launch, 80-byte receipt, 11 instructions).
+
+### A.3 The venues, re-read from their sources
+
+Draft 1's venue notes were written from memory. From `raydium-io/raydium-cp-swap` (3d69122) and `MeteoraAg/damm-v2`
+(bc7c433), and against the program ELFs dumped from mainnet:
+
+- **Raydium CPMM `initialize(init_amount_0, init_amount_1, open_time)`**: 20 accounts; Anchor discriminator
+  `afaf6d1f0d989bed`. The `creator` must sign, pays every account's rent **and** the pool fee (`create_pool_fee` of
+  the config, a System transfer into a wSOL account plus SyncNative), and is the **token owner** of both deposit
+  accounts: so the creator is the launch's authority (signed by seeds), funded by the finalizer. The pool is the PDA
+  `["pool", amm_config, token_0_mint, token_1_mint]` with `token_0 < token_1` by bytes; the LP mint
+  `["pool_lp_mint", pool]` (SPL Token, 9 decimals); LP `√(a·b) − 100` minted to the creator's **associated** token
+  account (created by the call); the 100 are never minted. Token-2022 mints are accepted permissionlessly only with
+  transfer-fee, metadata-pointer, metadata, interest-bearing or scaled-UI extensions. A pre-funded pool address is
+  handled (`create_or_allocate_account`); tested. The build pins config index 0 (`D4FPEru…`, 0.25%).
+- **Meteora DAMM v2**: draft 1's `initialize_pool` needs an admin-made config; the build uses
+  **`initialize_customizable_pool`** (no config; 19 accounts plus Anchor's event-CPI pair; discriminator
+  `14a1f118bdddb402`). The pool is `["cpool", max(mint_a, mint_b), min(…)]`: one per pair. The **position NFT's mint
+  must be a fresh keypair that signs** (not a PDA of ours), its account `["position_nft_account", nft_mint]`. `payer`
+  pays every rent and is the token owner of both deposit accounts (so: the authority, funded by the finalizer);
+  `creator` (the position's owner) is the authority too. Arguments: Borsh `InitializeCustomizablePoolParameters`
+  (fees, price range, liquidity u128, sqrt_price u128 Q64.64, activation, collect-fee mode); the build pins a flat 1%
+  base fee, the whole price range, activation now, fees in both tokens, and takes liquidity and sqrt_price from the
+  finalizer, measuring that both sides were taken but for the dust. `permanent_lock_position(liquidity u128)`
+  (discriminator `a5b07d06e7abbad5`) is signed by the NFT's owner. A circuit breaker sits in the event authority
+  account. Permissionless Token-2022 support: metadata, metadata pointer, transfer fee.
+- **Lean AMM**: OpenPool (by the finalizer, any time, a fresh keypair pool) then Deposit (by the launch); the first
+  deposit takes exactly what it is offered and locks 1,000 shares. The build requires a fresh pool of 1% fee.
+- **Program ids**: CPMM devnet is `DRaycpLY…` (not the mainnet id); its fee receiver and authority differ per
+  cluster. DAMM v2 has the same id on both.
+
+### A.4 Allocations and the protocol handover (owner's change, this pass)
+
+- **The table.** Announce takes up to six entries (kind, amount): presale buyers (pro rata), pool, team (≤ 10%, vested
+  as above), protocol. Amounts must total exactly the supply; every entry is copied into the launch account, and the
+  totals by kind are recorded (F5). Without a protocol the pool gets everything after the fee (95%).
+- **The raise split.** `fee = ⌊used/20⌋`; the pool's share `⌊used·bps/10000⌋` (`bps ≤ 9500`, fixed at Announce, and
+  the pool's tokens `⌊t_presale·bps/10000⌋` so that it opens at the contributors' price); the rest to the protocol.
+- **Pinning (Announce).** The launch records the protocol's program id, the SHA-256 of its bytes, the seeds (≤ 32
+  bytes) and bump, and computes on chain (`sol_sha256`) the address derived from them (`destination`): what Solana's
+  `create_program_address` computes, without its off-curve test (which only refuses some addresses; nobody holds a key
+  for either kind). Mint mode 1: the launcher sets the mint authority to the launch's authority before Announce
+  (instead of revoking it); Announce checks it is exactly that.
+- **The check (Finalize), before anything moves.** The pinned program is of the upgradeable loader with no upgrade
+  authority (its data account's option byte 0), or of the non-upgradeable loader v2; and the SHA-256 of its bytes (the
+  data account after its 45-byte header, or the v2 program's data) is the pinned one. Otherwise Finalize fails, and
+  refunds open at the deadline (tested). Cost: about 0.5 CU a byte (measured in LiteSVM: +27k CU for 50 KB, +52k for
+  100 KB, +102k for 200 KB, +152k for 300 KB; Finalize without a protocol: 14k CU on the Lean AMM build).
+- **The handover**, all measured: the protocol's tokens to a token account the destination holds; its share of the
+  raise (SOL to the destination's lamports, USDC to a token account it holds); the mint authority (mode 1) by
+  `SetAuthority` to the destination; the LP (LP mode 1) to a token account the destination holds instead of being
+  burned (Lean AMM: the finalizer makes that account; CPMM: the program makes the destination's associated account
+  through the ATA program, since the LP mint is created in the same instruction).
+- **Staged.** DAMM v2's position handover: its NFT account cannot exist before the pool, and the DAMM build has no
+  slot for the ATA program; that build refuses LP mode 1 at Announce for now. Loader v4 programs are refused.
+- **What it means.** The slots H1 and H2 say the handover goes only to the pinned, frozen program of the pinned bytes,
+  and nothing leaves the vault before Finalize; everything not handed over stays under F1–F12. What the protocol then
+  does with what it holds — including minting, when it holds the mint authority — is that program's own proven
+  property in the directory, or nothing at all: the no-mint-path property is a chain fact only in mode 0.
+
+### A.5 Worked example: an elastic-supply protocol
+
+A protocol that holds the mint authority and the LP and rebases the supply (or re-ranges the liquidity) toward a
+target price. Launched here with mint mode 1 and LP mode 1, it would be pinned by hash and frozen before Finalize.
+What it should prove in the directory, as slots of its own:
+
+1. **Bounded mint per epoch.** No step raises the supply by more than `δ ·` supply (or a fixed curve) per epoch,
+   and a mint happens only in the rebase instruction, at most once per epoch. (The analogue of the farm's P5.)
+2. **LP only re-deposited, never withdrawn to a wallet.** Every step that removes liquidity from the pool puts all of
+   it back into the same pool (or a pool of the same pair) in the same instruction; no token or LP leaves to an
+   account the protocol does not hold. (Custody, as Farm Safety's P2.)
+3. **No privileged key.** No instruction checks a signature other than for the caller's own funds; the rebase and
+   the re-range are anyone's to call, with no input that changes the outcome but the oracle's reading and the time.
+4. **Oracle reading bounded and permissionless.** The price it reads is a time-weighted price from a pool it names
+   at its deployment, over a window fixed in its build; the rebase acts on it within stated bounds.
+
+What such proofs **do not** cover: oracle manipulation (moving the pool's price over the window, with capital or
+in the same block), and economic soundness (whether the rebase converges, whether the target is sensible, reflexive
+runs). They are statements about what the code can do, not about what the market will do. The page says so.
+
+### A.6 Treasury: a proposal (the lean-proofs repository is unchanged)
+
+The existing treasury (`Treasury/Program.lean` there) has one SOL account, its config, whose lamports above `base`
+only its capped `Buyback` spends. So in this build the **buyback pot is the treasury config** (devnet:
+`G58N9r1a…`), which the existing Buyback spends as it is; the **treasury share** goes to a build constant address
+(devnet: the treasury admin `9eGyw8gb…`). The mainnet builds carry placeholders (README, "Before devnet").
+Two gaps want a treasury change, proposed here and not built:
+
+- **`ReserveInit`/`Reserve`**: a second SOL account of the treasury, not spent by Buyback, whose lamports leave only
+  into an open bounty of the official market (as `Fund` does for $LEAN). Then the treasury share goes there instead
+  of to a key.
+- **`BuybackToken`**: USDC launches pay their fee in USDC; the treasury cannot spend USDC today. Proposed: a USDC
+  account of the treasury's authority and a `BuybackToken` with the same caps (`max_in`, `interval`, `min_out`) that
+  swaps USDC → SOL → $LEAN (or USDC/$LEAN) through pinned pools, the program checking `min_out` itself. Until then
+  the USDC shares go to two token accounts fixed in the build.
+
+
 
 > **Legal review first.** A token presale is a token sale. Who may contribute, from where, what the token is
 > described as, and Lean Proofs taking a fee from each raise can all raise securities, money-transmission and

@@ -184,6 +184,21 @@ theorem keeps_rawLoad8 {pid : Key} {as : List AccountView} (p : UInt64) : Keeps 
 theorem keeps_rawLoad64 {pid : Key} {as : List AccountView} (p : UInt64) : Keeps pid as 0 (rawLoadU64 p) :=
   keeps_readOnly fun _ _ _ e => by cases e; rfl
 
+theorem keeps_dataLen {pid : Key} {as : List AccountView} (a : AccountView) : Keeps pid as 0 (AccountView.dataLen a) :=
+  keeps_readOnly fun _ _ _ e => by cases e; rfl
+theorem keeps_lamports {pid : Key} {as : List AccountView} (a : AccountView) :
+    Keeps pid as 0 (AccountView.lamports a) :=
+  keeps_readOnly fun _ _ _ e => by cases e; rfl
+theorem keeps_readDataU8 {pid : Key} {as : List AccountView} (a o : UInt64) :
+    Keeps pid as 0 (AccountView.readDataU8 a o) :=
+  keeps_readOnly fun _ _ _ e => by cases e; rfl
+theorem keeps_readDataU32 {pid : Key} {as : List AccountView} (a o : UInt64) :
+    Keeps pid as 0 (AccountView.readDataU32 a o) :=
+  keeps_readOnly fun _ _ _ e => by cases e; rfl
+theorem keeps_readDataU64 {pid : Key} {as : List AccountView} (a o : UInt64) :
+    Keeps pid as 0 (AccountView.readDataU64 a o) :=
+  keeps_readOnly fun _ _ _ e => by cases e; rfl
+
 /-- `stackAlloc n` (`n` a multiple of 8, at most the budget) gives the rest of the block a buffer of `n` bytes ending
 at most at `0x200001000`, and the budget less `n`. -/
 theorem keeps_alloc {pid : Key} {as : List AccountView} {B : Nat} {β : Type} {n : UInt64} {f : Ptr → SolanaM β}
@@ -230,20 +245,71 @@ theorem keeps_call {pid : Key} {as : List AccountView} (ix infos n seeds ns : UI
 macro "addr" : tactic => `(tactic| ((try simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.reduceMul,
   UInt64.reduceAdd, UInt64.reduceToNat, Nat.reducePow, ABI.accDataOffset] at *) <;> omega))
 
+theorem keeps_rawStore64 {pid : Key} {as : List AccountView} {p v : UInt64}
+    (h : p.toNat + 8 ≤ 0x400000000) : Keeps pid as 0 (rawStoreU64 p v) :=
+  Keeps.of_high fun s _ _ e => by cases e; exact ⟨above_w64 _ h, rfl, rfl, rfl⟩
+
+theorem writeBytes_fields (s : SvmState) (a : UInt64) (bs : List UInt8) :
+    (s.writeBytes a bs).cpiHandler = s.cpiHandler ∧ (s.writeBytes a bs).unixTimestamp = s.unixTimestamp ∧
+    (s.writeBytes a bs).stackSp = s.stackSp := by
+  induction bs generalizing s a with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | cons b bs ih => exact ih (s.writeU8 a b) (a + 1)
+
+/-- `sol_sha256` writes its 32 bytes at `r` only. -/
+theorem keeps_sha256 {pid : Key} {as : List AccountView} {v n r : UInt64} (h : r.toNat + 32 ≤ 0x400000000) :
+    Keeps pid as 0 (sysSha256 v n r) :=
+  Keeps.of_high fun s _ _ e => by
+    unfold sysSha256 at e
+    split at e
+    · cases e; exact ⟨fun _ _ => rfl, rfl, rfl, rfl⟩
+    · cases e
+      exact ⟨fun x hx => SvmState.writeBytes_mem_outside _ _ _ _ (by rw [Sha256.hash_length]; omega)
+        (Or.inr (by rw [Sha256.hash_length]; omega)), writeBytes_fields _ _ _⟩
+
+theorem keeps_pubkeyEq {pid : Key} {as : List AccountView} (p q : Ptr) : Keeps pid as 0 (pubkeyEq p q) :=
+  keeps_readOnly fun _ _ _ e => by rw [pubkeyEq_eq] at e; cases e; rfl
+
+theorem keeps_keyIs {pid : Key} {as : List AccountView} (p : Ptr) (w : Keys.W) : Keeps pid as 0 (keyIs p w) :=
+  keeps_readOnly fun _ _ _ e => by
+    simp only [keyIs, keyIs4, bind_apply, loadU64, rawLoadU64_apply, pure_apply] at e; cases e; rfl
+
+theorem keeps_ite {pid : Key} {as : List AccountView} {B : Nat} {α : Type} {c : Prop} [Decidable c]
+    {m n : SolanaM α} (hm : Keeps pid as B m) (hn : Keeps pid as B n) : Keeps pid as B (if c then m else n) := by
+  split <;> assumption
+
+/-- A block of budget `B` inside a block of budget `D`. -/
+theorem Keeps.bind_le {pid : Key} {as : List AccountView} {B D : Nat} {α β : Type} {m : SolanaM α}
+    {f : α → SolanaM β} (hm : Keeps pid as B m) (hf : ∀ a, Keeps pid as (D - B) (f a)) (h : B ≤ D) :
+    Keeps pid as D (m >>= f) :=
+  Keeps.mono (by omega) (hm.bind hf)
+
 /-- One step of a block that takes no stack: extended below (and by any file) with `macro_rules`. -/
 syntax "keeps_leaf" : tactic
 macro_rules | `(tactic| keeps_leaf) => `(tactic| first
   | exact keeps_call _ _ _ _ _ | exact keeps_pure _ | exact keeps_require _ _
   | exact keeps_load8 _ _ | exact keeps_load16 _ _ | exact keeps_load32 _ _ | exact keeps_load64 _ _
   | exact keeps_rawLoad8 _ | exact keeps_rawLoad64 _
+  | exact keeps_readOnly (requireKey_readOnly _ _ _) | exact keeps_readOnly (requireOwner_readOnly _ _ _)
+  | exact keeps_readOnly (requireSigner_readOnly _ _) | exact keeps_readOnly (requireWritable_readOnly _ _)
+  | exact keeps_dataLen _ | exact keeps_lamports _ | exact keeps_readDataU8 _ _ | exact keeps_readDataU32 _ _
+  | exact keeps_readDataU64 _ _
+  | exact keeps_pubkeyEq _ _ | exact keeps_keyIs _ _
   | exact keeps_store8 (by addr) | exact keeps_store16 (by addr) | exact keeps_store32 (by addr)
-  | exact keeps_store64 (by addr))
+  | exact keeps_store64 (by addr) | exact keeps_rawStore64 (by addr) | exact keeps_sha256 (by addr))
+
+/-- A step that is a block with its own budget (`Keeps.bind_le` with that block's lemma, or `Keeps.mono` at the
+end): extended below (and by any file) with `macro_rules`. -/
+syntax "keeps_block" : tactic
+macro_rules | `(tactic| keeps_block) => `(tactic| fail)
 
 /-- Prove `Keeps pid as B m` of a block `m` of stack buffers, stores, loads and calls (each `stackAlloc` takes its
 size from the budget). -/
 macro "keeps" : tactic => `(tactic| repeat any_goals (first
   | (with_reducible refine Keeps.mono (Nat.zero_le _) ?_; with_reducible keeps_leaf)
+  | with_reducible keeps_block
   | with_reducible refine keeps_alloc (by decide) (by decide) fun _ _ => ?_
+  | with_reducible refine keeps_ite ?_ ?_
   | with_reducible refine Keeps.bind0 ?_ fun _ => ?_))
 
 theorem keeps_writeMeta {pid : Key} {as : List AccountView} {p : Ptr} (acc : AccountView) (w sg : UInt8)
@@ -281,15 +347,39 @@ theorem keeps_dammParams {pid : Key} {as : List AccountView} {data : Ptr} (ix : 
     (h : data.toNat + 107 ≤ 0x400000000) : Keeps pid as 0 (dammParams data ix) := by
   unfold dammParams; keeps
 
+theorem keeps_copyKey {pid : Key} {as : List AccountView} {dst : Ptr} (src : Ptr) (h : dst.toNat + 32 ≤ 0x400000000) :
+    Keeps pid as 0 (copyKey dst src) := by
+  unfold copyKey; keeps
+
 macro_rules | `(tactic| keeps_leaf) => `(tactic| first
-  | exact keeps_invokeAuth _ _ _ _ _ _ _ _ (by addr) (by addr) | exact keeps_dammParams _ (by addr))
+  | exact keeps_copyKey _ (by addr) | exact keeps_invokeAuth _ _ _ _ _ _ _ _ (by addr) (by addr) | exact keeps_dammParams _ (by addr))
 
 /-- lean-svm's `TransferChecked` executor (the kit's copy). -/
 theorem keeps_cpiExecTC {pid : Key} {as : List AccountView} (tp : AccountView) (accs amt : UInt64) (dec : UInt8)
     (sig : Ptr) : Keeps pid as 344 (cpiExecTC tp accs amt dec sig) := by
   unfold cpiExecTC; keeps
 
+/-- Is the SHA-256 of the bytes at `p` the key at `want`? -/
+theorem keeps_hashIs {pid : Key} {as : List AccountView} (p len want : Ptr) : Keeps pid as 48 (hashIs p len want) := by
+  unfold hashIs; keeps
+
+macro_rules | `(tactic| keeps_block) => `(tactic| first
+  | refine Keeps.bind_le (keeps_hashIs _ _ _) (fun _ => ?_) (by decide)
+  | exact Keeps.mono (by decide) (keeps_hashIs _ _ _))
+
 /-! ## The program's calls -/
+
+theorem keeps_setMintAuthoritySigned (pid : Key) (as : List AccountView) (tp mint auth : AccountView)
+    (newKey key : Ptr) (bump : UInt8) : Keeps pid as 344 (setMintAuthoritySigned tp mint auth newKey key bump) := by
+  unfold setMintAuthoritySigned; keeps
+
+theorem keeps_ataCreateSigned (pid : Key) (as : List AccountView) (ataProg auth ata owner mint sysProg tp : AccountView)
+    (key : Ptr) (bump : UInt8) : Keeps pid as 600 (ataCreateSigned ataProg auth ata owner mint sysProg tp key bump) := by
+  unfold ataCreateSigned; keeps
+
+theorem keeps_checkFrozen (pid : Key) (as : List AccountView) (prog pdata : AccountView) (hash : Ptr) :
+    Keeps pid as 48 (checkFrozen prog pdata hash) := by
+  unfold checkFrozen; keeps
 
 theorem keeps_tokenTransferChecked (pid : Key) (as : List AccountView) (tp src mint dst auth : AccountView)
     (amt : UInt64) (dec : UInt8) : Keeps pid as 376 (tokenTransferChecked tp src mint dst auth amt dec) := by

@@ -1,0 +1,154 @@
+import LeanLaunch.Program
+import FairPresale
+
+/-!
+# The program as the standard sees it
+
+`dispatch net fin` is what `run net fin` does after its account walk: the same checks of the data and of the number
+of accounts, then the instruction, on the parsed accounts `as` (each the address of an entry; a token program's
+slot that repeats an earlier one is that earlier entry). The walk itself (`Input.parseIxOnly`, `nextDistinct`,
+`programSlot`) is tested, not proven: the slots are stated for all parsed inputs.
+
+`adapter` says where the records keep what the slots read; `consts` are the build's constants.
+-/
+
+open LeanSVM Kit LeanSVM.CPI LeanLaunch
+
+namespace LeanLaunch.Proofs
+
+/-- The `i`-th parsed account. -/
+abbrev acc (as : List AccountView) (i : Nat) : AccountView := as.getD i 0
+
+/-- A Finalize after its walk: the build's addresses checked (`finalizeKeys`), then the venue's Finalize. -/
+@[inline] def finalizeParsed (net : Net) (as : List AccountView) (ix len pidp : UInt64) : SolanaM Unit := do
+  let a := acc as
+  if net.venue == 1 then
+    SolanaM.require (len == 2) Err.invalidInstructionData
+    let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 13)
+    finalizeAmm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
+      (a 15) (a 16) (a 17) (a 18) k pidp ix
+  else if net.venue == 3 then
+    SolanaM.require (len == 34) Err.invalidInstructionData
+    let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 13)
+    finalizeDamm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
+      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) k pidp ix
+  else
+    SolanaM.require (len == 2) Err.invalidInstructionData
+    let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 20)
+    finalizeCpmm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
+      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) (a 22) (a 23) k pidp ix
+
+/-- The program after its account walk (`run`, the accounts given as a list). -/
+def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
+  let a := acc as
+  SolanaM.require (len >= 1) Err.invalidInstructionData
+  let op ← loadU8 ix 0
+  SolanaM.require (as.length.toUInt64 == accountsOf net.venue op && as.length != 0) Err.notEnoughAccountKeys
+  if op == 4 then
+    finalizeParsed net as ix len pidp
+  else if op == 7 then
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    refundSol (a 0) (a 1) (a 2) pidp
+  else if op == 2 then
+    SolanaM.require (len == 9) Err.invalidInstructionData
+    contributeSol (a 0) (a 1) (a 2) (a 3) pidp (← loadU64 ix 1)
+  else if op == 10 then
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    teamClaim (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) pidp
+  else if op == 3 then
+    SolanaM.require (len == 9) Err.invalidInstructionData
+    contributeUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) pidp (← loadU64 ix 1)
+  else if op == 9 then
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    reclaim (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) pidp
+  else if op == 0 then
+    SolanaM.require (len == 58) Err.invalidInstructionData
+    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 0) (a 0) 0 net.notice net.window net.venue pidp ix
+  else if op == 5 then
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    claimSol (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) pidp
+  else if op == 8 then
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    refundUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) pidp
+  else if op == 1 then
+    SolanaM.require (len == 58) Err.invalidInstructionData
+    requireKeyIs (a 9) net.usdc E.wrongQuote
+    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) 1 net.notice net.window net.venue pidp ix
+  else
+    SolanaM.require (len == 1) Err.invalidInstructionData
+    claimUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) pidp
+
+/-- Four little-endian words as the 32 bytes of a key. -/
+def keyBytes (w : Keys.W) : ByteArray :=
+  ⟨#[w.1.toUInt8, (w.1 >>> 8).toUInt8, (w.1 >>> 16).toUInt8, (w.1 >>> 24).toUInt8, (w.1 >>> 32).toUInt8,
+    (w.1 >>> 40).toUInt8, (w.1 >>> 48).toUInt8, (w.1 >>> 56).toUInt8,
+    w.2.1.toUInt8, (w.2.1 >>> 8).toUInt8, (w.2.1 >>> 16).toUInt8, (w.2.1 >>> 24).toUInt8, (w.2.1 >>> 32).toUInt8,
+    (w.2.1 >>> 40).toUInt8, (w.2.1 >>> 48).toUInt8, (w.2.1 >>> 56).toUInt8,
+    w.2.2.1.toUInt8, (w.2.2.1 >>> 8).toUInt8, (w.2.2.1 >>> 16).toUInt8, (w.2.2.1 >>> 24).toUInt8,
+    (w.2.2.1 >>> 32).toUInt8, (w.2.2.1 >>> 40).toUInt8, (w.2.2.1 >>> 48).toUInt8, (w.2.2.1 >>> 56).toUInt8,
+    w.2.2.2.toUInt8, (w.2.2.2 >>> 8).toUInt8, (w.2.2.2 >>> 16).toUInt8, (w.2.2.2 >>> 24).toUInt8,
+    (w.2.2.2 >>> 32).toUInt8, (w.2.2.2 >>> 40).toUInt8, (w.2.2.2 >>> 48).toUInt8, (w.2.2.2 >>> 56).toUInt8]⟩
+
+/-- Where the launch and receipt records keep what the slots read (LeanLaunch/Program.lean, "Accounts"). The
+parameters: bytes 8–10 (bump, quote, venue), 12–255 (decimals, keys, times, caps, token amounts, vesting length) and
+312–319 (the base); byte 11 is the state. -/
+def adapter : FairPresale.Adapter where
+  launchTag := launchMagic
+  launchLen := launchSize
+  receiptTag := receiptMagic
+  receiptLen := receiptSize
+  params := [(8, 3), (12, 244), (312, 8)]
+  quoteAt := lQuote
+  stateAt := lState
+  announcedState := ANNOUNCED
+  finalizedState := FINALIZED
+  reclaimedState := RECLAIMED
+  mintAt := lMint
+  vaultAt := lVault
+  quoteVaultAt := lQVault
+  launcherAt := lLauncher
+  teamAt := lTeam
+  announcedAt := lAnnounced
+  startAt := lStart
+  endAt := lEnd
+  deadlineAt := lDeadline
+  softAt := lSoft
+  hardAt := lHard
+  presaleAt := lPresale
+  poolTokensAt := lPool
+  teamTokensAt := lTeamAmt
+  vestAt := lVest
+  raisedAt := lRaised
+  usedAt := lUsed
+  openedAt := lOpened
+  openAt := lOpen
+  paidBackAt := lPaidBack
+  claimedAt := lClaimed
+  teamClaimedAt := lTeamClaimed
+  baseAt := lBase
+  poolAt := lPoolKey
+  rLaunchAt := rLaunch
+  rOwnerAt := rOwner
+  rAmountAt := rAmount
+
+/-- The constants of a build: its notice and finalize window, the team's vesting length, the dust, and its four fee
+destinations. -/
+def consts (net : Net) : FairPresale.Consts where
+  notice := net.notice.toNat
+  window := net.window.toNat
+  vestLen := vestLen.toNat
+  dustDen := 100000
+  treasury := keyBytes net.treasury
+  buyback := keyBytes net.buyback
+  treasuryUsdc := keyBytes net.treasuryUsdc
+  buybackUsdc := keyBytes net.buybackUsdc
+
+/-- The six builds' programs, as the standard sees them. -/
+abbrev ammMain : Net := mainnet 1 Keys.ammMain
+abbrev cpmmMain : Net := mainnet 2 Keys.cpmmMain
+abbrev dammMain : Net := mainnet 3 Keys.damm
+abbrev ammDev : Net := devnet 1 Keys.ammDev
+abbrev cpmmDev : Net := devnet 2 Keys.cpmmDev
+abbrev dammDev : Net := devnet 3 Keys.damm
+
+end LeanLaunch.Proofs

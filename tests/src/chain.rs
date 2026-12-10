@@ -28,7 +28,7 @@ pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrs
 pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
 pub const SOL: u64 = 1_000_000_000;
-pub const LAUNCH_SIZE: usize = 344;
+pub const LAUNCH_SIZE: usize = 352;
 pub const RECEIPT_SIZE: usize = 80;
 
 /// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).

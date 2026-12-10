@@ -124,7 +124,7 @@ pub fn make_token(c: &mut Chain, kind: Tok, dec: u8, supply: u64) -> (Address, A
     (mint, prog, launcher, tok)
 }
 
-/// A launch ready to announce: its account (344 zero bytes of the program), its authority, the vault (an
+/// A launch ready to announce: its account (352 zero bytes of the program), its authority, the vault (an
 /// associated token account of the authority) and, for USDC, the quote vault.
 pub fn prepare(c: &mut Chain, quote: u8, kind: Tok, p: Params) -> Launch {
     let (mint, tprog, launcher, launcher_tok) = make_token(c, kind, 6, p.tp + p.tpool + p.tteam);
@@ -277,6 +277,8 @@ fn announce_tests(r: &mut Report, c: &mut Chain) {
         r.eq(&format!("{name}: the record: caps, token amounts, the team's vesting length (182.5 days)"),
             (c.u64_at(&l.key, 208), c.u64_at(&l.key, 216), c.u64_at(&l.key, 224), c.u64_at(&l.key, 232), c.u64_at(&l.key, 240), c.u64_at(&l.key, 248)),
             (p.soft, p.hard, p.tp, p.tpool, p.tteam, 15_768_000));
+        r.eq(&format!("{name}: the record's base: the launch account's lamports at Announce (SOL), 0 (USDC)"), c.u64_at(&l.key, 312),
+            if q == 0 { c.lamports(&l.key) } else { 0 });
         r.check(&format!("{name}: the record names the mint, vault, launcher and team"),
             d[16..48] == *l.mint.as_ref() && d[48..80] == *l.vault.as_ref() && d[112..144] == *l.launcher.pubkey().as_ref() && d[144..176] == *l.team.pubkey().as_ref()
                 && (q == 0 || d[80..112] == *l.qvault.as_ref()), String::new());
@@ -580,7 +582,7 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     let qdust = if q == 0 { 0 } else { offer - pq };
     r.eq(&format!("{name}: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)"), purse0 - purse(c, &l), used - qdust);
     r.eq(&format!("{name}: the record: FINALIZED, used = min(raised, hard), opened = now"), (st(c, &l), c.u64_at(&l.key, 272), c.u64_at(&l.key, 280)), (2, used, c.now()));
-    r.check(&format!("{name}: the record names the pool"), c.data(&l.key)[312..344] == *pool.key.as_ref(), String::new());
+    r.check(&format!("{name}: the record names the pool"), c.data(&l.key)[320..352] == *pool.key.as_ref(), String::new());
     r.check(&format!("{name}: the pool holds the raise less the fee and the pool tokens, within the dust"),
         pq <= offer && offer - pq <= offer / 100_000 && pt <= p.tpool && p.tpool - pt <= p.tpool / 100_000, format!("pool {pq} {pt}, offered {offer} {}", p.tpool));
     // the opening price against the presale price: (pool quote / pool tokens) / (used / tp)

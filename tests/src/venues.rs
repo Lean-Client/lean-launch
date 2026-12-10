@@ -96,7 +96,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
 
 /// The pool Finalize recorded, and its two vaults.
 pub fn pool_of(c: &Chain, l: &Launch) -> Pool {
-    let key = Address::try_from(&c.data(&l.key)[312..344]).unwrap();
+    let key = Address::try_from(&c.data(&l.key)[320..352]).unwrap();
     let q = l.qmint();
     match c.venue {
         Venue::Amm => {

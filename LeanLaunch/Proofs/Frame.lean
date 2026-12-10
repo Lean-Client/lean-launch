@@ -6,7 +6,8 @@ import LeanLaunch.Proofs.Dispatch
 The program's calls are blocks that write their buffers on the stack and then call another program. Under Agave's
 rule (`FairPresale.OwnedKept`) such a block keeps every account the program owns: its owner, its length, its data,
 and its lamports do not go down; an account it makes the program's has its data zero (`KeptOwned`; data bytes are
-spoken of up to 10 MiB, the runtime's limit, which the model does not impose on an account a call hands over). Nothing is
+spoken of up to 10 MiB, the runtime's limit, which the model does not impose on an account a call hands over); and
+no entry's first 40 bytes (flags and key) change. Nothing is
 said of other accounts: what the program needs of them it measures (LeanLaunch/Program.lean, "Movements,
 measured").
 
@@ -299,7 +300,8 @@ macro_rules | `(tactic| keeps_leaf) => `(tactic| first
   | exact keeps_store64 (by addr) | exact keeps_rawStore64 (by addr) | exact keeps_sha256 (by addr))
 
 /-- A step that is a block with its own budget (`Keeps.bind_le` with that block's lemma, or `Keeps.mono` at the
-end): extended below (and by any file) with `macro_rules`. -/
+end): extended below (and by any file) with `macro_rules`. Name the block (`(m := hashIs _ _ _)`): unifying a
+block's lemma with an unrelated step is slow. -/
 syntax "keeps_block" : tactic
 macro_rules | `(tactic| keeps_block) => `(tactic| fail)
 
@@ -364,8 +366,8 @@ theorem keeps_hashIs {pid : Key} {as : List AccountView} (p len want : Ptr) : Ke
   unfold hashIs; keeps
 
 macro_rules | `(tactic| keeps_block) => `(tactic| first
-  | refine Keeps.bind_le (keeps_hashIs _ _ _) (fun _ => ?_) (by decide)
-  | exact Keeps.mono (by decide) (keeps_hashIs _ _ _))
+  | refine Keeps.bind_le (m := hashIs _ _ _) (keeps_hashIs _ _ _) (fun _ => ?_) (by decide)
+  | exact Keeps.mono (m := hashIs _ _ _) (by decide) (keeps_hashIs _ _ _))
 
 /-! ## The program's calls -/
 
@@ -427,6 +429,129 @@ theorem keeps_dammInit (pid : Key) (as : List AccountView) (a : FinAccs) (v : Da
 theorem keeps_dammLock (pid : Key) (as : List AccountView) (a : FinAccs) (v : DammAccs) (ix : Ptr) :
     Keeps pid as 600 (dammLock a v ix) := by
   unfold dammLock; keeps
+
+/-! ## Derived addresses -/
+
+/-- The 8 bytes of a word, low first. -/
+theorem mem_of_word {s : SvmState} {p v : UInt64} (h : s.readU64 p = v) :
+    s.mem p = v.toUInt8 ∧ s.mem (p + 1) = (v >>> 8).toUInt8 ∧ s.mem (p + 2) = (v >>> 16).toUInt8 ∧
+    s.mem (p + 3) = (v >>> 24).toUInt8 ∧ s.mem (p + 4) = (v >>> 32).toUInt8 ∧ s.mem (p + 5) = (v >>> 40).toUInt8 ∧
+    s.mem (p + 6) = (v >>> 48).toUInt8 ∧ s.mem (p + 7) = (v >>> 56).toUInt8 := by
+  have hN := congrArg UInt64.toNat h
+  rw [readU64_toNat, readU32_toNat, readU32_toNat] at hN
+  simp only [UInt64.add_assoc, UInt64.reduceAdd] at hN
+  have a0 := (s.mem p).toNat_lt; have a1 := (s.mem (p + 1)).toNat_lt; have a2 := (s.mem (p + 2)).toNat_lt
+  have a3 := (s.mem (p + 3)).toNat_lt; have a4 := (s.mem (p + 4)).toNat_lt; have a5 := (s.mem (p + 5)).toNat_lt
+  have a6 := (s.mem (p + 6)).toNat_lt; have a7 := (s.mem (p + 7)).toNat_lt
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
+    simp only [UInt64.toNat_toUInt8, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, UInt64.reduceToNat,
+      Nat.reduceMod, Nat.reducePow] <;> omega
+
+theorem readBytes_eq (s : SvmState) (a : UInt64) (n : Nat) :
+    s.readBytes a n = (List.range n).map fun i => s.mem (a + i.toUInt64) := by
+  induction n generalizing a with
+  | zero => rfl
+  | succ n ih =>
+    rw [SvmState.readBytes, ih, List.range_succ_eq_map, List.map_cons, List.map_map]
+    congr 1
+    · simp [SvmState.readU8]
+    · apply List.map_congr_left; intro i _
+      simp only [Function.comp, UInt64.add_assoc]
+      congr 2
+      apply UInt64.toNat_inj.mp
+      simp [UInt64.toNat_add, Nat.toUInt64]; omega
+
+/-- Address arithmetic on the goal alone (as `UInt64` order or `toNat`), by `omega`. -/
+macro "wr_omega" : tactic => `(tactic| (simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, UInt64.toNat_add,
+  UInt64.reduceToNat, Nat.reducePow] <;> omega))
+
+/-- A word read back from a buffer of word stores. -/
+macro "rd64" : tactic => `(tactic| simp (disch := wr_omega) only [readU64_writeU64_same, readU64_writeU64_disjoint])
+
+set_option linter.unusedSimpArgs false in
+/-- `derive` writes at `out` the address derived from the seeds, the bump byte and the program id (as they were
+before; they lie above the stack), and changes nothing else but its 88-byte stack buffer. -/
+theorem derive_ok {seeds seedLen bump prog out : Ptr} {s s' : SvmState} {u : Unit} (hs : StackOk 88 s)
+    (hseeds : s.stackSp.toNat ≤ seeds.toNat ∧ seeds.toNat + seedLen.toNat ≤ 2 ^ 64) (hbump : s.stackSp.toNat ≤ bump.toNat)
+    (hprog : s.stackSp.toNat ≤ prog.toNat ∧ prog.toNat + 32 ≤ 2 ^ 64) (hout : out.toNat + 32 ≤ 2 ^ 64)
+    (h : derive seeds seedLen bump prog out s = .ok u s') :
+    bytesAt s'.mem out 32 = derived (s.readBytes seeds seedLen.toNat) (s.mem bump) (bytesAt s.mem prog 32) ∧
+    (∀ x : UInt64, (x.toNat < out.toNat ∨ out.toNat + 32 ≤ x.toNat) →
+      (x.toNat + 88 < s.stackSp.toNat ∨ s.stackSp.toNat ≤ x.toNat) → s'.mem x = s.mem x) ∧
+    s'.cpiHandler = s.cpiHandler ∧ s'.unixTimestamp = s.unixTimestamp ∧ s'.stackSp.toNat + 88 = s.stackSp.toNat := by
+  have hs1 := hs.1; have hs2 := hs.2
+  have e : (s.stackSp - 88).toNat = s.stackSp.toNat - 88 :=
+    UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
+  simp only [derive, bind_apply, stackAlloc, rawStackAlloc, storeU64, rawStoreU64, UInt64.add_zero,
+    show ((88 : UInt64) + 7) &&& 0xFFFFFFFFFFFFFFF8 = 88 by decide] at h
+  generalize s.stackSp - 88 = buf at h e
+  split at h
+  case h_2 => simp at h
+  rename_i rc s2 h1
+  obtain ⟨hr, rfl⟩ := require_ok h
+  generalize hS : (_ : SvmState).writeU64 (buf + 56) 21 = S1 at h1
+  have frame : ∀ x : UInt64, x.toNat < buf.toNat ∨ buf.toNat + 88 ≤ x.toNat → S1.mem x = s.mem x := fun x hx => by
+    subst hS
+    simp (disch := wr_omega) only [mem_writeU64_outside]
+  have r0 : S1.readU64 buf = seeds := by
+    subst hS; rd64
+  have r8 : S1.readU64 (buf + 8) = seedLen := by
+    subst hS; rd64
+  have r16 : S1.readU64 (buf + 16) = bump := by
+    subst hS; rd64
+  have r24 : S1.readU64 (buf + 24) = 1 := by
+    subst hS; rd64
+  have r32 : S1.readU64 (buf + 32) = prog := by
+    subst hS; rd64
+  have r40 : S1.readU64 (buf + 40) = 32 := by
+    subst hS; rd64
+  have r48 : S1.readU64 (buf + 48) = buf + 64 := by
+    subst hS; rd64
+  have r56 : S1.readU64 (buf + 56) = 21 := by
+    subst hS; rd64
+  have r64 : S1.readU64 (buf + 64) = 4930704311030084176 := by
+    subst hS; rd64
+  have r72 : S1.readU64 (buf + 72) = 7224165664220082789 := by
+    subst hS; rd64
+  have r80 : S1.readU64 (buf + 80) = 495857267300 := by
+    subst hS; rd64
+  unfold sysSha256 at h1
+  split at h1
+  · injection h1 with e1; subst e1; simp at hr
+  injection h1 with _ e2; subst e2
+  have pda : S1.readBytes (buf + 64) 21 = "ProgramDerivedAddress".toUTF8.data.toList := by
+    obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7⟩ := mem_of_word r64
+    obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7⟩ := mem_of_word r72
+    obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7⟩ := mem_of_word r80
+    simp only [UInt64.add_assoc, UInt64.reduceAdd] at a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 c0 c1 c2 c3 c4 c5 c6 c7
+    simp only [SvmState.readBytes, SvmState.readU8, UInt64.add_assoc, UInt64.reduceAdd, a0, a1, a2, a3, a4, a5, a6,
+      a7, b0, b1, b2, b3, b4, b5, b6, b7, c0, c1, c2, c3, c4]
+    decide
+  have same : ∀ (a : UInt64) (n : Nat), s.stackSp.toNat ≤ a.toNat → a.toNat + n ≤ 2 ^ 64 →
+      S1.readBytes a n = s.readBytes a n := fun a n h1 h2 => by
+    rw [readBytes_eq, readBytes_eq]
+    exact List.map_congr_left fun i hi => frame _ (by
+      have := List.mem_range.mp hi; right; rw [UInt64.toNat_add]; simp [Nat.toUInt64]; omega)
+  have hash : S1.readSliceVec buf 4 = s.readBytes seeds seedLen.toNat ++ [s.mem bump] ++
+      (bytesAt s.mem prog 32).data.toList ++ "ProgramDerivedAddress".toUTF8.data.toList := by
+    simp only [SvmState.readSliceVec, UInt64.add_assoc, UInt64.reduceAdd, r0, r8, r16, r24, r32, r40, r48, r56,
+      UInt64.reduceToNat, pda, List.append_nil, List.append_assoc]
+    rw [same _ _ hseeds.1 hseeds.2, same _ _ hprog.1 hprog.2, same _ 1 hbump (by have := bump.toNat_lt; omega)]
+    rw [readBytes_eq s prog]
+    simp [bytesAt, SvmState.readBytes, SvmState.readU8]
+  have hl := Sha256.hash_length (S1.readSliceVec buf 4)
+  simp only [UInt64.reduceToNat]
+  refine ⟨?_, fun x hx hy => ?_, ?_, ?_, ?_⟩
+  · have := SvmState.readBytes_writeBytes_same S1 out _ (by rw [hl]; omega)
+    rw [hl, readBytes_eq] at this
+    simp only [derived, bytesAt] at this ⊢
+    rw [this, hash]
+    simp [bytesAt]
+  · rw [SvmState.writeBytes_mem_outside _ _ _ _ (by rw [hl]; omega) (by rw [hl]; omega)]
+    exact frame x (by omega)
+  · rw [(writeBytes_fields _ _ _).1]; subst hS; rfl
+  · rw [(writeBytes_fields _ _ _).2.1]; subst hS; rfl
+  · rw [(writeBytes_fields _ _ _).2.2]; subst hS; show buf.toNat + 88 = _; omega
 
 /-- The clock's unix time: read into a 40-byte stack buffer. -/
 theorem clockNow_ok {s s' : SvmState} {t : UInt64} (hs : StackOk 40 s) (h : clockNow s = .ok t s') :

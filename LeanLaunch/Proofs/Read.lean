@@ -59,21 +59,6 @@ theorem mem_of_readU64_eq {s t : SvmState} {p q : UInt64} (h : s.readU64 p = t.r
   | 6, _ => exact UInt8.toNat_inj.mp (by show (s.mem (p + 6)).toNat = (t.mem (q + 6)).toNat; omega)
   | 7, _ => exact UInt8.toNat_inj.mp (by show (s.mem (p + 7)).toNat = (t.mem (q + 7)).toNat; omega)
 
-/-- The 8 bytes of a word, low first. -/
-theorem mem_of_word {s : SvmState} {p v : UInt64} (h : s.readU64 p = v) :
-    s.mem p = v.toUInt8 ∧ s.mem (p + 1) = (v >>> 8).toUInt8 ∧ s.mem (p + 2) = (v >>> 16).toUInt8 ∧
-    s.mem (p + 3) = (v >>> 24).toUInt8 ∧ s.mem (p + 4) = (v >>> 32).toUInt8 ∧ s.mem (p + 5) = (v >>> 40).toUInt8 ∧
-    s.mem (p + 6) = (v >>> 48).toUInt8 ∧ s.mem (p + 7) = (v >>> 56).toUInt8 := by
-  have hN := congrArg UInt64.toNat h
-  rw [readU64_toNat, readU32_toNat, readU32_toNat] at hN
-  simp only [UInt64.add_assoc, UInt64.reduceAdd] at hN
-  have a0 := (s.mem p).toNat_lt; have a1 := (s.mem (p + 1)).toNat_lt; have a2 := (s.mem (p + 2)).toNat_lt
-  have a3 := (s.mem (p + 3)).toNat_lt; have a4 := (s.mem (p + 4)).toNat_lt; have a5 := (s.mem (p + 5)).toNat_lt
-  have a6 := (s.mem (p + 6)).toNat_lt; have a7 := (s.mem (p + 7)).toNat_lt
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
-    simp only [UInt64.toNat_toUInt8, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, UInt64.reduceToNat,
-      Nat.reduceMod, Nat.reducePow] <;> omega
-
 /-- Two words with equal bytes are equal. -/
 theorem readU64_eq_of_mem {s t : SvmState} {p q : UInt64}
     (h : ∀ j < 8, s.mem (p + j.toUInt64) = t.mem (q + j.toUInt64)) : s.readU64 p = t.readU64 q := by

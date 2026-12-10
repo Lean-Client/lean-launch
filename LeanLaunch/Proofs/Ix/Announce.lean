@@ -1,10 +1,12 @@
-import LeanLaunch.Proofs.Ix.AnnounceSlots
+import LeanLaunch.Proofs.Ix.AnnounceA
 
 /-! Announce, Contribute (SOL, USDC), Reclaim, TeamClaim: every slot's body of every run (`AllSlots`). -/
 
 open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale
 
 namespace LeanLaunch.Proofs
+
+open LeanLaunch.Proofs.Ann
 
 section
 variable {net : Net} {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
@@ -15,7 +17,76 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm q
       net.notice net.window net.venue pidp ix s = .ok () s') :
     AllSlots net pid s s' as := by
-  sorry
+  have hL := acc_mem' (as := as) (i := 0) (by omega)
+  have hV := acc_mem' (as := as) (i := 3) (by omega)
+  have hM := acc_mem' (as := as) (i := 4) (by omega)
+  have hA := acc_mem' (as := as) (i := 5) (by omega)
+  obtain ⟨hL0, hLs', F1L, F5L, hK⟩ := announce_eff hl hk hL hM hV hA h
+  generalize acc as 0 = L at *
+  have hnL : ¬ IsLaunch adapter pid s L := fun h' => by
+    have := h'.2.2; rw [hL0] at this; exact absurd this (by decide)
+  have hnR : ¬ IsReceipt adapter pid s L := fun h' => by
+    have := h'.2.2; rw [hL0] at this; exact absurd this (by decide)
+  have hnR' : ¬ IsReceipt adapter pid s' L := fun h' => by
+    have := h'.2.2; rw [hLs'.2.2] at this; exact absurd this (by decide)
+  have kp : ∀ a ∈ as, a ≠ L → KeptX pid s s' a (fun _ => False) := fun a ha e =>
+    (hK a ha).mono fun i hi => e hi.1
+  have nl : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L := fun l _ hl e => hnL (e ▸ hl)
+  have st : ∀ l ∈ as, IsLaunch adapter pid s l → byte s' l lState = byte s l lState := fun l hl hL =>
+    (kp l hl (nl l hl hL)).byteL hL (by decide) id
+  have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, o.toNat + 8 ≤ 600 → word s' l o = word s l o :=
+    fun l hl hL o ho => (kp l hl (nl l hl hL)).wordL hL ho (fun _ _ h => h)
+  have nf : ∀ l ∈ as, IsLaunch adapter pid s l → (Finalized adapter s' l ↔ Finalized adapter s l) := fun l hl hL => by
+    show byte s' l lState = FINALIZED ↔ byte s l lState = FINALIZED
+    rw [st l hl hL]
+  have q : ∀ l ∈ as, IsLaunch adapter pid s l → Quiet s s' l := fun l hl hL =>
+    (kp l hl (nl l hl hL)).quiet hL (fun _ h => absurd h id)
+  have still : ∀ r ∈ as, Still (pid := pid) s s' r := fun r hr => by
+    by_cases e : r = L
+    · subst e; exact ⟨⟨fun h => absurd h hnR', fun h => absurd h hnR⟩, fun h => absurd h hnR⟩
+    · exact (kp r hr e).still (fun _ _ h => h)
+  refine ⟨⟨fun l hl hn hy => ?_, fun l hl hL => ?_⟩, fun _ _ r hr _ _ hro hn => ?_, fun l hl hL hn hf => ?_,
+    fun l hl hn hy => ?_, fun l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_,
+    fun l hl hL _ => ?_, fun l hl hL _ _ rs hnd hrs _ => ?_, ⟨fun l _ r hr h1 _ => ?_, fun l hl hL ha hr => ?_⟩,
+    fun l hl hL _ hne => ?_, fun l hl hL hn hf => ?_, fun l hl hL hn hf => ?_, fun l hl hL _ _ hch => ?_⟩
+  -- F1
+  · by_cases e : l = L
+    · subst e; exact F1L
+    · exact absurd ((kp l hl e).launch_back (fun _ _ h => h) hy) hn
+  · exact ⟨(kp l hl (nl l hl hL)).launch_fwd (fun _ _ h => h) hL,
+      (kp l hl (nl l hl hL)).params hL (fun _ h => absurd h id)⟩
+  -- F3
+  · by_cases e : r = L
+    · subst e; exact absurd hro.1 hnR
+    · exact absurd ((kp r hr e).receipt_fwd (fun _ _ h => h) hro.1) hn
+  -- F4
+  · exact absurd ((nf l hl hL).mp hf) hn
+  -- F5
+  · by_cases e : l = L
+    · subst e; exact ⟨_, hM, _, hV, _, hA, F5L⟩
+    · exact absurd ((kp l hl e).launch_back (fun _ _ h => h) hy) hn
+  -- F6, F7
+  · exact absurd ((nf l hl hL).mp hf) hn
+  · exact absurd ((nf l hl hL).mp hf) hn
+  · exact absurd ((nf l hl hL).mp hf) hn
+  -- F8a, F8b
+  · exact ⟨fun _ => by rw [(q l hl hL).owedOf]; have := (kp l hl (nl l hl hL)).lamports hL.1; omega,
+      fun _ hne => absurd (q l hl hL).owedOf hne⟩
+  · exact f8b_quiet (q l hl hL) still rs hnd hrs
+  -- F10
+  · exact Nat.le_of_eq ((still r hr).2 h1.1).2.symm
+  · exact absurd (ha.symm.trans ((st l hl hL).symm.trans hr)) (by decide)
+  -- F12
+  · exact absurd (wd l hl hL lTeamClaimed (by decide)).symm hne
+  -- F8f, H1
+  · exact absurd ((nf l hl hL).mp hf) hn
+  · exact absurd ((nf l hl hL).mp hf) hn
+  -- H2
+  · exfalso
+    rcases hch with c | c | c
+    · exact c (st l hl hL)
+    · exact c (wd l hl hL lClaimed (by decide))
+    · exact c (wd l hl hL lTeamClaimed (by decide))
 
 theorem contributeSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 4 ≤ as.length)
     (amount : UInt64) (h : contributeSol (acc as 0) (acc as 1) (acc as 2) (acc as 3) pidp amount s = .ok () s') :

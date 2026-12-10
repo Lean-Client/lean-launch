@@ -9,7 +9,7 @@ Contribute, Reclaim and TeamClaim make no launch, finalize none and close no rec
 
 open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale
 
-namespace LeanLaunch.Proofs
+namespace LeanLaunch.Proofs.Ann
 
 section
 variable {pid : Key} {s s' : SvmState} {as : List AccountView}
@@ -86,6 +86,10 @@ theorem f8b_quiet {l : AccountView} (hl : Quiet s s' l) (hr : ∀ r ∈ as, Stil
   rw [hl.owedOf, List.map_congr_left fun r hm => summand_eq hl (hr r (hrs r hm))]
 
 end
+
+theorem KeptX.mono {pid : Key} {s s' : SvmState} {a : AccountView} {X Y : Nat → Prop}
+    (h : KeptX pid s s' a X) (hXY : ∀ i, X i → Y i) : KeptX pid s s' a Y :=
+  ⟨fun ho => let ⟨p, l, d, m⟩ := h.1 ho; ⟨p, l, fun i hi hy => d i hi (fun hx => hy (hXY _ hx)), m⟩, h.2.1, h.2.2⟩
 
 /-- A launch, whose length the step kept, is no receipt before or after. -/
 theorem still_of_launch {pid : Key} {s s' : SvmState} {a : AccountView} (hl : IsLaunch adapter pid s a)
@@ -293,4 +297,4 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     · exact c (wd l hl hL lClaimed (Or.inr (by decide)) (by decide))
     · exact c (wd l hl hL lTeamClaimed (Or.inr (by decide)) (by decide))
 
-end LeanLaunch.Proofs
+end LeanLaunch.Proofs.Ann

@@ -10,7 +10,7 @@ instruction wrote (`KeptX`); the slots are read from that.
 
 open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale
 
-namespace LeanLaunch.Proofs
+namespace LeanLaunch.Proofs.Ann
 
 /-! ## Writes -/
 
@@ -53,7 +53,7 @@ theorem allowed_data {s : SvmState} {as : List AccountView} {X : AccountView →
     (hX : X a (o.toNat + k.toNat)) : Allowed s as X (a + 88 + o + k) :=
   Or.inr ⟨a, ha, o.toNat + k.toNat, by simp only [UInt64.toNat_add, UInt64.reduceToNat]; omega, ho, hX⟩
 
-theorem _root_.FairPresale.Laid.fits {s : SvmState} {pid : Key} {as : List AccountView} {ix len pidp : UInt64}
+theorem _root_.FairPresale.Laid.annFits {s : SvmState} {pid : Key} {as : List AccountView} {ix len pidp : UInt64}
     (hl : Laid s pid as ix len pidp) {a : AccountView} (ha : a ∈ as) :
     0x400000000 ≤ a.toNat ∧ dataLen s a ≤ 10485760 ∧ a.toNat + 88 + dataLen s a + 10240 < 2 ^ 64 := by
   have := hl.region a ha; have := hl.data; have := ix.toNat_lt; have := pidp.toNat_lt; omega
@@ -64,7 +64,7 @@ theorem Only.entry {s s1 : SvmState} {pid : Key} {as : List AccountView} {ix len
     {a : AccountView} (ha : a ∈ as) {k : UInt64} (hk : k.toNat < 88 + dataLen s a + 10240)
     (hX : 88 ≤ k.toNat → ¬ X a (k.toNat - 88)) : s1.mem (a + k) = s.mem (a + k) := by
   apply h
-  have fa := hl.fits ha
+  have fa := hl.annFits ha
   have e : (a + k).toNat = a.toNat + k.toNat := by rw [UInt64.toNat_add]; omega
   rintro (h1 | ⟨b, hb, i, h1, h2, h3⟩)
   · omega
@@ -72,7 +72,7 @@ theorem Only.entry {s s1 : SvmState} {pid : Key} {as : List AccountView} {ix len
     · subst hab
       have e2 : k.toNat - 88 = i := by omega
       exact hX (by omega) (e2 ▸ h3)
-    · have fb := hl.fits hb
+    · have fb := hl.annFits hb
       rcases hl.apart a ha b hb (Ne.symm hab) with h4 | h4 <;> omega
 
 /-! ## How an instruction leaves an account -/
@@ -95,7 +95,7 @@ theorem keptX_of {s s1 s' : SvmState} {pid : Key} {as : List AccountView} {ix le
     {X : AccountView → Nat → Prop} (hl : Laid s pid as ix len pidp) (h1 : Only (Allowed s as X) s s1)
     (h2 : KeptOwned pid as s1 s') : ∀ a ∈ as, KeptX pid s s' a (X a) := by
   intro a ha
-  have fa := hl.fits ha
+  have fa := hl.annFits ha
   have E := fun (k : UInt64) hk hX => h1.entry hl ha (k := k) hk hX
   -- the header and the fields before the data are not written
   have hd : ∀ k : UInt64, k.toNat < 88 → s1.mem (a + k) = s.mem (a + k) := fun k hk =>
@@ -264,7 +264,7 @@ theorem Only.read64d {s t : SvmState} {pid : Key} {as : List AccountView} {ix le
     (hX : ∀ j < 8, ¬ X a (o.toNat + j)) : t.readU64 (a + 88 + o) = s.readU64 (a + 88 + o) :=
   readU64_congr fun k hk => by
     have := UInt64.lt_iff_toNat_lt.mp hk; simp at this
-    have f := hl.fits ha
+    have f := hl.annFits ha
     rw [show a + 88 + o + k = a + (88 + o + k) by simp only [UInt64.add_assoc]]
     have e : (88 + o + k).toNat = 88 + o.toNat + k.toNat := by
       rw [toNat_add_small, toNat_add_small] <;> simp <;> omega
@@ -272,12 +272,12 @@ theorem Only.read64d {s t : SvmState} {pid : Key} {as : List AccountView} {ix le
       rw [e, show 88 + o.toNat + k.toNat - 88 = o.toNat + k.toNat by omega]; exact hX _ this)
 
 /-- Memory unchanged from `L` up. -/
-theorem Above.read64 {L : Nat} {s t : SvmState} (h : Above L s t) {p : UInt64} (hp : L ≤ p.toNat)
+theorem _root_.LeanLaunch.Proofs.Above.annRead64 {L : Nat} {s t : SvmState} (h : Above L s t) {p : UInt64} (hp : L ≤ p.toNat)
     (hp' : p.toNat + 8 ≤ 2 ^ 64) : t.readU64 p = s.readU64 p :=
   readU64_congr fun k hk => h _ (by have := UInt64.lt_iff_toNat_lt.mp hk; simp at this
                                     rw [toNat_add_small (by omega)]; omega)
 
-theorem Above.only {s t : SvmState} {as : List AccountView} {X : AccountView → Nat → Prop} (h : High s t) :
+theorem _root_.LeanLaunch.Proofs.Above.annOnly {s t : SvmState} {as : List AccountView} {X : AccountView → Nat → Prop} (h : High s t) :
     Only (Allowed s as X) s t := fun x hx => h x (by
       have : ¬ x.toNat < 0x400000000 := fun h' => hx (Or.inl h')
       omega)
@@ -287,7 +287,7 @@ theorem Only.store64 {s t : SvmState} {pid : Key} {as : List AccountView} {ix le
     {X : AccountView → Nat → Prop} (hl : Laid s pid as ix len pidp) {a : AccountView} (ha : a ∈ as) {o v : UInt64}
     (ho : o.toNat + 8 ≤ dataLen s a) (hX : ∀ j < 8, X a (o.toNat + j)) :
     Only (Allowed s as X) t (t.writeU64 (a + 88 + o) v) :=
-  Only.w64 fun k hk => allowed_data ha (by have := hl.fits ha; omega) (by omega) (hX _ hk)
+  Only.w64 fun k hk => allowed_data ha (by have := hl.annFits ha; omega) (by omega) (hX _ hk)
 
 /-! ## Reads and checks -/
 
@@ -369,10 +369,10 @@ theorem mulDiv64_fields {a b d q : UInt64} {s s' : SvmState} (h : LeanSVM.Math.m
     · cases hm
   · cases h
 
-theorem Above.word {L : Nat} {s t : SvmState} (h : Above L s t) {a o : UInt64} (hL : L ≤ a.toNat)
+theorem _root_.LeanLaunch.Proofs.Above.annWord {L : Nat} {s t : SvmState} (h : Above L s t) {a o : UInt64} (hL : L ≤ a.toNat)
     (hf : a.toNat + 2 ^ 24 < 2 ^ 64) (ho : o.toNat < 2 ^ 23) : word t a o = word s a o := by
   unfold FairPresale.word
-  rw [h.read64 (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+  rw [h.annRead64 (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
     (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)]
 
 theorem vest_min (now o n : UInt64) :
@@ -421,7 +421,7 @@ theorem Only.store8 {s t : SvmState} {pid : Key} {as : List AccountView} {ix len
     {X : AccountView → Nat → Prop} (hl : Laid s pid as ix len pidp) {a : AccountView} (ha : a ∈ as) {o : UInt64}
     {v : UInt8} (ho : o.toNat < dataLen s a) (hX : X a o.toNat) :
     Only (Allowed s as X) t (t.writeU8 (a + 88 + o) v) :=
-  Only.w8 (Or.inr ⟨a, ha, o.toNat, by have := hl.fits ha; rw [toNat_add_small, toNat_add_small] <;> simp <;> omega,
+  Only.w8 (Or.inr ⟨a, ha, o.toNat, by have := hl.annFits ha; rw [toNat_add_small, toNat_add_small] <;> simp <;> omega,
     ho, hX⟩)
 
 theorem refundable_ok {L : AccountView} {now : UInt64} {s s' : SvmState} {b : Bool}
@@ -519,4 +519,4 @@ theorem tokenKind_same {p : Ptr} {s s1 : SvmState} {k : UInt64} (h : tokenKind p
   · exact (pure_ok h).2
   · split at h <;> exact (pure_ok h).2
 
-end LeanLaunch.Proofs
+end LeanLaunch.Proofs.Ann

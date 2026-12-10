@@ -819,6 +819,7 @@ and its accounts are its destination's. Then (SOL) the pool's share is wrapped i
     requireKey p.dest (d + lDest) E.badDest
     checkOwnedBy p.tok (d + lDest) E.badDest
     if q != 0 then checkOwnedBy p.quote (d + lDest) E.badDest
+  SolanaM.require ((← loadU64 d lPoolBps) <= 9500) E.badParams
   let poolQ ← if dec then mulDiv64 used (← loadU64 d lPoolBps) 10000 else pure (used - feeOf used)
   let vault0 ← AccountView.readDataU64 a.vault 64
   let purse0 ← if q == 0 then AccountView.lamports a.launch else AccountView.readDataU64 a.quoteSrc 64
@@ -1184,6 +1185,7 @@ in the protocol's account (one more than before), none left with the authority. 
   requireKey v.pool (q + 8) E.notLocked
   requireKey v.nftMint (q + 40) E.notLocked
   requireOwner v.nftAcct v.t22.keyPtr E.notLocked
+  requireKey v.nftMint v.nftAcct.dataPtr E.notLocked
   SolanaM.require ((← AccountView.dataLen v.nftAcct) >= 165) E.notLocked
   requireKey a.auth (v.nftAcct.dataPtr + 32) E.notLocked
   if handed then

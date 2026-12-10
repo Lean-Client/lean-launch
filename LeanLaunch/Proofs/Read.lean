@@ -209,4 +209,135 @@ theorem load8_data {acc o : UInt64} {s s' : SvmState} {v : UInt8} (h : loadU8 (A
     s' = s ∧ v = s.mem (acc + 88 + o) := by
   cases h; exact ⟨rfl, rfl⟩
 
+/-! ## Hashes and the frozen protocol -/
+
+/-- `hashIs p len want` answers whether the SHA-256 of the `len` bytes at `p` is the key at `want` (both above the
+stack), and changes nothing but its 48-byte stack buffer. -/
+theorem hashIs_ok {p len want : Ptr} {s s' : SvmState} {b : Bool} (hs : StackOk 48 s)
+    (hp : s.stackSp.toNat ≤ p.toNat ∧ p.toNat + len.toNat ≤ 2 ^ 64)
+    (hw : s.stackSp.toNat ≤ want.toNat ∧ want.toNat + 32 ≤ 2 ^ 64) (h : hashIs p len want s = .ok b s') :
+    (b = true ↔ (⟨(Sha256.hash ((List.range len.toNat).map fun i => s.mem (p + i.toUInt64))).toArray⟩ : ByteArray) =
+      bytesAt s.mem want 32) ∧
+    (∀ x : UInt64, (x.toNat + 48 < s.stackSp.toNat ∨ s.stackSp.toNat ≤ x.toNat) → s'.mem x = s.mem x) ∧
+    s'.cpiHandler = s.cpiHandler ∧ s'.unixTimestamp = s.unixTimestamp ∧ s'.stackSp.toNat + 48 = s.stackSp.toNat := by
+  have hs1 := hs.1; have hs2 := hs.2
+  have e : (s.stackSp - 48).toNat = s.stackSp.toNat - 48 :=
+    UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
+  simp only [hashIs, bind_apply, stackAlloc, rawStackAlloc, storeU64, rawStoreU64, UInt64.add_zero,
+    show ((48 : UInt64) + 7) &&& 0xFFFFFFFFFFFFFFF8 = 48 by decide] at h
+  generalize s.stackSp - 48 = buf at h e
+  generalize hS : (_ : SvmState).writeU64 (buf + 8) len = S1 at h
+  have frame : ∀ x : UInt64, x.toNat < buf.toNat ∨ buf.toNat + 48 ≤ x.toNat → S1.mem x = s.mem x := fun x hx => by
+    subst hS; simp (disch := wr_omega) only [mem_writeU64_outside]
+  have r0 : S1.readU64 buf = p := by subst hS; rd64
+  have r8 : S1.readU64 (buf + 8) = len := by subst hS; rd64
+  split at h
+  case h_2 => simp at h
+  rename_i rc s2 h1
+  unfold sysSha256 at h1
+  split at h1
+  · injection h1 with e1 e2; subst e1 e2; simp at h
+  injection h1 with e1 e2; subst e1 e2
+  simp only [require_apply, beq_self_eq_true, ↓reduceIte, pubkeyEq_eq] at h
+  injection h with e1 e2; subst e1 e2
+  have hl := Sha256.hash_length (S1.readSliceVec buf (UInt64.toNat 1))
+  have fr2 : ∀ x : UInt64, x.toNat < buf.toNat ∨ buf.toNat + 48 ≤ x.toNat →
+      (S1.writeBytes (buf + 16) (Sha256.hash (S1.readSliceVec buf (UInt64.toNat 1)))).mem x = s.mem x := fun x hx => by
+    rw [SvmState.writeBytes_mem_outside _ _ _ _ (by rw [hl, UInt64.toNat_add]; simp; omega)
+      (by rw [hl, UInt64.toNat_add]; simp; omega)]
+    exact frame x hx
+  refine ⟨?_, fun x hx => fr2 x (by omega), (writeBytes_fields _ _ _).1.trans (by subst hS; rfl),
+    (writeBytes_fields _ _ _).2.1.trans (by subst hS; rfl), by rw [(writeBytes_fields _ _ _).2.2]; subst hS; show buf.toNat + 48 = _; omega⟩
+  have rb := SvmState.readBytes_writeBytes_same S1 (buf + 16) _ (by rw [hl, UInt64.toNat_add]; simp; omega)
+  rw [hl, readBytes_eq] at rb
+  have hw' : bytesAt (S1.writeBytes (buf + 16) (Sha256.hash (S1.readSliceVec buf (UInt64.toNat 1)))).mem want 32 =
+      bytesAt s.mem want 32 :=
+    bytesAt_congr fun i hi => fr2 _ (by right; rw [UInt64.toNat_add]; simp [Nat.toUInt64]; omega)
+  have hsl : S1.readSliceVec buf (UInt64.toNat 1) = (List.range len.toNat).map fun i => s.mem (p + i.toUInt64) := by
+    simp only [UInt64.reduceToNat, SvmState.readSliceVec, r0, r8, List.append_nil, readBytes_eq]
+    exact List.map_congr_left fun i hi => frame _ (by
+      have := List.mem_range.mp hi; right; rw [UInt64.toNat_add]; simp [Nat.toUInt64]; omega)
+  simp only [decide_eq_true_eq]
+  rw [key_eq_iff, hw']
+  simp only [bytesAt] at rb ⊢
+  rw [rb, hsl]
+
+theorem keyBytes_loaderUpg : keyBytes Keys.loaderUpg = loaderUpgradeableId := by decide
+theorem keyBytes_loader2 : keyBytes Keys.loader2 = loaderV2Id := by decide
+
+/-- On success, `checkFrozen prog pdata hash` found (in the state it ran on, which it changes only in its 48-byte
+stack buffer) the protocol `prog` frozen with the pinned bytes, as the standard's H1 says it. -/
+theorem checkFrozen_ok {prog pdata : AccountView} {hash : Ptr} {s s' : SvmState} {u : Unit} (hs : StackOk 48 s)
+    (hpr : 0x400000000 ≤ prog.toNat ∧ prog.toNat + 2 ^ 24 < 2 ^ 64) (hlp : dataLen s prog ≤ 10485760)
+    (hpd : 0x400000000 ≤ pdata.toNat ∧ pdata.toNat + 2 ^ 24 < 2 ^ 64) (hld : dataLen s pdata ≤ 10485760)
+    (hh : s.stackSp.toNat ≤ hash.toNat ∧ hash.toNat + 32 ≤ 2 ^ 64) (h : checkFrozen prog pdata hash s = .ok u s') :
+    ((ownerOf s prog = loaderUpgradeableId ∧ word32 s prog 0 = 2 ∧ keyAt s prog 4 = keyOf s pdata ∧
+        ownerOf s pdata = loaderUpgradeableId ∧ word32 s pdata 0 = 3 ∧ byte s pdata 12 = 0 ∧ 45 ≤ dataLen s pdata ∧
+        (⟨(Sha256.hash ((List.range (dataLen s pdata - 45)).map fun i => byte s pdata (45 + i.toUInt64))).toArray⟩ :
+          ByteArray) = bytesAt s.mem hash 32) ∨
+      (ownerOf s prog = loaderV2Id ∧
+        (⟨(Sha256.hash ((List.range (dataLen s prog)).map fun i => byte s prog i.toUInt64)).toArray⟩ : ByteArray) =
+          bytesAt s.mem hash 32)) ∧
+    (∀ x : UInt64, (x.toNat + 48 < s.stackSp.toNat ∨ s.stackSp.toNat ≤ x.toNat) → s'.mem x = s.mem x) ∧
+    s'.cpiHandler = s.cpiHandler ∧ s'.unixTimestamp = s.unixTimestamp ∧ s'.stackSp.toNat + 48 = s.stackSp.toNat := by
+  have hs2 := hs.2
+  unfold checkFrozen at h
+  obtain ⟨b, s1, h1, h2⟩ := bind_ok h
+  obtain ⟨e, hb⟩ := keyIs_ok h1; subst s1
+  have own : ∀ {a : AccountView} {w : Keys.W}, Kit.key s (AccountView.ownerPtr a) = w → ownerOf s a = keyBytes w :=
+    fun e => key_eq_bytes e
+  have dp : ∀ a : AccountView, 0x400000000 ≤ a.toNat ∧ a.toNat + 2 ^ 24 < 2 ^ 64 → ∀ o : UInt64, o.toNat ≤ 45 →
+      (AccountView.dataPtr a + o).toNat = a.toNat + 88 + o.toNat := fun a ha o ho => by
+    simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h2
+    obtain ⟨b2, s2, h3, h4⟩ := bind_ok h2
+    obtain ⟨e, hb2⟩ := keyIs_ok h3; subst s2
+    obtain ⟨_, s3, h5, h6⟩ := bind_ok h4
+    obtain ⟨hb2', e⟩ := require_ok h5; subst s3
+    obtain ⟨n, s4, h7, h8⟩ := bind_ok h6
+    obtain ⟨e, hn⟩ := dataLen_ok h7; subst s4
+    obtain ⟨c, s5, h9, h10⟩ := bind_ok h8
+    obtain ⟨hc, e⟩ := require_ok h10; subst s'
+    have d0 : prog.dataPtr.toNat = prog.toNat + 88 := by
+      simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
+    obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [hn]; omega⟩ hh h9
+    refine ⟨Or.inr ⟨own (hb2.mp hb2'), ?_⟩, frame⟩
+    rw [← hhash.mp hc, ← hn]
+    simp only [AccountView.dataPtr, ABI.accDataOffset, byte]
+  · simp only [↓reduceIte] at h2
+    obtain ⟨a1, s2, h3, h4⟩ := bind_ok h2
+    obtain ⟨e, ha1⟩ := dataLen_ok h3; subst s2
+    obtain ⟨a2, s3, h5, h6⟩ := bind_ok h4
+    obtain ⟨e, ha2⟩ := readDataU32_word32 h5; subst s3
+    obtain ⟨_, s4, h7, h8⟩ := bind_ok h6
+    obtain ⟨hr1, e⟩ := require_ok h7; subst s4
+    obtain ⟨_, s5, h9, h10⟩ := bind_ok h8
+    obtain ⟨e, hk⟩ := requireKey_keyOf h9; subst s5
+    obtain ⟨b3, s6, h11, h12⟩ := bind_ok h10
+    obtain ⟨e, hb3⟩ := keyIs_ok h11; subst s6
+    obtain ⟨_, s7, h13, h14⟩ := bind_ok h12
+    obtain ⟨hr2, e⟩ := require_ok h13; subst s7
+    obtain ⟨n, s8, h15, h16⟩ := bind_ok h14
+    obtain ⟨e, hn⟩ := dataLen_ok h15; subst s8
+    obtain ⟨x, s9, h17, h18⟩ := bind_ok h16
+    obtain ⟨e, hx⟩ := readDataU32_word32 h17; subst s9
+    obtain ⟨y, s10, h19, h20⟩ := bind_ok h18
+    obtain ⟨e, hy⟩ := readDataU8_byte h19; subst s10
+    obtain ⟨_, s11, h21, h22⟩ := bind_ok h20
+    obtain ⟨hr3, e⟩ := require_ok h21; subst s11
+    obtain ⟨c, s12, h23, h24⟩ := bind_ok h22
+    obtain ⟨hc, e⟩ := require_ok h24; subst s'
+    simp only [Bool.and_eq_true, beq_iff_eq, ge_iff_le, decide_eq_true_eq] at hr1 hr3
+    have n45 : 45 ≤ n.toNat := UInt64.le_iff_toNat_le.mp hr3.1.1
+    have d45 : (pdata.dataPtr + 45).toNat = pdata.toNat + 133 := by
+      simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
+    have sub : (n - 45).toNat = n.toNat - 45 := UInt64.toNat_sub_of_le _ _ hr3.1.1
+    obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [sub]; omega⟩ hh h23
+    refine ⟨Or.inl ⟨own (hb.mp rfl), by rw [← ha2, hr1.2]; rfl, ?_, own (hb3.mp hr2), by rw [← hx, hr3.1.2]; rfl,
+      by rw [← hy, hr3.2], by rw [← hn]; exact n45, ?_⟩, frame⟩
+    · rw [hk]; simp only [keyAt, AccountView.dataPtr, ABI.accDataOffset]
+    · rw [← hhash.mp hc, sub, hn]
+      simp only [AccountView.dataPtr, ABI.accDataOffset, byte, UInt64.add_assoc]
+
 end LeanLaunch.Proofs

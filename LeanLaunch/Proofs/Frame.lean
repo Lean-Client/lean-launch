@@ -9,8 +9,8 @@ and its lamports do not go down; an account it makes the program's has all its d
 said of other accounts: what the program needs of them it measures (LeanLaunch/Program.lean, "Movements,
 measured").
 
-`Keeps pid as B m`: the block `m`, run on a machine whose accounts `as` lie in the input region (`Placed`) and
-whose stack has `B` bytes of room above `0x100000000` (`StackOk`), keeps the owned accounts, the call handler and the
+`Keeps pid as B m`: the block `m`, run on a machine whose accounts `as` lie in the input region (`Placed`, owned ones
+with at most 10 MiB of data, `OwnedLens`) and whose stack has `B` bytes of room above `0x100000000` (`StackOk`), keeps the owned accounts, the call handler and the
 clock, and lowers the stack pointer by at most `B`.
 -/
 
@@ -33,14 +33,26 @@ def KeptOwned (pid : Key) (as : List AccountView) (s s' : SvmState) : Prop :=
       lamports s a ≤ lamports s' a) ∧
     (ownerOf s a ≠ pid → ownerOf s' a = pid → ∀ i : UInt64, i < s'.readU64 (a + 80) → s'.mem (a + 88 + i) = 0)
 
+/-- Every account of `as` the program owns has at most 10 MiB of data (the runtime's limit). -/
+def OwnedLens (pid : Key) (as : List AccountView) (s : SvmState) : Prop :=
+  ∀ a ∈ as, ownerOf s a = pid → (s.readU64 (a + 80)).toNat ≤ 10485760
+
 /-- A block that writes only the stack and makes calls. -/
 def Keeps (pid : Key) (as : List AccountView) (B : Nat) {α : Type} (m : SolanaM α) : Prop :=
-  ∀ s a s', Placed as → OwnedKept s.cpiHandler pid as → StackOk B s → m s = .ok a s' →
+  ∀ s a s', Placed as → OwnedLens pid as s → OwnedKept s.cpiHandler pid as → StackOk B s → m s = .ok a s' →
     KeptOwned pid as s s' ∧ s'.cpiHandler = s.cpiHandler ∧ s'.unixTimestamp = s.unixTimestamp ∧
     s'.stackSp ≤ s.stackSp ∧ s.stackSp.toNat ≤ s'.stackSp.toNat + B
 
 theorem Laid.placed {s : SvmState} {pid : Key} {as : List AccountView} {ix len pidp : UInt64}
     (h : Laid s pid as ix len pidp) : Placed as := by
+  sorry
+
+theorem Laid.ownedLens {s : SvmState} {pid : Key} {as : List AccountView} {ix len pidp : UInt64}
+    (h : Laid s pid as ix len pidp) : OwnedLens pid as s := by
+  sorry
+
+theorem KeptOwned.ownedLens {pid : Key} {as : List AccountView} {s s' : SvmState} (h : KeptOwned pid as s s')
+    (hl : OwnedLens pid as s) : OwnedLens pid as s' := by
   sorry
 
 theorem KeptOwned.refl (pid : Key) (as : List AccountView) (s : SvmState) : KeptOwned pid as s s := by

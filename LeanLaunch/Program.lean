@@ -583,7 +583,7 @@ contributors' tokens, nor more than the excess. -/
   let cap ← checkedSub64 raised (if fin then used else 0) E.counters
   SolanaM.require (paid <= cap) E.counters
   let claimed ← checkedAdd64 (← loadU64 d lClaimed) tok
-  SolanaM.require (claimed <= (← loadU64 d lPresale)) E.counters
+  SolanaM.require (tok == 0 || claimed <= (← loadU64 d lPresale)) E.counters
   storeU64 d lClaimed claimed
   storeU64 d lPaidBack paid
   storeU64 d lOpen (← checkedSub64 (← loadU64 d lOpen) 1 Err.arithmeticOverflow)

@@ -1,0 +1,6 @@
+.lake/
+build/*
+!build/*.so
+tests/target/
+tests/fixtures/*.so
+vendor-src/

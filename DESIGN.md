@@ -1,0 +1,615 @@
+# Fair presale launchpad in Lean: design (draft 1, 2026-12-10)
+
+**Status: design only. Nothing here is built, deployed or proven.** Names are placeholders (§10): the launchpad is
+called "the launchpad", its program "the presale program", and its standard the **Fair Presale Standard v1**.
+
+> **Legal review first.** A token presale is a token sale. Who may contribute, from where, what the token is
+> described as, and Lean Proofs taking a fee from each raise can all raise securities, money-transmission and
+> consumer-protection questions in many places. This document gives no advice on that. Counsel should review the
+> product before anything reaches mainnet (§10, question 1).
+
+## 0. Summary
+
+A launch is **announced** with every parameter fixed. After a **notice period** of at least `NOTICE` slots, a
+**presale window** opens. Anyone sends SOL. At the end everyone pays **the same price**: a fixed presale allocation
+is split pro rata by contribution. Then anyone can call **Finalize**. In one instruction it takes **exactly 5%** of
+the raise as the fee (2.5% to the Lean Proofs treasury, 2.5% to a $LEAN buyback pot). It creates a pool on the venue
+the launcher chose at announce, deposits **all the rest of the raise** with the pool's token allocation, and
+**burns or permanently locks the LP**. If the soft cap is missed, or nobody finalizes before a deadline, **anyone
+can refund** any contributor, exactly.
+
+The guiding idea, from the conversation with Anatoly Yakovenko, is that each way people were rugged becomes a
+property. Each property is stated in Lean over the program's bytecode, proven, frozen on chain, and checkable by
+anyone. One honest checker is enough.
+
+What the proofs cannot cover is listed in §2.4 and repeated on every page. In short:
+
+- price after launch;
+- the venue programs (Raydium, Meteora and the mainnet Lean AMM can all be upgraded by their teams);
+- the token programs;
+- the runtime beyond the kit's model.
+
+Recommendations, in one table:
+
+| Question | Recommendation |
+|---|---|
+| Standard | A new **Fair Presale Standard v1** (slots F1 to F12, §2). It is built on `FarmSafety/Chain.lean`, but it is not new slots of the Farm Safety Standard: that standard's P5 and P6 assume no SOL moves and a deposited reward budget, and neither holds here |
+| Token supply | The launcher mints the whole supply, revokes the mint authority, sets no freeze authority, and at **Announce** the program takes 100% of the supply into its vault. No MintTo or SetAuthority call is needed. The supply and the absent authorities are then permanent chain facts |
+| Oversubscription | No first-come hard cap. Anyone contributes any amount during the window. Above the hard cap, each contributor's *used* amount is scaled pro rata and the excess is refunded. There is no race at open and no early-bird advantage (§1.3) |
+| Venues | Lean AMM: a **new frozen deployment** of its build. Raydium: **CPMM**. Meteora: **DAMM v2**. **v1 subset: frozen Lean AMM and Raydium CPMM.** DAMM v2 in v1.1 (§3) |
+| LP | CPMM and Lean AMM: the LP tokens are **burned** in Finalize. DAMM v2: the position is **permanently locked** in Finalize. Our program has no other path that touches LP |
+| Buyback | Finalize credits 2.5% to a new **buyback pot** of the treasury program. The treasury's existing capped `Buyback` (max per interval, `min_out`) spends it over time. A single swap at finalize into the shallow SOL/$LEAN pool would mostly be lost to slippage (§4) |
+| Venue costs | The launcher posts a **finalize bond** at Announce. The bond pays the venue's rent and fees and a tip to whoever finalizes, so the raise itself goes only to the fee and the pool. Whatever is left of the bond returns to the launcher |
+| MCP | Read-only facts, plus builders of **unsigned** transactions for the agent's own wallet. It never holds keys, never signs and never sends. It also gives a checklist the agent runs *without trusting the MCP* (§7) |
+| Programs | One small core, with one build per venue. Different venues have different Finalize code, so separate builds keep each proof small (§8) |
+
+## 1. The flow and the program
+
+### 1.1 Phases
+
+```
+Announce ──NOTICE──▶ start ──window──▶ end ──▶ Finalize (anyone, before deadline) ──▶ Claim (per schedule)
+   │  (Cancel: launcher, before start only)  │
+   │                                         └─ raised < soft cap ──▶ Refund (anyone, for anyone)
+   └──────────────────────────────── now ≥ deadline and not finalized ──▶ Refund (anyone, for anyone)
+```
+
+| Phase | What the page shows |
+|---|---|
+| Announced | All parameters, read from the launch account (§1.2). The token's mint: supply, mint authority **none**, freeze authority **none**, extensions. The vault holding 100% of the supply. The venue. The fee. The countdown to `start`. The program row's properties (frozen, build match, slots proven), inherited by every launch of the program. Not covered: price, the venue program, the metadata authority |
+| Presale open | Raised so far, the soft and hard caps, and what one SOL buys **if the window closed now** (it changes as others contribute: say so). The contributor's receipt |
+| Ended | The soft cap met or missed. "Finalize" (anyone, earns the tip) or "Refund" (anyone, for anyone) |
+| Finalized | The pool address on the venue, the opening price, the LP burn or lock transaction, the fee transfers, and each contributor's claimable tokens and excess refund |
+| Refunding | The receipts still open. One button refunds all of them; it is permissionless and a crank also does it |
+
+### 1.2 Accounts (sketch; offsets to be fixed in the build)
+
+The **Launch** account is owned by the program and made by the launcher (a keypair account, as a farm is).
+Everything in it from `mint` to `bond` is a parameter, written once at Announce and never changed. The fields are:
+
+| Group | Fields |
+|---|---|
+| Header | magic, bump |
+| Fixed at Announce | `mint`, `vault` (the token account holding 100% of the supply, sealed, owner = authority), `launcher`, `venue` (an enum checked against the build), `start`, `end`, `deadline` (≥ `end` + `FINALIZE_WINDOW`), `soft`, `hard` (lamports), `t_presale`, `t_pool`, `t_team` (+ team recipient and vesting, if allowed: §10), `claim_start`, `claim_len` (the claim schedule), `announced` (the clock slot at Announce), `bond` |
+| Running state | `raised` (the sum of receipts), `receipts` (the count still open), `state` (ANNOUNCED, FINALIZED, REFUNDING, CANCELLED), `used` (`min(raised, hard)`, set at Finalize), `pool`, `lp_burned` or `position` |
+
+Other accounts:
+
+- **Authority**: the PDA `["auth", launch, bump]`. It is the token owner of `vault` and of the temporary wSOL and LP accounts.
+- **Purse**: the launch account itself holds the raise as lamports above its rent. Debits are the kit's
+  `moveLamports` (proven, no call to another program); credits go to any writable account.
+- **Receipt** (one per contributor and launch, made by the contributor, about 80 bytes): `launch`, `contributor`,
+  `amount`, `claimed` (tokens), `refunded`. It is closed when fully settled, and its rent goes back to the contributor.
+
+### 1.3 Instructions
+
+| # | Instruction | Signer | What it does | Properties |
+|---|---|---|---|---|
+| 0 | **Announce** `bump, params` | launcher, launch | Checks the mint: authority none, freeze none, `supply = t_presale + t_pool + t_team`, SPL Token or Token-2022 with metadata or group extensions only, the farm's `checkToken` allow-list. Transfers the whole supply from the launcher into `vault` and checks `vault = supply` afterwards. Checks `start ≥ now + NOTICE`, `end > start`, `deadline ≥ end + FINALIZE_WINDOW`, `0 < soft ≤ hard`, and `t_pool` against `t_presale` (§1.4). Takes the bond from the launcher into the purse | F1, F5, F10 |
+| 1 | **Contribute** `amount` | contributor | `start ≤ now < end`, `amount ≥ MIN`. System transfer from the signer into the purse; `raised += amount`; creates or tops up the receipt | F3, F8 |
+| 2 | **Finalize** | anyone | `now ≥ end`, `raised ≥ soft`, `now < deadline`, state ANNOUNCED. Sets `used = min(raised, hard)` and computes `fee = ⌊used / 20⌋`, `treasury = ⌊fee / 2⌋`, `buyback = fee − treasury`. Credits those two to the build's fixed addresses. Wraps `used − fee` into a wSOL account the authority holds. Calls the venue: create the pool and deposit (`used − fee` SOL, `t_pool` tokens). Burns the LP or locks the position. **Measures** after the call that the wSOL and pool-token remainders are ≤ `DUST` (otherwise the whole transaction fails). SOL dust goes to the buyback pot; token dust stays in `vault` for ever. Pays the venue's rent and fees and `TIP` to the caller from the bond, and the rest of the bond to the launcher | F4, F6, F7, F9 |
+| 3 | **Claim** | contributor | After Finalize: tokens up to `vested(now) · ⌊used_i · t_presale / used⌋`, where `used_i = ⌊amount_i · used / raised⌋`; the first Claim also refunds `amount_i − used_i` | F3, F8 |
+| 4 | **Refund** | anyone | If (`now ≥ end` and `raised < soft`) or (`now ≥ deadline` and not finalized): pays the receipt's whole `amount` to its contributor and closes it. When no receipt is left, anyone may close the launch: the tokens in `vault` and the bond go back to the launcher | F8 |
+| 5 | **Cancel** | launcher | Only before `start` (so there are no receipts). Returns the supply and the bond | F10 |
+
+Nothing else exists: no admin, no pause, no parameter setter, no withdraw of the raise, and no instruction that
+moves LP.
+
+### 1.4 Price arithmetic, in u64 (no u128)
+
+- Each contributor's used SOL is `used_i = ⌊amount_i · used / raised⌋`, computed with `mulDiv64`, whose intermediate product is full width. The sum of all `used_i` is at most `used`.
+- Each contributor's tokens are `tok_i = ⌊used_i · t_presale / used⌋`. The sum of all `tok_i` is at most `t_presale`.
+- What rounding leaves stays in `vault` for ever. It is at most one base unit per receipt, and the page shows it.
+- **Equal price:** each contributor's token count is proportional to their used SOL, so everyone pays the same
+  `used / t_presale` per token, to within one base unit.
+- **Opening price:** the pool gets `(used − fee)` SOL against `t_pool` tokens. Relative to the presale price, the
+  pool opens at `price_pool / price_presale = 0.95 · t_presale / t_pool`, *whatever the raise*. Announce requires
+  `t_pool` to be within `[0.95 · t_presale · (1 − ε), 0.95 · t_presale · (1 + ε)]` (with ε a build constant, e.g. 1%), so the
+  pool opens at the presale price. A launcher cannot set a cheap pool for itself, or a pool far above the
+  presale price.
+
+## 2. Fair Presale Standard v1
+
+### 2.1 Why a new standard, and its shape
+
+The Farm Safety Standard's model is reused as it is (`FarmSafety/Chain.lean`: `Chain`, `Account`, `Step`, `Env`,
+`Reach`, `Held`, `Sealed`, `IsPda`, `Mint2022Ok`, `ofBuild`/`ofSource`, and the `of_build` transfer). It has
+lamports in every account and `Lamports` in every `Step`, so SOL movements can be stated.
+
+Its slots do not fit a presale. P5 is about a deposited reward budget. P6 forbids any lamport change. P3 and P4
+are about stake positions. So the new standard keeps the same discipline and adds its own slots:
+
+- slots quantify over EVERY step, with any data, accounts and signers;
+- an adapter only says where the bytes are;
+- the formulas (the fee, the pro-rata split, the opening ratio) belong to the **standard**, not the adapter, so a
+  dishonest adapter cannot loosen them.
+
+The new files are `standard/FairPresale/{Venue,Standard}.lean`, with `Env` extended by `EnvP` (below).
+
+```lean
+namespace FairPresale
+open FarmSafety
+
+/-- Bytes of a mint (SPL Token layout; Token-2022 the same up to 82). -/
+def supply (a : Account) : Nat := (a.u64 36).toNat
+def mintAuth (a : Account) : Option Key := if a.u32 0 = 1 then some (a.key 4) else none
+def freezeAuth (a : Account) : Option Key := if a.u32 46 = 1 then some (a.key 50) else none
+
+structure Adapter where
+  launchTag launchLen receiptTag receiptLen : UInt64
+  params : List (UInt64 × UInt64)                -- byte ranges fixed at Announce
+  mintAt vaultAt launcherAt : UInt64
+  announced start «end» deadline soft hard : Account → Nat
+  tPresale tPool tTeam raised used : Account → Nat
+  finalized refunding : Account → Prop
+  rLaunchAt rOwnerAt : UInt64
+  rAmount rClaimed : Account → Nat
+
+/-- Build constants every slot is stated with; shown on the program's page. -/
+structure Consts where
+  notice finalizeWindow dust : Nat
+  treasury buybackPot : Key
+  venue : Key                                   -- the venue program this build calls
+```
+
+The extra assumption about everything else, `EnvP`, is `Env` plus one clause. A mint with no mint authority keeps
+none, so its supply never rises. A mint with no freeze authority keeps none. This is a fact of both token programs:
+neither can set an authority that is None again.
+
+```lean
+structure EnvP (pid : Key) (c c' : Chain) extends Env pid c c' : Prop where
+  mint : ∀ k, IsMint (c k) → (mintAuth (c k) = none → mintAuth (c' k) = none ∧ supply (c' k) ≤ supply (c k)) ∧
+    (freezeAuth (c k) = none → freezeAuth (c' k) = none)
+```
+
+`ReachP` is `Reach` with `EnvP` in place of `Env`.
+
+### 2.2 The slots
+
+Each slot has a **kind**:
+
+- **I**: per instruction. It is said of every single step.
+- **S**: sequence invariant. It is said of every chain `ReachP` produces, and needs the state model.
+- **C**: chain fact. The directory reads it from the chain directly; no proof is needed.
+- **L**: liveness. A run exists and succeeds, as in Farm Safety's P4.
+
+| Slot | Kind | Statement in English |
+|---|---|---|
+| **F1 Announced** | I | The step that makes a launch records `announced = slot`, with `start ≥ announced + notice`, `end > start` and `deadline ≥ end + finalizeWindow`. No later step changes any parameter byte |
+| **F2 Frozen, this build** | C | The program has no upgrade authority, and its code is the pinned build followed by zeros only (the directory's Facts one and two). Not a Lean statement |
+| **F3 Equal price** | I | Every token payment to a contributor is at most `vested · ⌊used_i · tPresale / used⌋`, minus what was claimed before, with `used_i` the standard's `⌊amount · used / raised⌋`. Every lamport paid to a contributor after Finalize is at most `amount − used_i`. No step pays a contributor by any other formula, or pays anyone else from `vault`, except as F6 and F10 allow |
+| **F4 Fee exact** | I | A Finalize step raises the lamports of `treasury` by exactly `⌊used/20⌋/2` (floor), and those of `buybackPot` by exactly `⌊used/20⌋ − ⌊used/20⌋/2`, plus the SOL dust of F6, which is ≤ `dust` |
+| **F5 Whole supply, no mint path** | C + I | At the step that makes a launch: the mint has no mint authority and no freeze authority, its extensions are on the allow-list, and `vault` holds the **whole supply**, which equals `tPresale + tPool + tTeam`. With `EnvP` the supply never rises afterwards (a chain fact, permanent). The program itself makes no call but TransferChecked, the venue call and the LP burn (I) |
+| **F6 Raise to pool** | I, under `VenueSpec` | In a Finalize step, the venue receives from the program's accounts exactly `used − fee − d` lamports of wSOL and `tPool − e` tokens, with `d, e ≤ dust`. `d` goes to `buybackPot`, and `e` stays in `vault`. Afterwards the program's purse holds only its rent, the bond's unspent part (paid out in the same step) and the excess `raised − used` owed to receipts |
+| **F7 LP locked** | I + S + C | A Finalize step ends with the program's LP balance burned to 0 (CPMM, Lean AMM), or the position permanently locked (DAMM v2). No step of the program ever transfers, burns or otherwise moves an LP token or position except that one (S). The burn is visible on chain: LP supply and balance (C) |
+| **F8 Nobody's SOL stuck** | S + L | *Solvency (S):* on every reachable chain the purse holds at least its rent plus, for each open receipt, the lamports it can still be refunded (`amount` before Finalize, `amount − used_i` after). *Refund (L):* on any reachable chain, if (`slot ≥ end ∧ raised < soft`) or (`slot ≥ deadline ∧ ¬finalized`), a Refund of any open receipt, signed by anyone, succeeds, and the contributor's lamports rise by exactly `amount`. *After Finalize (L):* a Claim by the owner succeeds and pays the excess and the vested tokens. This is the analogue of the farm's exit slot |
+| **F9 Finalize is anyone's** | L, under `VenueLive` | When `end ≤ slot < deadline`, `raised ≥ soft` and the launch is not finalized, a Finalize signed by any key with correct accounts succeeds if the venue call succeeds. No input depends on the launcher |
+| **F10 Launcher's powers** | I | In every step signed by the launcher, and in every step after `start`, no parameter changes, no receipt is lowered, and nothing leaves `vault` or the purse except by F3, F4, F6, F8 and the end-of-life return. Cancel succeeds only when `slot < start` and there are no receipts |
+| **F11 Custody** | I | Farm Safety P2's shape: every token account the program holds stays held and sealed, and whatever leaves one goes to the contributor who signed, to the venue at Finalize, or back to the launcher at the end of a cancelled or refunded launch |
+| **F12 Team schedule** (only if allowed, §10) | I + S | What leaves `vault` for the team is ≤ `tTeam · vested_team(slot)`, to the recipient fixed at Announce. `tTeam ≤ TEAM_MAX · supply` is checked at Announce. None of it moves before Finalize |
+
+Sketches in the style of `standard/FarmSafety/Standard.lean` (abbreviated, not compiled):
+
+```lean
+def IsLaunch (A) (pid c l) : Prop := (c l).owner = pid ∧ (c l).len = A.launchLen ∧ (c l).u64 0 = A.launchTag
+
+/-- F1. -/
+def F1 (K : Consts) (sem : Sem) (A : Adapter) : Prop :=
+  ∀ pid c c' sg slot, ReachP sem pid c → Step sem pid sg slot c c' →
+    (∀ l, ¬ IsLaunch A pid c l → IsLaunch A pid c' l →
+      A.announced (c' l) = slot.toNat ∧ A.announced (c' l) + K.notice ≤ A.start (c' l) ∧
+      A.start (c' l) < A.«end» (c' l) ∧ A.«end» (c' l) + K.finalizeWindow ≤ A.deadline (c' l)) ∧
+    (∀ l, IsLaunch A pid c l → IsLaunch A pid c' l ∧
+      ∀ r ∈ A.params, ∀ i : UInt64, i < r.2 → (c' l).data (r.1 + i) = (c l).data (r.1 + i))
+
+/-- F4: the standard's formula, not the adapter's. -/
+def fee (used : Nat) : Nat := used / 20
+def F4 (K : Consts) (sem : Sem) (A : Adapter) : Prop :=
+  ∀ pid c c' sg slot, ReachP sem pid c → Step sem pid sg slot c c' →
+    ∀ l, IsLaunch A pid c l → ¬ A.finalized (c l) → A.finalized (c' l) →
+      (c' K.treasury).lamports.toNat = (c K.treasury).lamports.toNat + fee (A.used (c' l)) / 2 ∧
+      ∃ d ≤ K.dust, (c' K.buybackPot).lamports.toNat = (c K.buybackPot).lamports.toNat +
+        (fee (A.used (c' l)) - fee (A.used (c' l)) / 2) + d
+
+/-- F5, the part at Announce (the rest is EnvP and a read of the mint). -/
+def F5 (sem : Sem) (A : Adapter) : Prop :=
+  ∀ pid c c' sg slot, ReachP sem pid c → Step sem pid sg slot c c' →
+    ∀ l, ¬ IsLaunch A pid c l → IsLaunch A pid c' l →
+      let m := c' ((c' l).key A.mintAt); let v := c' ((c' l).key A.vaultAt)
+      mintAuth m = none ∧ freezeAuth m = none ∧ Mint2022Ok m.data m.len ∧ Sealed pid v ∧
+      tokenAmount v = supply m ∧ supply m = A.tPresale (c' l) + A.tPool (c' l) + A.tTeam (c' l)
+
+/-- F8, solvency. `owedBack` is the standard's: `amount` before Finalize, `amount − used_i` after. -/
+def F8s (sem : Sem) (A : Adapter) : Prop :=
+  ∀ pid c, ReachP sem pid c → ∀ l (rs : List Key), IsLaunch A pid c l → rs.Nodup →
+    (∀ r ∈ rs, IsReceipt A pid c r ∧ launchOf A c r = l) →
+    rentOf (c l) + (rs.map (owedBack A c l)).sum ≤ (c l).lamports.toNat
+
+/-- F8, refund liveness: shaped like Farm Safety's P4 (`Machine`, `Loads`, `sem.on`, a `RefundCall` layout). -/
+def F8r (sem : Sem) (A : Adapter) : Prop :=
+  ∀ pid c, ReachP sem pid c → ∀ s r, Machine s pid → sem.on s → Loads c s → RefundCall A pid c s r →
+    RefundOpen A c (launchOf A c r) s.slot →
+    ∃ s', sem.run s s' ∧ ∀ c', Stores c s s' c' →
+      (c' (ownerOf A c r)).lamports.toNat = (c (ownerOf A c r)).lamports.toNat + A.rAmount (c r)
+```
+
+F6 and F9 are stated under an assumption about the venue's call, written like the kit's `TransferCheckedSpec` and `MintToSpec`:
+
+```lean
+/-- Assumed of the venue (argued from its source, tested against the mainnet build; not proven). A successful
+create-and-deposit call takes from the caller's two token accounts at most the amounts asked, credits LP (or a
+position) only to the caller's named account, and writes no other account the caller holds. -/
+def VenueSpec (venue : Key) (h : Mem → CpiInvocation → UInt64 × Mem) : Prop := …
+/-- Assumed for F9 only: the venue does not refuse a call meeting its documented checks. -/
+def VenueLive (venue : Key) (h : Mem → CpiInvocation → UInt64 × Mem) : Prop := …
+```
+
+F6 does not rely on the venue's arithmetic. The program measures its own balances after the call and refuses
+when the remainders exceed `dust`. So F6 is a statement about *our* accounts and needs only the "writes nothing
+else of ours" half of `VenueSpec`.
+
+### 2.3 What the directory reads from the chain, and what needs a proof
+
+| Fact | Read from the chain (anyone, any RPC) | Needs a proof |
+|---|---|---|
+| Program frozen, code = pinned build | ✔ (programdata authority none; sha256 of the code with zeros trimmed) | |
+| Mint: supply, mint authority none, freeze none, extension list | ✔ permanent once read (authorities that are None cannot be set again) | |
+| Vault holds the whole supply at Announce | ✔ from the Announce transaction | that no step lets tokens out except as F3, F6, F10, F12 |
+| Parameters, notice (`start − announced`) | ✔ from the launch account | that they never change (F1) |
+| Fee went to the fixed addresses | ✔ from the Finalize transaction | that it is always exactly 5% and 2.5/2.5 (F4) |
+| Raise went to the pool | ✔ the pool's reserves after the Finalize transaction | that this holds for every launch, with dust ≤ `dust` (F6) |
+| LP burned or position locked | ✔ LP supply and balance, or the venue's lock flag | that the program has no other LP path (F7) |
+| Refunds always possible; nobody's SOL stuck | | F8 |
+| Finalize cannot be held hostage | | F9 |
+| Equal price | partly, by recomputing from the receipts | F3 |
+
+Properties are **per program**. Every launch on a frozen program whose build matches and whose slots are proven
+inherits them. Per-launch parameters are read from the launch account. A launch row (§6) shows both, and labels
+which is which.
+
+### 2.4 What no slot covers (shown on every launch page)
+
+- **Price.** What the token is worth before, at or after the pool opens.
+- **The venue program.** Raydium CPMM, Meteora DAMM v2 and the mainnet Lean AMM (`AMXwyCL9…`) are upgradeable by
+  their teams. "LP locked" means *our program never withdraws, transfers or un-burns it*. It cannot mean that a
+  venue's future code honours burned LP or a locked position, or keeps the pool's reserves. Our proofs assume
+  `VenueSpec` of the build of each venue we tested against. A frozen deployment of the Lean AMM build removes the
+  upgrade risk for that venue only (§3).
+- **The token programs.** Token-2022 is upgradeable. The farm's README lists the same assumptions (a) to (e) about
+  the kit's sBPF model and the call specifications, and they apply here.
+- **Sniping and the open** (§5). Metadata (name, image) whose update authority remains. Front ends, wallets, keys.
+  The concentration of buyers. What contributors do with their tokens.
+
+## 3. Venues
+
+| Venue | Program (mainnet) | Realistic? | Notes |
+|---|---|---|---|
+| **Lean AMM**, as deployed | `AMXwyCL9aEBrbEWdMEi1ro89VCwPhNrQPdeRkGCf9n8E` | Not for a lock claim | Upgradeable by its deployer. Its proofs are partial: refinement on finished runs and the arithmetic, not what whole instructions move (memory note of 2026-12-06) |
+| **Lean AMM, frozen instance** | a new id, `--final` | **Yes (v1)** | Same build (`c4f6e7e8…`) deployed again with no authority. OpenPool and Deposit with u64 arguments. The LP is an SPL mint whose only minter is the pool authority, and 1,000 shares are locked for ever. Burning our LP leaves the pool unwithdrawable but for those 1,000. It is our own code, so its whole-instruction custody can later be proven in the same model. It has thin routing (aggregators may not list it) |
+| Raydium AMM v4 | `675kPX9M…` | No | Needs an OpenBook market (an extra cost and many accounts), has no Token-2022, and is legacy |
+| **Raydium CPMM** | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | **Yes (v1)** | `initialize(init_amount_0, init_amount_1, open_time)`: one call creates the pool and deposits exact u64 amounts. It supports Token-2022 and mints LP to the creator's account, which we burn. The pool-creation fee and rent are read from its config at Finalize and paid from the bond. `open_time` can delay trading (§5). The pool address derives from config and mints. Upgradeable by Raydium |
+| Raydium CLMM | `CAMMCzo5…` | Later, if at all | Concentrated ranges, a position NFT, Q64.64 u128 prices, tick arrays. Heavy to call and to prove |
+| Meteora DAMM v1 | `Eo7WjKq6…` | No | Legacy. It goes through Meteora's vault program, which means more calls and more assumptions |
+| **Meteora DAMM v2** (cp-amm) | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` | **Yes (v1.1)** | The pool is initialized with a position NFT minted to the creator, and the position can be **permanently locked** in the same transaction (the local `dbc-launcher/lib/dammv2.ts` does this). Its base-fee schedulers can start with a high fee that decays, which helps against sniping. Its arguments are u128 (`sqrt_price` Q64.64, `liquidity`): the finalizer supplies them, and the program checks the measured remainders (F6) rather than computing them. Fees on a locked position remain claimable by its owner, our PDA, and v1.1 has **no** claim path (open question §10). Upgradeable by Meteora |
+| Meteora DLMM | `LBUZKhRx…` | No | Bins, bin arrays, strategy deposits across several instructions. It does not fit one atomic Finalize |
+
+**Recommended v1 subset: frozen Lean AMM and Raydium CPMM**, as two builds of the same core. Both take exact u64
+deposits in one or two calls and produce a burnable SPL LP token. DAMM v2 follows in v1.1, once the position-NFT
+and lock calls have their specs.
+
+**General rule for venue calls.** The finalizer prepares the accounts the venue needs in earlier instructions of
+the same transaction: associated token accounts, the venue's PDAs, the position-NFT mint as a PDA of ours. The
+program checks the keys it can derive. Then it measures its own balances after the call. It trusts nothing it
+did not check or measure.
+
+**Nobody can pre-empt the pool.** Every token is in `vault` until Finalize, and F10 and F12 say none leaves
+earlier. So nobody can create the canonical CPMM or DAMM v2 pool for the pair before Finalize, at a bad price or to
+make Finalize fail. A team allocation that unlocks before Finalize would reopen this. F12 forbids it.
+
+### 3.1 What the kit lacks for this (lean-solana-kit, checked 2026-12-10)
+
+The kit has:
+
+- `tokenTransferChecked(Signed)`, `transferTokens(Signed)` with specs;
+- `tokenMintToSigned` and `tokenBurn` with `MintToSpec` and `BurnSpec`;
+- `systemTransfer` (transaction signer only);
+- `systemAllocateSigned` and `systemAssignSigned` (with `AllocateZeroSpec`);
+- `tokenInitializeAccount3`;
+- `moveLamports` (proven);
+- `mulDiv64` with its contract;
+- the generic `writeMeta`, `writeAccountInfo`, `writeInstruction` and `sysInvokeSignedC`;
+- `AgaveSigners` for PDA signatures.
+
+It has no u128. Missing, each needing a helper and a spec in the style of `Kit/TokenMint.lean`:
+
+| Missing | Needed for |
+|---|---|
+| `tokenBurnSigned` (Burn with a PDA authority) | burning our LP (`tokenBurn` takes a transaction signer only) |
+| `SyncNative` helper and spec | wrapping SOL; the treasury hand-writes it today. Note the Agave `UnbalancedInstruction` trap recorded in the treasury design §2.5: move lamports through a System transfer signed by the PDA, not a direct lamport move followed by SyncNative |
+| `systemTransferSigned` (from a PDA) | only if the purse is a system-owned PDA. The recommended purse is program-owned, so `moveLamports` suffices |
+| `CloseAccount` (signed) | unwrapping the leftover wSOL dust to the buyback pot |
+| Lean AMM `OpenPool` + `Deposit` calls, Raydium CPMM `initialize` (Anchor 8-byte discriminator + 3 u64), DAMM v2 `initialize_pool` + `permanent_lock_position` | the venues: builder, `VenueSpec`, `VenueLive` each |
+| a 16-byte little-endian argument writer | DAMM v2's u128 arguments. These are bytes passed through, with no u128 arithmetic |
+
+Not needed thanks to the design: `InitializeMint2`, `SetAuthority`, MintTo in the core. The launcher makes and
+revokes the mint before Announce. The program only checks the mint.
+
+## 4. Fee and the treasury
+
+- **Exactly 5% of `used`** (not of `raised`: the excess above the hard cap is refunded and pays nothing).
+  `fee = ⌊used/20⌋`, `treasury = ⌊fee/2⌋`, `buyback = fee − treasury`. The odd lamport goes to the buyback pot.
+  F4 states the formula.
+- **No fee on refunds** (recommended; §10). A failed launch costs contributors only the transaction fees and the
+  receipt rent, which is returned.
+- **Destinations are build constants:** the treasury config account (its lamports above `base` are the fee vault)
+  and a new **buyback pot** account. Our program only credits them. Crediting another program's account is
+  allowed, and nothing of theirs is written.
+- **Treasury v2 (an extension of `/home/ubuntu/lean-proof-market` Treasury):**
+  - Add a `BuybackPot` account owned by the treasury, with its own `base`.
+  - Make `Buyback` draw only from the pot, with the same caps as today (`max_in` per call, `interval`, `min_out`,
+    and the program's own `min_out` check after the swap).
+  - The bought $LEAN goes where the treasury's $LEAN goes today.
+  - Why not swap at Finalize: the SOL/$LEAN pool was about 1.8 SOL deep. 2.5% of even a 100 SOL raise would move
+    its price by far more than it is worth, and would be a target for sandwiching.
+  - The treasury has an admin and is upgradeable today. Our proofs end at "exactly X lamports arrived at address T".
+    The page says so.
+
+## 5. Sniping and the open, honestly
+
+Finalize creates the pool and deposits into it **in one instruction**. That rules out three things:
+
+- a pool created at one price and then filled at another;
+- a window where the pool exists but is empty or thin;
+- a pre-created pool. Nobody holds the token before Finalize (§3).
+
+The pool opens at the presale price within ε (§1.4), so a buyer right after the open pays at least what
+contributors paid.
+
+It does **not** prevent:
+
+- **Bots in the same block.** A bot can bundle Finalize and a buy, since Finalize is permissionless on purpose.
+- **Contributors selling** as soon as their claims vest.
+- **Large buyers moving the price.**
+
+Options, each a parameter fixed at Announce:
+
+- CPMM `open_time` set to `finalize + DELAY`: trading starts later than the pool exists, which only moves the race;
+- DAMM v2's decaying base fee;
+- a claim schedule (§10) that releases contributors' tokens over time.
+
+None of these is a property about price. The page will not call the open fair.
+
+## 6. Launchpad and directory
+
+- **The program row** (Lean Proofs directory, §9 of its design). Frozen, build match, and the Fair Presale
+  Standard's slots at bytecode level under one adapter hash. The standard is pinned like `farm-safety-v1.x`
+  (`checker/standards.json`), with the slot constants `FairPresale.F1` … `F12` and `ofBuild`. The tier rules apply
+  unchanged: **Pure** = frozen + every Lean slot at bytecode level.
+- **Launch rows** (`/p/<program>/launches`, `/l/<launch>`).
+  - The indexer finds launch accounts with `getProgramAccounts` (owner = program, data size, magic). Only accounts
+    owned by a listed program appear: a token that *says* it launched here does not.
+  - A launch page shows three blocks, each labelled with where it comes from:
+    - (1) **inherited from the program**: the slots, with links to the statements and the signed check records;
+    - (2) **read from this launch's accounts**: parameters, phase, mint facts, vault, receipts, pool, LP burn;
+    - (3) **not covered**: §2.4, the venue's upgrade authority read live, the metadata update authority read live.
+  - Wording follows the directory's rule (§9.7 there): facts and their sources, never a verdict on the launch.
+- **Listers' texts** are cleaned as in §9.1 there. The token's name and symbol come from the metadata, shown as
+  "self-described".
+
+## 7. Replication and the MCP
+
+### 7.1 Only one honest checker
+
+Everything needed is published per program, so that anyone can redo every check:
+
+- the source commit;
+- `program.so` and its sha256;
+- the standard files and their hashes;
+- the adapter;
+- the lean4export export of each slot theorem;
+- the Lean toolchain version;
+- the chain-facts script.
+
+The checks themselves:
+
+```
+make check-built                                    # the Lean definitions are this .so (as in lean-farms)
+lake env leanexport Proof.Whole -- FairPresale.F1 … FairPresale.F12 > slots.export
+leanchecker --from-export slots.export              # the official kernel, outside the elaborator
+nanoda_bin slots.export                             # a second, independent kernel
+node scripts/facts.mjs --rpc <your RPC> <program> [<launch>]
+```
+
+The last command checks:
+
+- program frozen; code hash with zeros trimmed equal to the build;
+- per launch, the parameters;
+- mint authority and freeze authority none, the supply, the extensions;
+- the vault balance at Announce;
+- after Finalize: the fee transfers, the pool reserves, the LP burn or lock;
+- the venue program's upgrade authority, reported, not judged.
+
+A full rebuild of the `.so` from source uses the same Docker image as Lean Verify. Anyone who runs these is the
+"one honest" party. Lean Proofs' own signed check records are a convenience, not a requirement.
+
+### 7.2 The MCP server (read-only facts, unsigned transactions)
+
+**Hard rules.** It holds no key and signs nothing. It sends nothing. It returns unsigned transactions for the
+agent's own wallet. It runs locally (stdio) or hosted. Its source is published.
+
+| Tool | Returns |
+|---|---|
+| `directory_list`, `program_get(address)` | rows, tiers, slots, the statements' text, record hashes |
+| `launch_list(program?, phase?)`, `launch_get(launch)` | parameters, phase, mint/vault/pool facts, each with `read_slot` and source |
+| `replay_commands(program)` | the exact commands, file URLs and hashes of §7.1 |
+| `facts_recheck(launch, rpc?)` | runs the chain-facts reads through an RPC the caller chooses |
+| `build_contribute(launch, wallet, lamports)`, `build_claim`, `build_refund(receipt)`, `build_finalize(launch, wallet)` | an unsigned v0 transaction (base64), a decoded summary, and the result of simulating it (expected balance changes) |
+| `build_buy(pool, wallet, lamports_in, min_out)` | an unsigned swap on the launch's venue pool, with the venue program id named |
+
+**What the agent should check itself before signing.** These checks do not trust the MCP, and the MCP returns
+them as a checklist:
+
+1. **Decode the transaction locally.**
+   - The fee payer and the only signer are the agent's own wallet.
+   - The program ids are only ComputeBudget, System, SPL Token, Token-2022, ATA, the presale program id and, for
+     `build_buy`, the named venue.
+   - The instruction data matches the published layout for that instruction.
+   - Writable accounts are only the wallet's own, the launch, its receipt and the venue's pool accounts.
+   - Lamports leaving the wallet are at most the amount asked plus fees and rent.
+2. **Program frozen, build match:** read the programdata account from the agent's own RPC.
+3. **Proofs replayed:** either run §7.1, or accept a replay record from a checker the agent's operator chose
+   (one honest is enough).
+4. **Launch parameters:** read the launch account directly. Check `start ≥ announced + NOTICE`, the soft and hard
+   caps, the venue, `t_pool`/`t_presale`, the claim schedule, the phase and the deadline. Check that the mint's
+   authorities are none.
+5. **Simulate** with the agent's own RPC and compare the balance changes with the summary.
+6. **Know what is not covered** (§2.4): price, venue upgrades, metadata. The MCP returns this text with every launch.
+
+The transaction expires with its blockhash (about a minute). The MCP never asks for a key, never takes one, and
+refuses no wallet.
+
+## 8. Proof plan and cost
+
+1. **Source first.** Prove F1, F3, F4, F5 (the step part), F8s, F10 and F11 of `ofSource`, and F6/F9 under
+   `VenueSpec`/`VenueLive`. Add witness theorems, as `PosWitness` and `ClaimWitness` are for the farm, so that no
+   slot is vacuous:
+   - a reachable chain where an Announce, two Contributes and a Finalize happen and fees arrive;
+   - one where a Refund pays.
+2. **Bytecode.** Per tag, refinement as `whole_refines`: Announce, Contribute, Finalize, Claim, Refund, Cancel. Then
+   termination (`whole_exits`), needed for the liveness slots F8 and F9. Then `Fn.of_build`.
+3. **Cost.** The farm's bytecode proof took about 9.5 hours. Open peaked at 31 GB per case and PosWitness at 27 GB,
+   on a shared box. Presale estimates:
+   - Contribute, Claim and Refund are each about the size of Stake or Exit;
+   - Announce is about Open;
+   - **Finalize is the expensive one**: about 5 calls (wSOL transfer, SyncNative, venue, LP burn, close) plus
+     lamport moves.
+
+   Estimated total: 20–30 hours, peaks of 30–40 GB per case. This is an estimate, not a measurement. Run it on a
+   **dedicated machine with ≥ 64 GB**, never the validator box. Use `scripts/run.sh` caps, one case file at a time.
+4. **Keeping it small.**
+   - Reuse the farm's code paths as they are: `checkToken`/`mintExts`, `checkVault`, `checkTokenAccount`,
+     `parseStrict8`, the eight-account shape, the "authority did not sign" check, and the "signed transfer of 0
+     proves the PDA" trick at Announce. Their contracts and the `facts-gen` patterns carry over.
+   - No u128.
+   - `mulDiv64` only for `used_i` and `tok_i`.
+   - No loops.
+   - Lamports moved by `moveLamports` (proven) instead of System calls.
+   - Each venue call is a `@[noinline]` function with its own `CallDoes` contract, proven once, so that Finalize's
+     run crosses it in one step. Cut Finalize in pieces at each call (`TailExits`).
+   - **One build per venue** rather than a venue switch, so that each Finalize has one call path.
+   - Six instructions; nothing else.
+
+## 9. Threats
+
+Each historical failure mode, stated generically, with the property that closes it or the reason it is out of scope.
+
+| # | Threat | Closed by | Or out of scope because |
+|---|---|---|---|
+| 1 | Premine: tokens minted to insiders before or outside the sale | F5 (the whole supply is in the vault at Announce, the mint authority is none, the supply cannot rise) | |
+| 2 | Secret or unannounced sale; insiders in before the public knows | F1 (notice ≥ `NOTICE`, parameters fixed); the directory lists the launch at Announce | |
+| 3 | Hidden mint authority or a later inflation path | F5 (C: authority none, permanent) | |
+| 4 | Freeze authority used to freeze holders or the pool | F5 (C: freeze none, permanent) | |
+| 5 | Token-2022 tax or honeypot extensions (transfer fee, hook, permanent delegate, pausable, default frozen, non-transferable, close authority) | F5: the allow-list at Announce, the farm's `checkToken` | |
+| 6 | The launcher withdraws the raise ("dev took the SOL") | F10, F6, F8s: no path but the fee, the pool and refunds | |
+| 7 | Hidden or excessive fees skimmed from the raise | F4 (exactly 5%, fixed addresses), F6 | |
+| 8 | LP pulled after launch; or a "lock" in an upgradeable locker that later releases | F7: burned in the same instruction, our program has no LP path | the venue program itself can be upgraded (§2.4) |
+| 9 | Pool never created; funds stuck because the launcher does not finalize | F9 (anyone finalizes), F8 (refunds after the deadline) | |
+| 10 | Refunds blocked or skimmed | F8 (exact, permissionless, liveness) | |
+| 11 | Whitelists, tiers, early-bird bonuses, first-come hard caps | F3 (one price; pro-rata oversubscription) | |
+| 12 | Pool seeded at a price that favours insiders | the opening-ratio check at Announce (F1 params), F6 | |
+| 13 | Pool pre-created by someone at a bad price | nobody holds tokens before Finalize (F10, F12); creation and deposit are atomic | |
+| 14 | Team allocation dumped at once | F12 (visible, capped, vested), or no team allocation (§10) | |
+| 15 | Admin, pause, migrator or "emergency withdraw" functions | F10, F11; there is no such instruction, and every step is in scope | |
+| 16 | Program upgraded to a different build after launch | F2 (frozen, build match) | |
+| 17 | Arithmetic bugs (rounding in the wrong direction, overflow) | F3, F4, F6, F8s are proven of the bytecode | |
+| 18 | Sniping at the open, bots in the same block | partly: atomic Finalize, opening at the presale price (§5) | ordering and MEV are out of scope |
+| 19 | Price falls after launch | | **price risk is always out of scope** |
+| 20 | Metadata swapped (name, image) after launch | | shown as a chain fact (update authority), not proven |
+| 21 | An impostor token or program claiming to be a launch here | directory: launch rows come only from accounts owned by a listed program | the front end and the wallet are out of scope |
+| 22 | The MCP or a front end builds a malicious transaction | §7.2: the agent decodes and simulates locally | key compromise is out of scope |
+| 23 | Token-2022 or venue maintainers change their programs | | an assumption, stated (§2.4) |
+| 24 | Rebase-style supply bugs, emission sniping | n/a to a presale; see §11 | |
+
+## 10. Open questions for the owner
+
+1. **Legal review (first).** A token presale is a token sale, and a launchpad that takes 5% of each raise is a party
+   to it. Counsel should advise before mainnet on:
+   - who may contribute (jurisdictions, any geo or KYC needs);
+   - what launch pages may say;
+   - the fee and the buyback;
+   - the MCP building transactions for agents.
+
+   This document gives no advice on it.
+2. **Names.** The launchpad, the program, and the standard ("Fair Presale Standard" is a placeholder). They must be
+   original.
+3. **N, the notice.** `NOTICE` is a build constant: a minimum, so a launcher may announce earlier. Suggest
+   3 days (about 648,000 slots). Also the window length limits, and `FINALIZE_WINDOW` (suggest 2 days).
+4. **Caps.**
+   - Is a soft cap required, and is there a minimum?
+   - Is the hard cap pro rata with excess refunded (recommended), or first come?
+   - Per-wallet limits are pointless without identity (one person, many wallets), so the recommendation is none.
+5. **SOL only, or also USDC?** USDC has a freeze authority, and its issuer could freeze the purse or the pool.
+   Recommend SOL only for v1.
+6. **Claim schedule** for contributors' tokens: all at Finalize, or linear over a period fixed at Announce (it
+   softens dumping at the open, and it is one more parameter).
+7. **Team allocation.** Allowed or not? If allowed, then only under F12:
+   - capped (e.g. ≤ 10% of supply);
+   - vested linearly after Finalize, with no cliff before Finalize;
+   - to a recipient fixed at Announce;
+   - shown on the page.
+
+   Recommend none in v1.
+8. **Fee on refunds.** Recommend none.
+9. **Fee details.** Is 5% of `used` (not of `raised`) right? Is the odd lamport to the buyback pot right? What are
+   the treasury v2 buyback caps?
+10. **Venues for v1.** Frozen Lean AMM and CPMM, as recommended? Who pays CPMM's creation fee (recommended: the bond)?
+    What do the bond and `TIP` amount to?
+11. **DAMM v2 position fees.** Leave them unclaimed for ever, or add a claim path to a fixed address (treasury,
+    launcher)? A claim path is one more instruction to prove.
+12. **Metadata.** Require metadata whose update authority is none at Announce (Token-2022 metadata extension: the
+    program can check it), or only show it?
+
+## 11. Later protocols (after the presale)
+
+Kept short. Each is a separate frozen program with its own standard slots, built from the reference farm
+(`3njEVuKy…`, Farm Safety v1.4).
+
+- **Emission farm for a new token.**
+  - The reference farm with Claim paying by `tokenMintToSigned` (in the kit, with `MintToSpec`) instead of a
+    transfer. The mint authority is the farm's PDA, checked at Open by a signed MintTo of 0.
+  - Emission is minted only as claimed, so the supply is 0 until the first claim after `start`.
+  - New slots:
+    - announced with notice;
+    - minted ≤ an explicit warm-up curve (four stages at R/8, R/4, R/2, then R; the curve is defined in the standard);
+    - the supply cap;
+    - no other mint path;
+    - P1, P2, P4, P6 and P7 carried over.
+  - Staking opens at announce and emission at `start`, so there is no race at the start.
+  - The stake token's own mint authority is a premine in disguise (whoever can mint the stake token farms
+    everything), so stake mints should come from a short list fixed in the build.
+- **Weighted multi-pool emissions.** Several such farms share one mint. The pool set and weights are fixed at
+  announce, and per-pool rates are computed once by `mulDiv64`, rounding down, so their sum is ≤ the total. There
+  is no instruction to add a pool or change a weight: the old "owner adds a pool" and "migrator" paths do not exist.
+- **Elastic supply.** On SPL, a rebase cannot rewrite holders' balances. Three options:
+  - Token-2022 **Scaled UI Amount** (a multiplier whose authority is our PDA). Recommended: display-only, and raw
+    balances are untouched.
+  - Interest-bearing (rate-driven, display-only).
+  - An internal share ledger (not composable with wallets or venues).
+
+  The property that would have prevented the historical rebase bug, a rebase minting a large excess into a reserve,
+  is **E1: a rebase step changes no token balance and no supply, only the multiplier, by a factor within [1−δ, 1+δ],
+  at most once per interval**. Needed first: an UpdateMultiplier call in the kit (f64 bytes computed exactly from a
+  dyadic integer), a price source (the Lean AMM has no time-weighted price today), and the honest note that a
+  display-only rebase changes no one's share of anything.
+
+## References
+
+- `/home/ubuntu/lean-farms`: README.md, PROVING.md, `LeanFarms/Program.lean`, `standard/FarmSafety/`.
+- `/home/ubuntu/lean-proof-market/DESIGN.md`: §2.5 Treasury, §9 directory. §8 (invariant bounties) is on branch
+  `invariants` (`/home/ubuntu/lpm-wt/invariants`). §10 (open vaults, receipts and permissionless refunds, the model
+  for §1.2's receipts) is on the vaults branches (`/home/ubuntu/lpm-wt/integration/DESIGN.md`).
+- `/home/ubuntu/lean-amm/README.md` (upgradeable mainnet program, launch curves, LP mint).
+- `/home/ubuntu/lean-solana-kit`: `Kit/TokenMint.lean`, `Kit/System.lean`, `Kit/Lamports.lean`, `Kit/Pda.lean`,
+  lean-svm `CPI.lean`.
+- Venue ids were confirmed from the local scripts (`/home/ubuntu/raydium`, `/home/ubuntu/dbc-launcher/lib/dammv2.ts`).
+  The venues' current instruction layouts and fees must be re-read from their sources before building.

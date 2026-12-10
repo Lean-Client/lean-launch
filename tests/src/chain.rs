@@ -1,0 +1,228 @@
+//! The chain the tests run on: LiteSVM with the real token programs, the three venues, the build's fixed accounts,
+//! and helpers to make mints, token accounts and transactions.
+use super::*;
+
+pub const TOKEN: Address = address!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+pub const TOKEN_2022: Address = address!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+pub const SYSTEM: Address = address!("11111111111111111111111111111111");
+pub const ATA: Address = address!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+pub const NATIVE_MINT: Address = address!("So11111111111111111111111111111111111111112");
+pub const RENT_SYSVAR: Address = address!("SysvarRent111111111111111111111111111111111");
+pub const CB: Address = address!("ComputeBudget111111111111111111111111111111");
+// the build's pinned addresses (LeanLaunch/Keys.lean, tests/keys.json): mainnet builds
+pub const USDC: Address = address!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+pub const CPMM: Address = address!("CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C");
+pub const CPMM_CONFIG: Address = address!("D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2");
+pub const CPMM_AUTH: Address = address!("GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL");
+pub const CPMM_FEE: Address = address!("DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8");
+pub const DAMM: Address = address!("cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG");
+pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC");
+pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
+/// Placeholders (Keys.lean): the frozen Lean AMM and the four fee destinations of the mainnet builds.
+pub const AMM: Address = address!("FM2be6xHEwP42C9jaxnMiDwiXxjPYkWJcd6r2GtjbZ16");
+pub const TREASURY: Address = address!("8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A");
+pub const BUYBACK: Address = address!("2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4");
+pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
+pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf");
+/// The devnet builds' USDC (only the notice test uses a devnet build).
+pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+
+pub const SOL: u64 = 1_000_000_000;
+pub const LAUNCH_SIZE: usize = 344;
+pub const RECEIPT_SIZE: usize = 80;
+
+/// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).
+pub fn rent(len: usize) -> u64 { (128 + len as u64) * 5080 }
+pub fn w(k: Address) -> AccountMeta { AccountMeta::new(k, false) }
+pub fn ro(k: Address) -> AccountMeta { AccountMeta::new_readonly(k, false) }
+pub fn ws(k: Address) -> AccountMeta { AccountMeta::new(k, true) }
+pub fn rs(k: Address) -> AccountMeta { AccountMeta::new_readonly(k, true) }
+pub fn le(v: &[u64]) -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() }
+pub fn budget() -> Vec<Instruction> {
+    vec![Instruction { program_id: CB, accounts: vec![], data: [vec![1u8], (256u32 * 1024).to_le_bytes().to_vec()].concat() },
+        Instruction { program_id: CB, accounts: vec![], data: [vec![2u8], 1_400_000u32.to_le_bytes().to_vec()].concat() }]
+}
+
+/// A token account's 165 bytes.
+pub fn pack_token(mint: &Address, owner: &Address, amount: u64, native: Option<u64>) -> Vec<u8> {
+    let mut d = vec![0u8; 165];
+    d[0..32].copy_from_slice(mint.as_ref());
+    d[32..64].copy_from_slice(owner.as_ref());
+    d[64..72].copy_from_slice(&amount.to_le_bytes());
+    d[108] = 1;
+    if let Some(r) = native { d[109] = 1; d[113..121].copy_from_slice(&r.to_le_bytes()); }
+    d
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Venue { Amm, Cpmm, Damm }
+
+pub struct Chain {
+    pub svm: LiteSVM,
+    pub payer: Keypair,
+    pub prog: Address,
+    pub venue: Venue,
+    /// The USDC mint's freeze authority (the test USDC has one, as the real one does).
+    pub freezer: Keypair,
+    /// What a test remembers of a launch beyond its record (DAMM v2: the position Finalize made).
+    pub extra: std::collections::HashMap<Address, Address>,
+}
+
+impl Chain {
+    pub fn new(so: &[u8], venue: Venue, root: &std::path::Path) -> Chain {
+        let mut svm = LiteSVM::new();
+        let payer = Keypair::new();
+        let prog = Address::new_unique();
+        svm.add_program(prog, so).expect("the build does not load");
+        let read = |p: &str| std::fs::read(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e} (make venues)"));
+        svm.add_program(AMM, &read("tests/programs/lean_amm.so")).unwrap();
+        svm.add_program(CPMM, &read("tests/fixtures/raydium_cpmm.so")).unwrap();
+        svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
+        svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
+        assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default() };
+        c.set_time(1_000_000);
+        // the fee destinations: a wallet and the treasury's config (an account of another program), and two USDC
+        // token accounts
+        c.svm.set_account(TREASURY, Account { lamports: SOL, owner: SYSTEM, ..Default::default() }).unwrap();
+        let tprog = Address::new_unique();
+        c.svm.set_account(BUYBACK, Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() }).unwrap();
+        // the native mint, as SPL Token has it
+        if c.account(&NATIVE_MINT).owner != TOKEN { c.put_mint(&NATIVE_MINT, &TOKEN, 9, None, None, 0); }
+        // USDC as the real one: SPL Token, 6 decimals, with a freeze authority
+        let fz = c.freezer.pubkey();
+        c.put_mint(&USDC, &TOKEN, 6, Some(&c.payer.pubkey().clone()), Some(&fz), 0);
+        c.put_mint(&USDC_DEV, &TOKEN, 6, Some(&c.payer.pubkey().clone()), Some(&fz), 0);
+        let tadmin = Address::new_unique();
+        for k in [TREASURY_USDC, BUYBACK_USDC] {
+            c.svm.set_account(k, Account { lamports: rent(165), data: pack_token(&USDC, &tadmin, 0, None), owner: TOKEN, ..Default::default() }).unwrap();
+        }
+        // Raydium CPMM's config index 0 (0.25%, a pool fee of 0.15 SOL) and its pool-fee receiver (a wSOL account)
+        let mut cfg = vec![218, 244, 33, 104, 203, 203, 43, 111];
+        cfg.extend_from_slice(&[255, 0, 0, 0]);
+        cfg.extend(le(&[2500, 120_000, 40_000, 150_000_000]));
+        cfg.extend_from_slice(Address::new_unique().as_ref());
+        cfg.extend_from_slice(Address::new_unique().as_ref());
+        cfg.resize(236, 0);
+        c.svm.set_account(CPMM_CONFIG, Account { lamports: rent(236), data: cfg, owner: CPMM, ..Default::default() }).unwrap();
+        c.svm.set_account(CPMM_FEE, Account { lamports: rent(165), data: pack_token(&NATIVE_MINT, &Address::new_unique(), 0, Some(rent(165))),
+            owner: TOKEN, ..Default::default() }).unwrap();
+        c
+    }
+
+    pub fn now(&self) -> u64 { self.svm.get_sysvar::<Clock>().unix_timestamp as u64 }
+    pub fn set_time(&mut self, t: u64) {
+        let mut clock = self.svm.get_sysvar::<Clock>();
+        clock.unix_timestamp = t as i64;
+        clock.slot += 1;
+        self.svm.set_sysvar(&clock);
+    }
+    pub fn warp(&mut self, dt: u64) { let t = self.now(); self.set_time(t + dt) }
+
+    pub fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Result<(), String> {
+        self.svm.expire_blockhash();
+        let mut all_ixs = budget();
+        all_ixs.extend_from_slice(ixs);
+        let msg = Message::new(&all_ixs, Some(&self.payer.pubkey()));
+        // the keys the message asks to sign, and no others
+        let need = &msg.account_keys[..msg.header.num_required_signatures as usize];
+        let mut all: Vec<&Keypair> = vec![&self.payer];
+        for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
+        let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
+        match self.svm.send_transaction(tx) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
+        }
+    }
+
+    pub fn account(&self, a: &Address) -> Account { self.svm.get_account(a).unwrap_or_default() }
+    pub fn data(&self, a: &Address) -> Vec<u8> { self.account(a).data }
+    pub fn lamports(&self, a: &Address) -> u64 { self.account(a).lamports }
+    pub fn u64_at(&self, a: &Address, o: usize) -> u64 {
+        let d = self.data(a);
+        if d.len() < o + 8 { 0 } else { u64::from_le_bytes(d[o..o + 8].try_into().unwrap()) }
+    }
+    pub fn balance(&self, a: &Address) -> u64 { self.u64_at(a, 64) }
+    pub fn supply(&self, mint: &Address) -> u64 { self.u64_at(mint, 36) }
+    pub fn set_u64(&mut self, a: &Address, o: usize, v: u64) {
+        let mut acc = self.account(a);
+        acc.data[o..o + 8].copy_from_slice(&v.to_le_bytes());
+        self.svm.set_account(*a, acc).unwrap();
+    }
+    pub fn wallet(&mut self) -> Keypair {
+        let k = Keypair::new();
+        self.svm.set_account(k.pubkey(), Account { lamports: 1_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
+        k
+    }
+    pub fn transfer(&self, from: &Address, to: &Address, lamports: u64) -> Instruction {
+        let mut d = vec![2, 0, 0, 0];
+        d.extend_from_slice(&lamports.to_le_bytes());
+        Instruction { program_id: SYSTEM, accounts: vec![ws(*from), w(*to)], data: d }
+    }
+    /// A System CreateAccount of `len` bytes owned by `owner`, paid by `payer`.
+    pub fn create_account(&self, payer: &Address, to: &Address, len: usize, owner: &Address) -> Instruction {
+        let mut d = vec![0u8; 4];
+        d.extend_from_slice(&rent(len).to_le_bytes());
+        d.extend_from_slice(&(len as u64).to_le_bytes());
+        d.extend_from_slice(owner.as_ref());
+        Instruction { program_id: SYSTEM, accounts: vec![ws(*payer), ws(*to)], data: d }
+    }
+
+    // ------------------------------------------------ tokens
+
+    pub fn put_mint(&mut self, mint: &Address, prog: &Address, decimals: u8, auth: Option<&Address>, freeze: Option<&Address>, supply: u64) {
+        let mut d = vec![0u8; 82];
+        if let Some(a) = auth { d[0] = 1; d[4..36].copy_from_slice(a.as_ref()); }
+        d[36..44].copy_from_slice(&supply.to_le_bytes());
+        d[44] = decimals;
+        d[45] = 1;
+        if let Some(f) = freeze { d[46] = 1; d[50..82].copy_from_slice(f.as_ref()); }
+        self.svm.set_account(*mint, Account { lamports: SOL, data: d, owner: *prog, ..Default::default() }).unwrap();
+    }
+    /// A token account of `prog` for `mint`, owned by `owner`, made by the token program (InitializeAccount3).
+    pub fn token_account_of(&mut self, prog: &Address, mint: &Address, owner: &Address) -> Address {
+        let a = Address::new_unique();
+        let len = if *prog == TOKEN_2022 { 170 } else { 165 };
+        self.svm.set_account(a, Account { lamports: rent(len), data: vec![0; len], owner: *prog, ..Default::default() }).unwrap();
+        let mut ixs = vec![];
+        if *prog == TOKEN_2022 { ixs.push(Instruction { program_id: *prog, accounts: vec![w(a)], data: vec![22] }); }
+        let mut d = vec![18u8];
+        d.extend_from_slice(owner.as_ref());
+        ixs.push(Instruction { program_id: *prog, accounts: vec![w(a), ro(*mint)], data: d });
+        self.send(&ixs, &[]).expect("the token account is not made");
+        a
+    }
+    pub fn prog_of(&self, mint: &Address) -> Address { self.account(mint).owner }
+    pub fn token_account(&mut self, mint: &Address, owner: &Address) -> Address { let p = self.prog_of(mint); self.token_account_of(&p, mint, owner) }
+    pub fn ata_addr(&self, mint: &Address, owner: &Address) -> Address {
+        let prog = self.prog_of(mint);
+        Address::find_program_address(&[owner.as_ref(), prog.as_ref(), mint.as_ref()], &ATA).0
+    }
+    pub fn ata(&mut self, mint: &Address, owner: &Address) -> Address {
+        let prog = self.prog_of(mint);
+        let a = self.ata_addr(mint, owner);
+        let ix = Instruction { program_id: ATA, accounts: vec![ws(self.payer.pubkey()), w(a), ro(*owner), ro(*mint), ro(SYSTEM), ro(prog)], data: vec![1] };
+        self.send(&[ix], &[]).expect("the associated token account is not made");
+        a
+    }
+    pub fn mint_to(&mut self, mint: &Address, to: &Address, amount: u64) {
+        let prog = self.prog_of(mint);
+        let mut d = vec![7u8];
+        d.extend_from_slice(&amount.to_le_bytes());
+        let pk = self.payer.pubkey();
+        self.send(&[Instruction { program_id: prog, accounts: vec![w(*mint), w(*to), rs(pk)], data: d }], &[]).expect("mint_to");
+    }
+    /// Freeze or thaw a USDC account (the issuer's power).
+    pub fn freeze(&mut self, acct: &Address, freeze: bool) -> Result<(), String> {
+        let fz = self.freezer.insecure_clone();
+        let ix = Instruction { program_id: TOKEN, accounts: vec![w(*acct), ro(USDC), rs(fz.pubkey())], data: vec![if freeze { 10 } else { 11 }] };
+        self.send(&[ix], &[&fz])
+    }
+    /// A wallet holding `amount` USDC in a token account of its own.
+    pub fn usdc_holder(&mut self, amount: u64) -> (Keypair, Address) {
+        let k = self.wallet();
+        let a = self.token_account(&USDC, &k.pubkey());
+        if amount > 0 { self.mint_to(&USDC, &a, amount); }
+        (k, a)
+    }
+}

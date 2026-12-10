@@ -1,0 +1,1115 @@
+import LeanLaunch.Calls
+
+/-!
+# Lean Launch: the fair-presale program
+
+A launch is announced with every parameter fixed and the token's whole supply in the program's vault. After a
+notice period it takes contributions in SOL or in USDC for a window. When the window is over, if the soft cap is
+met, anyone can finalize it before its deadline: in one instruction the program takes exactly 5% of what it uses
+(2.5% to the treasury, 2.5% to the buyback pot), puts all the rest with the pool's tokens into a new pool on the
+venue this build calls, and burns the LP tokens (Lean AMM, Raydium CPMM) or locks the position for ever (Meteora
+DAMM v2). Every contributor then gets tokens at one price, and the part of their contribution above the hard cap
+back, pro rata. If the soft cap is missed, or nobody finalizes before the deadline, anyone can refund anyone,
+exactly. There is no admin, no pause, no parameter setter, and no instruction that moves the raise or the LP
+otherwise. DESIGN.md has the design; README.md what is proven and what is not.
+
+## Builds
+
+One source, six builds (`Net`): one per venue, each for mainnet and for devnet. The two builds of a venue differ
+in the notice period (one day on mainnet, sixty seconds on devnet), the finalize window, and the cluster's
+addresses (USDC, the venue's ids, the fee destinations).
+
+## Accounts
+
+Launch (owned by this program, 344 bytes, a new keypair account the launcher creates):
+
+    [0..8]     magic "LLAUNCH1"     [8] bump of the authority   [9] quote (0 SOL, 1 USDC)   [10] venue
+    [11]       state (1 announced, 2 finalized, 3 reclaimed)    [12] token decimals         [13] quote decimals
+    [16..48]   mint                 [48..80]   vault (the token account holding the supply, the authority's)
+    [80..112]  quote vault (USDC: the token account holding the raise; SOL: zero, the raise is this account's
+               lamports above its rent)
+    [112..144] launcher             [144..176] team recipient
+    [176..184] announced            [184..192] start            [192..200] end              [200..208] deadline
+    [208..216] soft cap             [216..224] hard cap         (quote base units)
+    [224..232] tokens for contributors (t_presale)              [232..240] tokens for the pool (t_pool)
+    [240..248] tokens for the team (t_team)                     [248..256] the team's vesting length (seconds)
+    -- written after Announce:
+    [256..264] raised               [264..272] receipts open    [272..280] used (Finalize)  [280..288] opened
+    [288..296] quote paid back      [296..304] tokens claimed   [304..312] team tokens claimed
+    [312..344] pool (Finalize)
+
+Every byte from 8 to 256 but the state (11) is written once, by Announce, and never again.
+
+Receipt (owned by this program, 80 bytes, a new keypair account the contributor creates; closed when settled):
+
+    [0..8] magic "LLRCPT01"    [8..40] launch    [40..72] contributor    [72..80] amount
+
+The authority is the address of the seeds `["auth", launch, bump]` with this program's id; it is the token owner
+of the vault, the quote vault, and the temporary accounts of a Finalize, and only this program can sign for it.
+
+## Instructions (tag = first byte of the data; every account distinct)
+
+    0 AnnounceSol  [0, bump, start, end, soft, hard, t_presale, t_pool, t_team]          (58 bytes)
+                   launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority,
+                   the token's program, team recipient
+    1 AnnounceUsdc as 0, then the quote vault and the USDC mint
+    2 ContributeSol  [2, amount]   launch (W), receipt (W; S when new), contributor (S, W), System program
+    3 ContributeUsdc [3, amount]   launch (W), receipt (W; S when new), contributor (S), contributor's USDC
+                   account (W), quote vault (W), USDC mint, SPL Token
+    4 Finalize     [4, quote first (0/1), venue arguments]   (`finalizeAccounts`, then the venue's accounts)
+    5 ClaimSol     [5]   launch (W), receipt (W), contributor (W), contributor's token account (W), vault (W),
+                   mint, authority, the token's program
+    6 ClaimUsdc    [6]   as 5, then the contributor's USDC account (W), quote vault (W), USDC mint, SPL Token
+    7 RefundSol    [7]   launch (W), receipt (W), contributor (W)
+    8 RefundUsdc   [8]   launch (W), receipt (W), contributor (W), contributor's USDC account (W), quote vault (W),
+                   USDC mint, authority, SPL Token
+    9 Reclaim      [9]   launch (W), launcher (S), launcher's token account (W), vault (W), mint, authority,
+                   the token's program
+    10 TeamClaim   [10]  launch (W), team recipient's token account (W), vault (W), mint, authority, the token's
+                   program
+
+Claim, Refund and TeamClaim are anyone's to send: they pay only the receipt's contributor (or the team recipient
+fixed at Announce).
+-/
+
+open LeanSVM Kit LeanSVM.CPI LeanSVM.Math
+
+namespace LeanLaunch
+
+/-! ## Constants -/
+
+abbrev launchMagic  : UInt64 := 0x3148434e55414c4c  -- "LLAUNCH1"
+abbrev receiptMagic : UInt64 := 0x3130545043524c4c  -- "LLRCPT01"
+abbrev launchSize   : UInt64 := 344
+abbrev receiptSize  : UInt64 := 80
+
+abbrev ANNOUNCED : UInt8 := 1
+abbrev FINALIZED : UInt8 := 2
+abbrev RECLAIMED : UInt8 := 3
+
+abbrev lBump     : UInt64 := 8
+abbrev lQuote    : UInt64 := 9
+abbrev lVenue    : UInt64 := 10
+abbrev lState    : UInt64 := 11
+abbrev lDec      : UInt64 := 12
+abbrev lQDec     : UInt64 := 13
+abbrev lMint     : UInt64 := 16
+abbrev lVault    : UInt64 := 48
+abbrev lQVault   : UInt64 := 80
+abbrev lLauncher : UInt64 := 112
+abbrev lTeam     : UInt64 := 144
+abbrev lAnnounced : UInt64 := 176
+abbrev lStart    : UInt64 := 184
+abbrev lEnd      : UInt64 := 192
+abbrev lDeadline : UInt64 := 200
+abbrev lSoft     : UInt64 := 208
+abbrev lHard     : UInt64 := 216
+abbrev lPresale  : UInt64 := 224
+abbrev lPool     : UInt64 := 232
+abbrev lTeamAmt  : UInt64 := 240
+abbrev lVest     : UInt64 := 248
+abbrev lRaised   : UInt64 := 256
+abbrev lOpen     : UInt64 := 264
+abbrev lUsed     : UInt64 := 272
+abbrev lOpened   : UInt64 := 280
+abbrev lPaidBack : UInt64 := 288
+abbrev lClaimed  : UInt64 := 296
+abbrev lTeamClaimed : UInt64 := 304
+abbrev lPoolKey  : UInt64 := 312
+
+abbrev rLaunch : UInt64 := 8
+abbrev rOwner  : UInt64 := 40
+abbrev rAmount : UInt64 := 72
+
+/-- The team's tokens vest linearly over half a year (182.5 days) from the pool's opening. -/
+abbrev vestLen : UInt64 := 15768000
+/-- Smallest contribution: 0.01 SOL, 1 USDC. -/
+abbrev minSol  : UInt64 := 10000000
+abbrev minUsdc : UInt64 := 1000000
+
+/-- What a venue may leave of what it was offered: at most one part in 100,000. -/
+@[inline] def dust (x : UInt64) : UInt64 := x / 100000
+
+/-- The fee, from what the pool takes: 5% of it, half (rounded down) to the treasury, the rest to the buyback pot. -/
+@[inline] def feeOf (used : UInt64) : UInt64 := used / 20
+@[inline] def treasuryCut (used : UInt64) : UInt64 := feeOf used / 2
+@[inline] def buybackCut (used : UInt64) : UInt64 := feeOf used - treasuryCut used
+
+-- The program's own errors
+namespace E
+abbrev badLaunch   : UInt64 := 1   -- not this launch's account (vault, quote vault, mint, receipt's launch)
+abbrev badReceipt  : UInt64 := 2   -- the receipt is another contributor's, or not open
+abbrev badParams   : UInt64 := 3   -- Announce: times, caps, or token amounts out of the rules
+abbrev badMint     : UInt64 := 4   -- a mint authority, a freeze authority, or an extension that is not metadata
+abbrev badVault    : UInt64 := 5   -- a token account the authority must hold is not plain, empty, or its own
+abbrev authSigned  : UInt64 := 6   -- the authority signed the transaction
+abbrev notNow      : UInt64 := 7   -- the instruction is not open at this time or in this state
+abbrev tooSmall    : UInt64 := 8   -- a contribution under the minimum
+abbrev wrongQuote  : UInt64 := 9   -- a SOL instruction on a USDC launch, or the reverse
+abbrev wrongDest   : UInt64 := 10  -- a payment to a token account that is not the payee's
+abbrev venue       : UInt64 := 11  -- a venue account is not the pinned one, or the pool is not fresh
+abbrev remainder   : UInt64 := 12  -- the venue took less than it was offered, beyond the dust
+abbrev notLocked   : UInt64 := 13  -- the LP is not burned, or the position not locked, after the call
+abbrev supply      : UInt64 := 14  -- the vault does not hold the whole supply after Announce
+end E
+
+/-! ## The build's constants -/
+
+/-- What differs between builds. Keys are four little-endian words (`LeanLaunch.Keys`). -/
+structure Net where
+  /-- Seconds from Announce to the window's opening, at least. -/
+  notice : UInt64
+  /-- Seconds from the window's end to the finalize deadline. -/
+  window : UInt64
+  usdc : Keys.W
+  /-- Where the fee goes: SOL launches pay lamports to these two accounts, USDC launches to these two token
+  accounts. -/
+  treasury : Keys.W
+  buyback : Keys.W
+  treasuryUsdc : Keys.W
+  buybackUsdc : Keys.W
+  /-- The venue: 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2; its program id; and per venue, the accounts and
+  terms this build pins. -/
+  venue : UInt8
+  venueProg : Keys.W
+  cpmmConfig : Keys.W
+  cpmmAuth : Keys.W
+  cpmmFee : Keys.W
+
+/-! ## Checks -/
+
+/-- The clock's unix time. -/
+@[inline] def clockNow : SolanaM UInt64 := do
+  let buf ← stackAlloc 40
+  let _ ← getClock buf
+  loadU64 buf 32
+
+/-- Which token program the 32 bytes at `p` name: 1 for SPL Token, 2 for Token-2022, 0 for neither. -/
+@[noinline] def tokenKind (p : Ptr) : SolanaM UInt64 := do
+  let w0 ← loadU64 p 0
+  let w1 ← loadU64 p 8
+  let w2 ← loadU64 p 16
+  let w3 ← loadU64 p 24
+  if w0 == TOKEN_PROG_W0 && w1 == TOKEN_PROG_W1 && w2 == TOKEN_PROG_W2 && w3 == TOKEN_PROG_W3 then return 1
+  else if w0 == TOKEN_2022_W0 && w1 == TOKEN_2022_W1 && w2 == TOKEN_2022_W2 && w3 == TOKEN_2022_W3 then return 2
+  else return 0
+
+/-- The extension entries of a Token-2022 mint from data offset `off`: every type is metadata pointer (18) or
+token metadata (19), the two that all three venues accept and that have no part in a transfer. At most `fuel`
+entries. -/
+def mintExts (d : Ptr) (len off fuel : UInt64) : SolanaM Unit := do
+  if h : fuel = 0 then
+    SolanaM.fail E.badMint
+  else if len < off + 4 then
+    return ()
+  else
+    let t ← loadU16 d off
+    if t == 0 then
+      return ()
+    else
+      SolanaM.require (t == 18 || t == 19) E.badMint
+      let l ← loadU16 d (off + 2)
+      mintExts d len (off + 4 + l.toUInt64) (fuel - 1)
+termination_by fuel.toNat
+decreasing_by
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hpos : 0 < fuel.toNat := by
+    have hne : fuel.toNat ≠ 0 := fun hz => h (UInt64.toNat_inj.mp (by rw [hz]; rfl))
+    omega
+  change (fuel - 1).toNat < fuel.toNat
+  rw [UInt64.toNat_sub_of_le, h1]
+  · omega
+  · exact UInt64.le_iff_toNat_le.mpr (by rw [h1]; omega)
+
+/-- The launched token: a mint of SPL Token or Token-2022 owned by `tokProg`, initialized, with no mint authority
+and no freeze authority, and (Token-2022) no extension but metadata. -/
+@[noinline] def checkMint (tokProg mint : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← tokenKind tokProg.keyPtr) != 0) Err.incorrectProgramId
+  requireOwner mint tokProg.keyPtr E.badMint
+  SolanaM.require ((← AccountView.dataLen mint) >= 82) E.badMint
+  SolanaM.require ((← AccountView.readDataU8 mint 45) == 1) E.badMint
+  SolanaM.require ((← AccountView.readDataU32 mint 0) == 0) E.badMint
+  SolanaM.require ((← AccountView.readDataU32 mint 46) == 0) E.badMint
+  mintExts mint.dataPtr (← AccountView.dataLen mint) 166 8
+
+/-- A token account the authority holds, of `tokProg` and of the mint whose key is at `mint`: 165 bytes, or 170
+with the immutable-owner extension alone; initialized and not frozen, not native, no delegate, no close authority,
+empty. Nobody but the authority can ever take from it, close it or give it away. -/
+@[noinline] def checkHeld (acc auth : AccountView) (prog mint : Ptr) : SolanaM Unit := do
+  requireOwner acc prog E.badVault
+  if (← AccountView.dataLen acc) != 165 then
+    SolanaM.require ((← AccountView.dataLen acc) == 170) E.badVault
+    SolanaM.require ((← AccountView.readDataU8 acc 165) == 2) E.badVault
+    SolanaM.require ((← AccountView.readDataU32 acc 166) == 7) E.badVault
+  SolanaM.require (← pubkeyEq acc.dataPtr mint) E.badVault
+  requireKey auth (acc.dataPtr + 32) E.badVault
+  SolanaM.require ((← AccountView.readDataU32 acc 72) == 0) E.badVault
+  SolanaM.require ((← AccountView.readDataU8 acc 108) == 1) E.badVault
+  SolanaM.require ((← AccountView.readDataU32 acc 109) == 0) E.badVault
+  SolanaM.require ((← AccountView.readDataU32 acc 129) == 0) E.badVault
+  SolanaM.require ((← AccountView.readDataU64 acc 64) == 0) E.badVault
+
+/-- The temporary account a SOL Finalize wraps the raise into: an SPL Token native (wSOL) account of the
+authority, 165 bytes, initialized, no delegate, no close authority, empty. -/
+@[noinline] def checkWsol (acc auth spl : AccountView) : SolanaM Unit := do
+  requireOwner acc spl.keyPtr E.badVault
+  SolanaM.require ((← AccountView.dataLen acc) == 165) E.badVault
+  SolanaM.require (← keyIs acc.dataPtr Keys.nativeMint) E.badVault
+  requireKey auth (acc.dataPtr + 32) E.badVault
+  SolanaM.require ((← AccountView.readDataU32 acc 72) == 0 && (← AccountView.readDataU8 acc 108) == 1 &&
+    (← AccountView.readDataU32 acc 109) == 1 && (← AccountView.readDataU32 acc 129) == 0 &&
+    (← AccountView.readDataU64 acc 64) == 0) E.badVault
+
+/-- A token account (at least 165 bytes: none of this program's records) whose token owner is the key at
+`owner`: where a payment to that owner may go, or a transfer from them may come from. -/
+@[noinline] def checkOwnedBy (acc : AccountView) (owner : Ptr) (err : UInt64) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.dataLen acc) >= 165) err
+  SolanaM.require (← pubkeyEq (acc.dataPtr + 32) owner) err
+
+/-- A writable, announced launch of this program. -/
+@[noinline] def checkLaunch (launch : AccountView) (progId : Ptr) : SolanaM Unit := do
+  requireWritable launch
+  requireOwner launch progId Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen launch) == launchSize) Err.invalidAccountData
+  SolanaM.require ((← AccountView.readDataU64 launch 0) == launchMagic) Err.uninitializedAccount
+
+/-- A writable account of this program of a receipt's size. -/
+@[noinline] def checkReceiptAccount (receipt : AccountView) (progId : Ptr) : SolanaM Unit := do
+  requireWritable receipt
+  requireOwner receipt progId Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen receipt) == receiptSize) Err.invalidAccountData
+
+/-- An open receipt of this launch, whose contributor is `owner`. -/
+@[noinline] def checkReceipt (receipt launch owner : AccountView) (progId : Ptr) : SolanaM Unit := do
+  checkReceiptAccount receipt progId
+  SolanaM.require ((← AccountView.readDataU64 receipt 0) == receiptMagic) E.badReceipt
+  requireKey launch (receipt.dataPtr + rLaunch) E.badLaunch
+  requireKey owner (receipt.dataPtr + rOwner) E.badReceipt
+
+/-- The launch's state and quote, as a check. -/
+@[inline] def requireState (d : Ptr) (st : UInt8) : SolanaM Unit := do
+  SolanaM.require ((← loadU8 d lState) == st) E.notNow
+
+@[inline] def requireQuote (d : Ptr) (q : UInt8) : SolanaM Unit := do
+  SolanaM.require ((← loadU8 d lQuote) == q) E.wrongQuote
+
+/-- May the receipts be refunded at `now`: the window is over and the soft cap was missed, or the deadline has
+passed; and the launch was not finalized. -/
+@[noinline] def refundable (d : Ptr) (now : UInt64) : SolanaM Bool := do
+  let st ← loadU8 d lState
+  let fin := st == FINALIZED
+  let missed := now >= (← loadU64 d lEnd) && (← loadU64 d lRaised) < (← loadU64 d lSoft)
+  let late := now >= (← loadU64 d lDeadline)
+  return (!fin && (missed || late))
+
+/-! ## Announce -/
+
+/-- The accounts of Announce. -/
+structure AnnounceAccs where
+  launch : AccountView
+  launcher : AccountView
+  launcherTok : AccountView
+  vault : AccountView
+  mint : AccountView
+  auth : AccountView
+  tokProg : AccountView
+  team : AccountView
+
+/-- Everything Announce checks of its parameters: the window opens at least `notice` after now and closes after
+it opens; `0 < soft ≤ hard`; the pool gets ⌊19/20⌋ of the contributors' tokens, so that it opens at their price;
+the team gets at most a tenth of the supply; the three parts are the whole supply. Answers the supply and the
+deadline. -/
+@[noinline] def announceParams (ix : Ptr) (now notice window supply : UInt64) : SolanaM (UInt64 × UInt64) := do
+  let start ← loadU64 ix 2
+  let stop ← loadU64 ix 10
+  let soft ← loadU64 ix 18
+  let hard ← loadU64 ix 26
+  let tPresale ← loadU64 ix 34
+  let tPool ← loadU64 ix 42
+  let tTeam ← loadU64 ix 50
+  let opens ← checkedAdd64 now notice
+  SolanaM.require (start >= opens && stop > start) E.badParams
+  let deadline ← checkedAdd64 stop window
+  SolanaM.require (soft > 0 && soft <= hard && tPresale > 0) E.badParams
+  SolanaM.require (tPool == (← mulDiv64 tPresale 19 20)) E.badParams
+  SolanaM.require (tTeam <= supply / 10) E.badParams
+  let s1 ← checkedAdd64 tPresale tPool
+  let s2 ← checkedAdd64 s1 tTeam
+  SolanaM.require (s2 == supply) E.badParams
+  return (supply, deadline)
+
+/-- Announce: the launch's record, written once; then the whole supply from the launcher into the vault, and a
+signed transfer of nothing back, which succeeds only if the authority is the address of this launch's seeds. -/
+@[noinline] def announce (launch launcher launcherTok vault mint auth tokProg team quoteVault quoteMint : AccountView)
+    (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix : Ptr) : SolanaM Unit := do
+  let a : AnnounceAccs := ⟨launch, launcher, launcherTok, vault, mint, auth, tokProg, team⟩
+  requireSigner a.launch
+  requireWritable a.launch
+  requireOwner a.launch progId Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen a.launch) == launchSize) Err.invalidAccountData
+  SolanaM.require ((← AccountView.readDataU64 a.launch 0) == 0) Err.accountAlreadyInitialized
+  requireSigner a.launcher
+  checkOwnedBy a.launcherTok a.launcher.keyPtr E.wrongDest
+  SolanaM.require (!(← AccountView.isSigner a.auth)) E.authSigned
+  checkMint a.tokProg a.mint
+  checkHeld a.vault a.auth a.tokProg.keyPtr a.mint.keyPtr
+  if quote != 0 then
+    SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 1) E.wrongQuote
+    checkHeld quoteVault a.auth quoteMint.ownerPtr quoteMint.keyPtr
+  let now ← clockNow
+  let supply ← AccountView.readDataU64 a.mint 36
+  let (supply, deadline) ← announceParams ix now notice window supply
+  let dec ← AccountView.readDataU8 a.mint 44
+  let qdec ← if quote == 0 then pure 9 else AccountView.readDataU8 quoteMint 44
+  let bump ← loadU8 ix 1
+  let d := a.launch.dataPtr
+  storeU64 d 0 launchMagic
+  storeU8 d lBump bump
+  storeU8 d lQuote quote
+  storeU8 d lVenue venue
+  storeU8 d lState ANNOUNCED
+  storeU8 d lDec dec
+  storeU8 d lQDec qdec
+  copyKey (d + lMint) a.mint.keyPtr
+  copyKey (d + lVault) a.vault.keyPtr
+  if quote == 0 then zeroWords d lQVault 4 else copyKey (d + lQVault) quoteVault.keyPtr
+  copyKey (d + lLauncher) a.launcher.keyPtr
+  copyKey (d + lTeam) a.team.keyPtr
+  storeU64 d lAnnounced now
+  storeU64 d lStart (← loadU64 ix 2)
+  storeU64 d lEnd (← loadU64 ix 10)
+  storeU64 d lDeadline deadline
+  storeU64 d lSoft (← loadU64 ix 18)
+  storeU64 d lHard (← loadU64 ix 26)
+  storeU64 d lPresale (← loadU64 ix 34)
+  storeU64 d lPool (← loadU64 ix 42)
+  storeU64 d lTeamAmt (← loadU64 ix 50)
+  storeU64 d lVest vestLen
+  tokenTransferChecked a.tokProg a.launcherTok a.mint a.vault a.launcher supply dec
+  tokenTransferCheckedSigned a.tokProg a.vault a.mint a.launcherTok a.auth 0 dec tagAuth a.launch.keyPtr bump
+  SolanaM.require ((← AccountView.readDataU64 a.vault 64) == supply) E.supply
+
+/-! ## Contribute -/
+
+/-- The receipt of a contribution: a new one (magic 0) must sign; an existing one must be this launch's and this
+contributor's. Writes the receipt's keys and new amount and the launch's raised and open count. -/
+@[noinline] def record (launch receipt contributor : AccountView) (progId : Ptr) (amount : UInt64) : SolanaM Unit := do
+  checkReceiptAccount receipt progId
+  requireSigner contributor
+  let d := launch.dataPtr
+  let isNew := (← AccountView.readDataU64 receipt 0) == 0
+  if isNew then
+    requireSigner receipt
+  else
+    checkReceipt receipt launch contributor progId
+  let old ← if isNew then pure 0 else AccountView.readDataU64 receipt rAmount
+  let amount' ← checkedAdd64 old amount
+  let raised' ← checkedAdd64 (← loadU64 d lRaised) amount
+  let open' ← checkedAdd64 (← loadU64 d lOpen) (if isNew then 1 else 0)
+  storeU64 d lRaised raised'
+  storeU64 d lOpen open'
+  let r := receipt.dataPtr
+  storeU64 r 0 receiptMagic
+  copyKey (r + rLaunch) launch.keyPtr
+  copyKey (r + rOwner) contributor.keyPtr
+  storeU64 r rAmount amount'
+
+/-- The window is open and the contribution is at least the minimum. -/
+@[noinline] def contributeChecks (launch : AccountView) (progId : Ptr) (q : UInt8) (amount min : UInt64) :
+    SolanaM Unit := do
+  checkLaunch launch progId
+  let d := launch.dataPtr
+  requireState d ANNOUNCED
+  requireQuote d q
+  let now ← clockNow
+  SolanaM.require (now >= (← loadU64 d lStart) && now < (← loadU64 d lEnd)) E.notNow
+  SolanaM.require (amount >= min) E.tooSmall
+
+@[noinline] def contributeSol (launch receipt contributor sysProg : AccountView) (progId : Ptr) (amount : UInt64) :
+    SolanaM Unit := do
+  contributeChecks launch progId 0 amount minSol
+  checkSystemProg sysProg
+  record launch receipt contributor progId amount
+  systemTransfer sysProg contributor launch amount
+
+@[noinline] def contributeUsdc (launch receipt contributor src quoteVault usdc tokProg : AccountView) (progId : Ptr)
+    (amount : UInt64) : SolanaM Unit := do
+  contributeChecks launch progId 1 amount minUsdc
+  let d := launch.dataPtr
+  requireKey quoteVault (d + lQVault) E.badLaunch
+  SolanaM.require ((← tokenKind tokProg.keyPtr) == 1) Err.incorrectProgramId
+  checkOwnedBy src contributor.keyPtr E.wrongDest
+  record launch receipt contributor progId amount
+  tokenTransferChecked tokProg src usdc quoteVault contributor amount (← loadU8 d lQDec)
+
+/-! ## Claim, Refund -/
+
+/-- A contributor's share after Finalize: tokens `⌊amount · t_presale / raised⌋` and quote back
+`⌊amount · (raised − used) / raised⌋`. Both round down, so all receipts together never take more than the
+contributors' tokens, nor more than the excess. -/
+@[noinline] def shares (d : Ptr) (amount : UInt64) : SolanaM (UInt64 × UInt64) := do
+  let raised ← loadU64 d lRaised
+  let used ← loadU64 d lUsed
+  let tok ← mulDiv64 amount (← loadU64 d lPresale) raised
+  let back ← mulDiv64 amount (raised - used) raised
+  return (tok, back)
+
+/-- The receipt settled: its counters added to the launch's, its record zeroed. -/
+@[noinline] def settle (d : Ptr) (receipt : AccountView) (tok back : UInt64) : SolanaM Unit := do
+  storeU64 d lClaimed (← checkedAdd64 (← loadU64 d lClaimed) tok)
+  storeU64 d lPaidBack (← checkedAdd64 (← loadU64 d lPaidBack) back)
+  storeU64 d lOpen (← checkedSub64 (← loadU64 d lOpen) 1 Err.arithmeticOverflow)
+  zeroWords receipt.dataPtr 0 10
+
+/-- The accounts of a claim's token payment. -/
+structure ClaimAccs where
+  launch : AccountView
+  receipt : AccountView
+  owner : AccountView
+  dest : AccountView
+  vault : AccountView
+  mint : AccountView
+  auth : AccountView
+  tokProg : AccountView
+
+/-- What a claim checks and pays in tokens; answers the quote to pay back. -/
+@[inline] def claimTokens (a : ClaimAccs) (progId : Ptr) (q : UInt8) : SolanaM UInt64 := do
+  checkLaunch a.launch progId
+  let d := a.launch.dataPtr
+  requireState d FINALIZED
+  requireQuote d q
+  checkReceipt a.receipt a.launch a.owner progId
+  requireKey a.vault (d + lVault) E.badLaunch
+  requireKey a.mint (d + lMint) E.badLaunch
+  checkOwnedBy a.dest a.owner.keyPtr E.wrongDest
+  let (tok, back) ← shares d (← AccountView.readDataU64 a.receipt rAmount)
+  settle d a.receipt tok back
+  tokenTransferCheckedSigned a.tokProg a.vault a.mint a.dest a.auth tok (← loadU8 d lDec) tagAuth a.launch.keyPtr
+    (← loadU8 d lBump)
+  return back
+
+@[noinline] def claimSol (launch receipt owner dest vault mint auth tokProg : AccountView) (progId : Ptr) :
+    SolanaM Unit := do
+  let a : ClaimAccs := ⟨launch, receipt, owner, dest, vault, mint, auth, tokProg⟩
+  let back ← claimTokens a progId 0
+  moveLamports a.launch a.owner back
+  moveLamports a.receipt a.owner (← AccountView.lamports a.receipt)
+
+@[noinline] def claimUsdc (launch receipt owner dest vault mint auth tokProg qDest quoteVault usdc spl : AccountView)
+    (progId : Ptr) : SolanaM Unit := do
+  let a : ClaimAccs := ⟨launch, receipt, owner, dest, vault, mint, auth, tokProg⟩
+  let back ← claimTokens a progId 1
+  let d := a.launch.dataPtr
+  requireKey quoteVault (d + lQVault) E.badLaunch
+  checkOwnedBy qDest a.owner.keyPtr E.wrongDest
+  tokenTransferCheckedSigned spl quoteVault usdc qDest a.auth back (← loadU8 d lQDec) tagAuth a.launch.keyPtr
+    (← loadU8 d lBump)
+  moveLamports a.receipt a.owner (← AccountView.lamports a.receipt)
+
+/-- What a refund checks and records; answers the amount to pay back. -/
+@[noinline] def refundChecks (launch receipt owner : AccountView) (progId : Ptr) (q : UInt8) : SolanaM UInt64 := do
+  checkLaunch launch progId
+  let d := launch.dataPtr
+  requireQuote d q
+  checkReceipt receipt launch owner progId
+  SolanaM.require (← refundable d (← clockNow)) E.notNow
+  let amount ← AccountView.readDataU64 receipt rAmount
+  settle d receipt 0 amount
+  return amount
+
+@[noinline] def refundSol (launch receipt owner : AccountView) (progId : Ptr) : SolanaM Unit := do
+  let amount ← refundChecks launch receipt owner progId 0
+  moveLamports launch owner amount
+  moveLamports receipt owner (← AccountView.lamports receipt)
+
+@[noinline] def refundUsdc (launch receipt owner qDest quoteVault usdc auth spl : AccountView) (progId : Ptr) :
+    SolanaM Unit := do
+  let amount ← refundChecks launch receipt owner progId 1
+  let d := launch.dataPtr
+  requireKey quoteVault (d + lQVault) E.badLaunch
+  checkOwnedBy qDest owner.keyPtr E.wrongDest
+  tokenTransferCheckedSigned spl quoteVault usdc qDest auth amount (← loadU8 d lQDec) tagAuth launch.keyPtr
+    (← loadU8 d lBump)
+  moveLamports receipt owner (← AccountView.lamports receipt)
+
+/-! ## Reclaim, TeamClaim -/
+
+/-- The launcher takes the supply back: before the window opens (a cancel: there are no receipts yet), or once the
+receipts are refundable. Signed by the launcher; the launch is then RECLAIMED and takes nothing more. -/
+@[noinline] def reclaim (launch launcher launcherTok vault mint auth tokProg : AccountView) (progId : Ptr) :
+    SolanaM Unit := do
+  checkLaunch launch progId
+  let d := launch.dataPtr
+  requireState d ANNOUNCED
+  requireSigner launcher
+  requireKey launcher (d + lLauncher) E.badLaunch
+  requireKey vault (d + lVault) E.badLaunch
+  requireKey mint (d + lMint) E.badLaunch
+  checkOwnedBy launcherTok launcher.keyPtr E.wrongDest
+  let now ← clockNow
+  let early := now < (← loadU64 d lStart)
+  SolanaM.require (early || (← refundable d now)) E.notNow
+  storeU8 d lState RECLAIMED
+  tokenTransferCheckedSigned tokProg vault mint launcherTok auth (← AccountView.readDataU64 vault 64)
+    (← loadU8 d lDec) tagAuth launch.keyPtr (← loadU8 d lBump)
+
+/-- The team's tokens vested at `now`: `⌊t_team · min(now − opened, vestLen) / vestLen⌋`. -/
+@[noinline] def vested (d : Ptr) (now : UInt64) : SolanaM UInt64 := do
+  let opened ← loadU64 d lOpened
+  let len ← loadU64 d lVest
+  let el := if now <= opened then 0 else now - opened
+  mulDiv64 (← loadU64 d lTeamAmt) (if el < len then el else len) len
+
+/-- Pays the team what has vested and not been paid, to a token account of the team recipient fixed at
+Announce. Anyone may send it. -/
+@[noinline] def teamClaim (launch teamTok vault mint auth tokProg : AccountView) (progId : Ptr) : SolanaM Unit := do
+  checkLaunch launch progId
+  let d := launch.dataPtr
+  requireState d FINALIZED
+  requireKey vault (d + lVault) E.badLaunch
+  requireKey mint (d + lMint) E.badLaunch
+  checkOwnedBy teamTok (d + lTeam) E.wrongDest
+  let v ← vested d (← clockNow)
+  let due ← checkedSub64 v (← loadU64 d lTeamClaimed) Err.arithmeticOverflow
+  storeU64 d lTeamClaimed v
+  tokenTransferCheckedSigned tokProg vault mint teamTok auth due (← loadU8 d lDec) tagAuth launch.keyPtr
+    (← loadU8 d lBump)
+
+/-! ## Finalize: what every venue shares -/
+
+/-- The accounts of a Finalize before the venue's own. -/
+structure FinAccs where
+  launch : AccountView
+  /-- Anyone; receives what is left of what it lent the authority for the venue's rent, and the temporary wSOL
+  account's rent and dust. -/
+  finalizer : AccountView
+  auth : AccountView
+  vault : AccountView
+  mint : AccountView
+  tokProg : AccountView
+  /-- SOL: a native token account of the authority, empty (the raise is wrapped into it); USDC: the quote vault. -/
+  quoteSrc : AccountView
+  quoteMint : AccountView
+  spl : AccountView
+  sysProg : AccountView
+  treasury : AccountView
+  buyback : AccountView
+  venueProg : AccountView
+
+/-- What a Finalize offers the venue: the quote (the used raise less the fee) and the pool's tokens. -/
+structure Offer where
+  quote : UInt64
+  tokens : UInt64
+  /-- The quote source's and the vault's token balances before the venue call. -/
+  quoteBefore : UInt64
+  vaultBefore : UInt64
+
+/-- Everything a Finalize checks before it moves anything, and the record it writes: state FINALIZED, `used =
+min(raised, hard)`, the time it opened, the pool. Then (SOL) the quote is wrapped into the temporary account. -/
+@[inline] def finalizeBegin (a : FinAccs) (pool : AccountView) (feeKind : UInt8) (progId : Ptr) : SolanaM Offer := do
+  checkLaunch a.launch progId
+  let d := a.launch.dataPtr
+  requireState d ANNOUNCED
+  let now ← clockNow
+  let raised ← loadU64 d lRaised
+  SolanaM.require (now >= (← loadU64 d lEnd) && now < (← loadU64 d lDeadline) && raised >= (← loadU64 d lSoft))
+    E.notNow
+  requireKey a.vault (d + lVault) E.badLaunch
+  requireKey a.mint (d + lMint) E.badLaunch
+  SolanaM.require ((← tokenKind a.spl.keyPtr) == 1) Err.incorrectProgramId
+  checkSystemProg a.sysProg
+  SolanaM.require (!(← AccountView.isSigner a.auth)) E.authSigned
+  let hard ← loadU64 d lHard
+  let used := if raised < hard then raised else hard
+  let q ← loadU8 d lQuote
+  -- the fee destinations and the quote mint are the build's, for this launch's quote (`finalizeKeys`)
+  SolanaM.require (q == feeKind) E.wrongQuote
+  if q == 0 then
+    checkWsol a.quoteSrc a.auth a.spl
+  else
+    requireKey a.quoteSrc (d + lQVault) E.badLaunch
+  storeU8 d lState FINALIZED
+  storeU64 d lUsed used
+  storeU64 d lOpened now
+  copyKey (d + lPoolKey) pool.keyPtr
+  let offer := used - feeOf used
+  if q == 0 then
+    moveLamports a.launch a.auth offer
+    transferSigned a.sysProg a.auth a.quoteSrc a.launch offer (← loadU8 d lBump)
+    syncNative a.spl a.quoteSrc
+  return { quote := offer, tokens := ← loadU64 d lPool, quoteBefore := ← AccountView.readDataU64 a.quoteSrc 64,
+           vaultBefore := ← AccountView.readDataU64 a.vault 64 }
+
+/-- After the venue call: what the venue took of each side is what it was offered, but for at most the dust, and
+never more. -/
+@[inline] def measure (a : FinAccs) (o : Offer) : SolanaM Unit := do
+  let qAfter ← AccountView.readDataU64 a.quoteSrc 64
+  let vAfter ← AccountView.readDataU64 a.vault 64
+  let qTaken ← checkedSub64 o.quoteBefore qAfter E.remainder
+  let vTaken ← checkedSub64 o.vaultBefore vAfter E.remainder
+  SolanaM.require (qTaken <= o.quote && o.quote - qTaken <= dust o.quote) E.remainder
+  SolanaM.require (vTaken <= o.tokens && o.tokens - vTaken <= dust o.tokens) E.remainder
+
+/-- The end of every Finalize: (SOL) the temporary wSOL account closed to the finalizer, with what the venue left
+of it; what is left of the authority's lamports back to the finalizer; then the fee, exactly: `⌊used/20⌋/2` to the
+treasury and the rest of `⌊used/20⌋` to the buyback pot. The lamport moves come after every call. -/
+@[inline] def finalizeEnd (a : FinAccs) : SolanaM Unit := do
+  let d := a.launch.dataPtr
+  let bump ← loadU8 d lBump
+  let used ← loadU64 d lUsed
+  let q ← loadU8 d lQuote
+  if q == 0 then
+    closeSigned a.spl a.quoteSrc a.finalizer a.auth a.launch.keyPtr bump
+  else
+    tokenTransferCheckedSigned a.spl a.quoteSrc a.quoteMint a.treasury a.auth (treasuryCut used) (← loadU8 d lQDec)
+      tagAuth a.launch.keyPtr bump
+    tokenTransferCheckedSigned a.spl a.quoteSrc a.quoteMint a.buyback a.auth (buybackCut used) (← loadU8 d lQDec)
+      tagAuth a.launch.keyPtr bump
+  let left ← AccountView.lamports a.auth
+  if left != 0 then
+    transferSigned a.sysProg a.auth a.finalizer a.launch left bump
+  if q == 0 then
+    moveLamports a.launch a.treasury (treasuryCut used)
+    moveLamports a.launch a.buyback (buybackCut used)
+
+/-- The LP the venue minted to `lp` (a token account of SPL Token, of `lpMint`, the authority's), burned whole. -/
+@[inline] def burnLp (a : FinAccs) (lp lpMint : AccountView) : SolanaM Unit := do
+  requireOwner lp a.spl.keyPtr E.notLocked
+  SolanaM.require ((← AccountView.dataLen lp) >= 165) E.notLocked
+  requireKey lpMint lp.dataPtr E.notLocked
+  requireKey a.auth (lp.dataPtr + 32) E.notLocked
+  let n ← AccountView.readDataU64 lp 64
+  SolanaM.require (n > 0) E.notLocked
+  burnSigned a.spl lp lpMint a.auth n a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+  SolanaM.require ((← AccountView.readDataU64 lp 64) == 0) E.notLocked
+
+/-- The two sides of a pool in the venue's order: the quote first when `qFirst`. -/
+@[inline] def side (qFirst : Bool) (q t : AccountView) : AccountView × AccountView := if qFirst then (q, t) else (t, q)
+@[inline] def sideN (qFirst : Bool) (q t : UInt64) : UInt64 × UInt64 := if qFirst then (q, t) else (t, q)
+
+/-! ## Finalize on the Lean AMM -/
+
+/-- The fee of the pools this build opens on the Lean AMM, hundredths of a percent: 1%. -/
+abbrev ammFee : UInt16 := 100
+abbrev ammMagic : UInt64 := 0x314d4d414e41454c  -- "LEANAMM1"
+
+/-- The Lean AMM's accounts: a pool its OpenPool made (fresh, of this build's fee, of the two mints), its
+authority, its two vaults in its order, its LP mint, and the authority's LP account. -/
+structure AmmAccs where
+  pool : AccountView
+  ammAuth : AccountView
+  vaultA : AccountView
+  vaultB : AccountView
+  lpMint : AccountView
+  lpAcct : AccountView
+
+/-- The AMM's `Deposit` of both sides, signed for the authority: a fresh pool's first deposit takes exactly
+`maxA` and `maxB`. -/
+@[inline] def ammDeposit (a : FinAccs) (v : AmmAccs) (qFirst : Bool) (o : Offer) : SolanaM Unit := do
+  let buf ← stackAlloc 1160
+  let metas := buf + 40
+  let infos := buf + 264
+  let data := buf + 1048
+  let (mA, mB) := side qFirst a.quoteMint a.mint
+  let (uA, uB) := side qFirst a.quoteSrc a.vault
+  let (pA, pB) := side qFirst a.spl a.tokProg
+  let (xA, xB) := sideN qFirst o.quote o.tokens
+  storeU8 data 0 1
+  storeU64 data 1 xA
+  storeU64 data 9 xB
+  storeU64 data 17 0
+  put metas infos 0 a.auth 0 1
+  put metas infos 1 v.pool 1 0
+  put metas infos 2 v.ammAuth 0 0
+  put metas infos 3 mA 0 0
+  put metas infos 4 mB 0 0
+  put metas infos 5 v.vaultA 1 0
+  put metas infos 6 v.vaultB 1 0
+  put metas infos 7 uA 1 0
+  put metas infos 8 uB 1 0
+  put metas infos 9 v.lpMint 1 0
+  put metas infos 10 v.lpAcct 1 0
+  put metas infos 11 a.spl 0 0
+  put metas infos 12 pA 0 0
+  put metas infos 13 pB 0 0
+  invokeAuth buf a.venueProg metas infos 14 data 25 (data + 32) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+
+@[noinline] def finalizeAmm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg pool ammAuth vaultA vaultB lpMint lpAcct : AccountView) (feeKind : UInt8) (progId ix : Ptr) : SolanaM Unit := do
+  let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
+    buyback, venueProg⟩
+  let v : AmmAccs := ⟨pool, ammAuth, vaultA, vaultB, lpMint, lpAcct⟩
+  -- the pool: the pinned AMM's, fresh (no reserves, no shares, not a curve), of this build's fee and the two mints
+  requireOwner v.pool a.venueProg.keyPtr E.venue
+  SolanaM.require ((← AccountView.dataLen v.pool) == 256) E.venue
+  let p := v.pool.dataPtr
+  let qFirst := (← loadU8 ix 1) != 0
+  let (mA, mB) := side qFirst a.quoteMint a.mint
+  SolanaM.require ((← loadU64 p 0) == ammMagic && (← loadU16 p 12) == ammFee) E.venue
+  SolanaM.require ((← loadU64 p 208) == 0 && (← loadU64 p 216) == 0 && (← loadU64 p 224) == 0 &&
+    (← loadU64 p 232) == 0 && (← loadU64 p 240) == 0) E.venue
+  requireKey mA (p + 16) E.venue
+  requireKey mB (p + 48) E.venue
+  let o ← finalizeBegin a v.pool feeKind progId
+  ammDeposit a v qFirst o
+  measure a o
+  burnLp a v.lpAcct v.lpMint
+  finalizeEnd a
+
+/-! ## Finalize on Raydium CPMM -/
+
+/-- Raydium CPMM's accounts: the pinned config, its authority, the pool state, LP mint, the authority's LP
+account (made by the call), the pool's two vaults in its order, the pinned pool-fee receiver, the observation
+account, the associated token program and the Rent sysvar. -/
+structure CpmmAccs where
+  config : AccountView
+  cpmmAuth : AccountView
+  pool : AccountView
+  lpMint : AccountView
+  lpAcct : AccountView
+  vault0 : AccountView
+  vault1 : AccountView
+  feeRecv : AccountView
+  observation : AccountView
+  ataProg : AccountView
+  rent : AccountView
+
+/-- CPMM `initialize(init_amount_0, init_amount_1, open_time = 0)`: the pool made and both sides deposited,
+exactly, the LP minted to the authority's account; the authority pays the accounts' rent and the pool fee from
+what the finalizer lent it. -/
+@[inline] def cpmmInit (a : FinAccs) (v : CpmmAccs) (qFirst : Bool) (o : Offer) : SolanaM Unit := do
+  let buf ← stackAlloc 1600
+  let metas := buf + 40
+  let infos := buf + 360
+  let data := buf + 1480
+  let (m0, m1) := side qFirst a.quoteMint a.mint
+  let (u0, u1) := side qFirst a.quoteSrc a.vault
+  let (p0, p1) := side qFirst a.spl a.tokProg
+  let (x0, x1) := sideN qFirst o.quote o.tokens
+  storeU64 data 0 0xed9b980d1f6dafaf
+  storeU64 data 8 x0
+  storeU64 data 16 x1
+  storeU64 data 24 0
+  put metas infos 0 a.auth 1 1
+  put metas infos 1 v.config 0 0
+  put metas infos 2 v.cpmmAuth 0 0
+  put metas infos 3 v.pool 1 0
+  put metas infos 4 m0 0 0
+  put metas infos 5 m1 0 0
+  put metas infos 6 v.lpMint 1 0
+  put metas infos 7 u0 1 0
+  put metas infos 8 u1 1 0
+  put metas infos 9 v.lpAcct 1 0
+  put metas infos 10 v.vault0 1 0
+  put metas infos 11 v.vault1 1 0
+  put metas infos 12 v.feeRecv 1 0
+  put metas infos 13 v.observation 1 0
+  put metas infos 14 a.spl 0 0
+  put metas infos 15 p0 0 0
+  put metas infos 16 p1 0 0
+  put metas infos 17 v.ataProg 0 0
+  put metas infos 18 a.sysProg 0 0
+  put metas infos 19 v.rent 0 0
+  invokeAuth buf a.venueProg metas infos 20 data 32 (data + 40) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+
+@[noinline] def finalizeCpmm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg config cpmmAuth pool lpMint lpAcct vault0 vault1 feeRecv observation ataProg rent : AccountView) (feeKind : UInt8) (progId ix : Ptr) : SolanaM Unit := do
+  let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
+    buyback, venueProg⟩
+  let v : CpmmAccs := ⟨config, cpmmAuth, pool, lpMint, lpAcct, vault0, vault1, feeRecv, observation, ataProg, rent⟩
+  requireKeyIs v.ataProg Keys.ataProg E.venue
+  requireKeyIs v.rent Keys.rentSysvar E.venue
+  let qFirst := (← loadU8 ix 1) != 0
+  let o ← finalizeBegin a v.pool feeKind progId
+  cpmmInit a v qFirst o
+  measure a o
+  burnLp a v.lpAcct v.lpMint
+  finalizeEnd a
+
+/-! ## Finalize on Meteora DAMM v2 -/
+
+/-- Meteora DAMM v2's accounts: the position NFT's mint (a new keypair that signed), its token account, the pool
+authority, the pool, the position, the pool's two vaults in its order, Token-2022, the event authority. -/
+structure DammAccs where
+  nftMint : AccountView
+  nftAcct : AccountView
+  dammAuth : AccountView
+  pool : AccountView
+  position : AccountView
+  vaultA : AccountView
+  vaultB : AccountView
+  t22 : AccountView
+  event : AccountView
+
+/-- The pool's fee terms this build pins: a flat 1% base fee (`cliff_fee_numerator` 10,000,000 of 10^9, no
+scheduler), no dynamic fee, the whole price range, no alpha vault, activation by time, now, fees in both
+tokens. Written as Borsh with the two u128 arguments `liquidity` and `sqrt_price` copied from the instruction. -/
+@[inline] def dammParams (data ix : Ptr) : SolanaM Unit := do
+  storeU64 data 0 0x02b4ddbd18f1a114    -- initialize_customizable_pool
+  storeU64 data 8 10000000              -- base fee: cliff_fee_numerator
+  storeU64 data 16 0                    -- number_of_period (2), period_frequency (8) ...
+  storeU64 data 24 0                    -- ... reduction_factor (8) ...
+  storeU64 data 32 0                    -- ... mode 0 (26 of 27); compounding bps, padding, no dynamic fee
+  storeU8 data 38 0
+  storeU64 data 39 0x00000000100013b50  -- sqrt_min_price, low word
+  storeU64 data 47 0
+  storeU64 data 55 0x845c1aa94e69579b   -- sqrt_max_price
+  storeU64 data 63 0x00000000fffec4b1
+  storeU8 data 71 0                     -- has_alpha_vault
+  copy16 (data + 72) (ix + 2)           -- liquidity
+  copy16 (data + 88) (ix + 18)          -- sqrt_price
+  storeU8 data 104 1                    -- activation_type: timestamp
+  storeU8 data 105 0                    -- collect_fee_mode: both tokens
+  storeU8 data 106 0                    -- activation_point: none (now)
+
+@[inline] def dammInit (a : FinAccs) (v : DammAccs) (qFirst : Bool) (ix : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 1600
+  let metas := buf + 40
+  let infos := buf + 344
+  let data := buf + 1408
+  let (mA, mB) := side qFirst a.quoteMint a.mint
+  let (uA, uB) := side qFirst a.quoteSrc a.vault
+  let (pA, pB) := side qFirst a.spl a.tokProg
+  dammParams data ix
+  put metas infos 0 a.auth 0 0
+  put metas infos 1 v.nftMint 1 1
+  put metas infos 2 v.nftAcct 1 0
+  put metas infos 3 a.auth 1 1
+  put metas infos 4 v.dammAuth 0 0
+  put metas infos 5 v.pool 1 0
+  put metas infos 6 v.position 1 0
+  put metas infos 7 mA 0 0
+  put metas infos 8 mB 0 0
+  put metas infos 9 v.vaultA 1 0
+  put metas infos 10 v.vaultB 1 0
+  put metas infos 11 uA 1 0
+  put metas infos 12 uB 1 0
+  put metas infos 13 pA 0 0
+  put metas infos 14 pB 0 0
+  put metas infos 15 v.t22 0 0
+  put metas infos 16 a.sysProg 0 0
+  put metas infos 17 v.event 0 0
+  put metas infos 18 a.venueProg 0 0
+  invokeAuth buf a.venueProg metas infos 19 data 107 (data + 112) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+
+/-- `permanent_lock_position(liquidity)`: the whole position locked for ever, signed for the authority, the NFT's
+owner. -/
+@[inline] def dammLock (a : FinAccs) (v : DammAccs) (ix : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 600
+  let metas := buf + 40
+  let infos := buf + 136
+  let data := buf + 472
+  storeU64 data 0 0xd5baabe7067db0a5   -- permanent_lock_position
+  copy16 (data + 8) (ix + 2)
+  put metas infos 0 v.pool 1 0
+  put metas infos 1 v.position 1 0
+  put metas infos 2 v.nftAcct 0 0
+  put metas infos 3 a.auth 0 1
+  put metas infos 4 v.event 0 0
+  put metas infos 5 a.venueProg 0 0
+  invokeAuth buf a.venueProg metas infos 6 data 24 (data + 32) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+
+/-- The position after the lock, read from its own record: the venue's, of this pool, with no liquidity unlocked
+or vesting and some locked for ever; and its NFT in a token account the authority holds. -/
+@[inline] def checkLocked (a : FinAccs) (v : DammAccs) : SolanaM Unit := do
+  requireOwner v.position a.venueProg.keyPtr E.notLocked
+  SolanaM.require ((← AccountView.dataLen v.position) >= 200) E.notLocked
+  let p := v.position.dataPtr
+  requireKey v.pool (p + 8) E.notLocked
+  requireKey v.nftMint (p + 40) E.notLocked
+  SolanaM.require ((← loadU64 p 152) == 0 && (← loadU64 p 160) == 0 && (← loadU64 p 168) == 0 &&
+    (← loadU64 p 176) == 0 && ((← loadU64 p 184) != 0 || (← loadU64 p 192) != 0)) E.notLocked
+  requireOwner v.nftAcct v.t22.keyPtr E.notLocked
+  SolanaM.require ((← AccountView.dataLen v.nftAcct) >= 165) E.notLocked
+  requireKey a.auth (v.nftAcct.dataPtr + 32) E.notLocked
+  SolanaM.require ((← AccountView.readDataU64 v.nftAcct 64) == 1) E.notLocked
+
+@[noinline] def finalizeDamm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg nftMint nftAcct dammAuth pool position vaultA vaultB t22 event : AccountView) (feeKind : UInt8) (progId ix : Ptr) : SolanaM Unit := do
+  let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
+    buyback, venueProg⟩
+  let v : DammAccs := ⟨nftMint, nftAcct, dammAuth, pool, position, vaultA, vaultB, t22, event⟩
+  requireKeyIs v.dammAuth Keys.dammAuth E.venue
+  requireKeyIs v.event Keys.dammEvent E.venue
+  SolanaM.require ((← tokenKind v.t22.keyPtr) == 2) Err.incorrectProgramId
+  let qFirst := (← loadU8 ix 1) != 0
+  let o ← finalizeBegin a v.pool feeKind progId
+  dammInit a v qFirst ix
+  dammLock a v ix
+  measure a o
+  checkLocked a v
+  finalizeEnd a
+
+/-! ## Entrypoint -/
+
+@[noinline] def nextDistinct (acc : AccountView) : SolanaM AccountView := do
+  let next ← AccountView.nextCursor acc
+  AccountView.requireNonDup next
+  return next
+
+/-- A token program's slot at the cursor `cur`: a full entry, or a repeat of the program account at index `i`
+(`prev`), as when the launched token and the quote are both SPL Token's. -/
+@[noinline] def programSlot (cur prev : AccountView) (i : UInt8) : SolanaM AccountView :=
+  AccountView.resolveDup cur i prev
+
+/-- The build's addresses a Finalize must name: the venue's program (and CPMM's config, authority and fee
+receiver), and for the launch's quote the quote mint and the two fee destinations. Answers the quote they are
+for; the Finalize then refuses a launch of the other quote. -/
+@[inline] def finalizeKeys (net : Net) (quoteMint treasury buyback venueProg v0 v1 v7 : AccountView) :
+    SolanaM UInt8 := do
+  requireKeyIs venueProg net.venueProg E.venue
+  if net.venue == 2 then
+    requireKeyIs v0 net.cpmmConfig E.venue
+    requireKeyIs v1 net.cpmmAuth E.venue
+    requireKeyIs v7 net.cpmmFee E.venue
+  if (← keyIs quoteMint.keyPtr Keys.nativeMint) then
+    requireKeyIs treasury net.treasury E.venue
+    requireKeyIs buyback net.buyback E.venue
+    return 0
+  else
+    requireKeyIs quoteMint net.usdc E.wrongQuote
+    requireKeyIs treasury net.treasuryUsdc E.venue
+    requireKeyIs buyback net.buybackUsdc E.venue
+    return 1
+
+/-- How many accounts each instruction takes (0 for an unknown tag). -/
+@[inline] def accountsOf (venue op : UInt8) : UInt64 :=
+  if op == 7 then 3 else if op == 2 then 4 else if op == 10 then 6 else if op == 3 || op == 9 then 7
+  else if op == 0 || op == 5 || op == 8 then 8 else if op == 1 then 10 else if op == 6 then 12
+  else if op == 4 then (if venue == 1 then 19 else if venue == 3 then 22 else 24) else 0
+
+/-- A Finalize's accounts walked (each a full entry) and its instruction, for the build's constants. Outlined per
+build (`finAmmMain` …): its 19 to 24 accounts are walked in a frame of their own. -/
+@[inline] def finalizeRun (net : Net) (a0 : AccountView) (ixPtr ixLen : UInt64) (progId : Ptr) : SolanaM Unit := do
+  let a1 ← nextDistinct a0
+  let a2 ← nextDistinct a1
+  let a3 ← nextDistinct a2
+  let a4 ← nextDistinct a3
+  let a5 ← nextDistinct a4
+  let a6 ← nextDistinct a5
+  let a7 ← nextDistinct a6
+  -- SPL Token's slot may repeat the token's program (an SPL Token mint)
+  let c8 ← AccountView.nextCursor a7
+  let a8 ← programSlot c8 a5 5
+  let a9 ← nextDistinct c8
+  let a10 ← nextDistinct a9
+  let a11 ← nextDistinct a10
+  let a12 ← nextDistinct a11
+  let a13 ← nextDistinct a12
+  let a14 ← nextDistinct a13
+  let a15 ← nextDistinct a14
+  let a16 ← nextDistinct a15
+  let a17 ← nextDistinct a16
+  let a18 ← nextDistinct a17
+  if net.venue == 1 then
+    SolanaM.require (ixLen == 2) Err.invalidInstructionData
+    let k ← finalizeKeys net a7 a10 a11 a12 a13 a14 a13
+    finalizeAmm a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 k progId ixPtr
+  else
+    let a19 ← nextDistinct a18
+    -- DAMM v2: Token-2022's slot may repeat the token's program (a Token-2022 mint)
+    let c20 ← AccountView.nextCursor a19
+    let a20 ← programSlot c20 (if net.venue == 3 then a5 else c20) (if net.venue == 3 then 5 else 255)
+    let a21 ← nextDistinct c20
+    if net.venue == 3 then
+      SolanaM.require (ixLen == 34) Err.invalidInstructionData
+      let k ← finalizeKeys net a7 a10 a11 a12 a13 a14 a13
+      finalizeDamm a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 k progId ixPtr
+    else
+      let a22 ← nextDistinct a21
+      let a23 ← nextDistinct a22
+      SolanaM.require (ixLen == 2) Err.invalidInstructionData
+      let k ← finalizeKeys net a7 a10 a11 a12 a13 a14 a20
+      finalizeCpmm a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 k progId ixPtr
+
+/-- The program, for the build's constants and its Finalize (`fin`, the build's `finalizeRun`): the number of
+accounts checked against the instruction's, the accounts walked (each a full entry: no account repeats), then the
+instruction. -/
+@[inline] def run (net : Net) (fin : AccountView → UInt64 → UInt64 → Ptr → SolanaM Unit) (input : Ptr) :
+    SolanaM Unit := do
+  let (n, a0, ix, progId) ← Input.parseIxOnly input
+  SolanaM.require (ix.len >= 1) Err.invalidInstructionData
+  let op ← loadU8 ix.ptr 0
+  SolanaM.require (n == accountsOf net.venue op && n != 0) Err.notEnoughAccountKeys
+  AccountView.requireNonDup a0
+  if op == 4 then
+    fin a0 ix.ptr ix.len progId
+  else
+  let a1 ← nextDistinct a0
+  let a2 ← nextDistinct a1
+  if op == 7 then
+    SolanaM.require (ix.len == 1) Err.invalidInstructionData
+    refundSol a0 a1 a2 progId
+  else
+    let a3 ← nextDistinct a2
+    if op == 2 then
+      SolanaM.require (ix.len == 9) Err.invalidInstructionData
+      contributeSol a0 a1 a2 a3 progId (← loadU64 ix.ptr 1)
+    else
+      let a4 ← nextDistinct a3
+      let a5 ← nextDistinct a4
+      if op == 10 then
+        SolanaM.require (ix.len == 1) Err.invalidInstructionData
+        teamClaim a0 a1 a2 a3 a4 a5 progId
+      else
+        let a6 ← nextDistinct a5
+        if op == 3 then
+          SolanaM.require (ix.len == 9) Err.invalidInstructionData
+          contributeUsdc a0 a1 a2 a3 a4 a5 a6 progId (← loadU64 ix.ptr 1)
+        else if op == 9 then
+          SolanaM.require (ix.len == 1) Err.invalidInstructionData
+          reclaim a0 a1 a2 a3 a4 a5 a6 progId
+        else
+          let a7 ← nextDistinct a6
+          if op == 0 then
+            SolanaM.require (ix.len == 58) Err.invalidInstructionData
+            announce a0 a1 a2 a3 a4 a5 a6 a7 a0 a0 0 net.notice net.window net.venue progId ix.ptr
+          else if op == 5 then
+            SolanaM.require (ix.len == 1) Err.invalidInstructionData
+            claimSol a0 a1 a2 a3 a4 a5 a6 a7 progId
+          else if op == 8 then
+            SolanaM.require (ix.len == 1) Err.invalidInstructionData
+            refundUsdc a0 a1 a2 a3 a4 a5 a6 a7 progId
+          else
+            let a8 ← nextDistinct a7
+            let a9 ← nextDistinct a8
+            if op == 1 then
+              SolanaM.require (ix.len == 58) Err.invalidInstructionData
+              requireKeyIs a9 net.usdc E.wrongQuote
+              announce a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 1 net.notice net.window net.venue progId ix.ptr
+            else
+              let a10 ← nextDistinct a9
+              let c11 ← AccountView.nextCursor a10
+              let a11 ← programSlot c11 a7 7
+              SolanaM.require (ix.len == 1) Err.invalidInstructionData
+              claimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 progId
+
+/-! ## The six builds -/
+
+@[inline] def mainnet (venue : UInt8) (prog : Keys.W) : Net :=
+  { notice := 86400, window := 172800, usdc := Keys.usdcMain, treasury := Keys.treasuryMain,
+    buyback := Keys.buybackMain, treasuryUsdc := Keys.treasuryUsdcMain, buybackUsdc := Keys.buybackUsdcMain,
+    venue := venue, venueProg := prog, cpmmConfig := Keys.cpmmConfigMain, cpmmAuth := Keys.cpmmAuthMain,
+    cpmmFee := Keys.cpmmFeeMain }
+
+@[inline] def devnet (venue : UInt8) (prog : Keys.W) : Net :=
+  { notice := 60, window := 600, usdc := Keys.usdcDev, treasury := Keys.treasuryDev,
+    buyback := Keys.buybackDev, treasuryUsdc := Keys.treasuryUsdcDev, buybackUsdc := Keys.buybackUsdcDev,
+    venue := venue, venueProg := prog, cpmmConfig := Keys.cpmmConfigDev, cpmmAuth := Keys.cpmmAuthDev,
+    cpmmFee := Keys.cpmmFeeDev }
+
+@[noinline] def finAmmMain (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (mainnet 1 Keys.ammMain) a0 p l id
+@[noinline] def finCpmmMain (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (mainnet 2 Keys.cpmmMain) a0 p l id
+@[noinline] def finDammMain (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (mainnet 3 Keys.damm) a0 p l id
+@[noinline] def finAmmDev (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (devnet 1 Keys.ammDev) a0 p l id
+@[noinline] def finCpmmDev (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (devnet 2 Keys.cpmmDev) a0 p l id
+@[noinline] def finDammDev (a0 : AccountView) (p l : UInt64) (id : Ptr) := finalizeRun (devnet 3 Keys.damm) a0 p l id
+
+def entrypointAmm (input : Ptr) : SolanaM Unit := run (mainnet 1 Keys.ammMain) finAmmMain input
+def entrypointCpmm (input : Ptr) : SolanaM Unit := run (mainnet 2 Keys.cpmmMain) finCpmmMain input
+def entrypointDamm (input : Ptr) : SolanaM Unit := run (mainnet 3 Keys.damm) finDammMain input
+def entrypointAmmDevnet (input : Ptr) : SolanaM Unit := run (devnet 1 Keys.ammDev) finAmmDev input
+def entrypointCpmmDevnet (input : Ptr) : SolanaM Unit := run (devnet 2 Keys.cpmmDev) finCpmmDev input
+def entrypointDammDevnet (input : Ptr) : SolanaM Unit := run (devnet 3 Keys.damm) finDammDev input
+
+end LeanLaunch

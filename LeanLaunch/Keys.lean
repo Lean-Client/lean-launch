@@ -1,0 +1,63 @@
+/-! The addresses the builds pin, as the four little-endian words a key is compared by (written by
+`node scripts/keys.mjs`; do not edit). PLACEHOLDER entries are sha256 of a label: they must be replaced before a
+build is deployed (README, "Before devnet"). -/
+
+namespace LeanLaunch.Keys
+
+/-- Four words of a key. -/
+abbrev W := UInt64 × UInt64 × UInt64 × UInt64
+
+/-- the native mint (wrapped SOL): `So11111111111111111111111111111111111111112` -/
+abbrev nativeMint : W := (0x8481abfe57889b06, 0x35c01846637f68fb, 0x553beb1adc39c4da, 0x0100000000f0a098)
+/-- the associated token account program: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL` -/
+abbrev ataProg : W := (0xf189244e8f25978c, 0x830d8e1429103dbb, 0x8410ffda99135a0b, 0x59f8e9dbd87b8e04)
+/-- the Rent sysvar: `SysvarRent111111111111111111111111111111111` -/
+abbrev rentSysvar : W := (0x515c2c1917d5a706, 0x7ff14a3d4cc98c21, 0x44fda19b08eeda58, 0x000000008ad9dbe3)
+/-- USDC, mainnet: `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` -/
+abbrev usdcMain : W := (0x3aaddbbef37afac6, 0x3174c9ab6af3653d, 0xe4e0f6d2c2e4bbb1, 0x615d2f450302a67c)
+/-- USDC, devnet (Circle): `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` -/
+abbrev usdcDev : W := (0xf1572191b32c443b, 0x032d2834013d933a, 0xf1dba201cdfe5f2b, 0xa72e00df080679b7)
+/-- Raydium CPMM, mainnet: `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` -/
+abbrev cpmmMain : W := (0x5259294f8b5a2aa9, 0x955bfd93aa502584, 0x930c92eba8e6acb5, 0x73ec200c69432e94)
+/-- Raydium CPMM, devnet: `DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb` -/
+abbrev cpmmDev : W := (0x3452ca2d799998b8, 0xdf31b06274e76f79, 0x5c7c36aefe5f3f46, 0x0cceb71c6e24fb0f)
+/-- CPMM authority ["vault_and_lp_mint_auth_seed"], mainnet: `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` -/
+abbrev cpmmAuthMain : W := (0x21b492b2f5d900eb, 0x64f0d6b437d0c74a, 0x0573f30d6064b950, 0x679a8e2f4fe8b52b)
+/-- CPMM authority, devnet: `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` -/
+abbrev cpmmAuthDev : W := (0xf0ca242777ab53ab, 0xcfc8e25cd550a1b6, 0xc5caafaea1512e30, 0x2af7d933749a8c42)
+/-- CPMM AmmConfig index 0 ["amm_config", 0u16 BE], mainnet: `D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2` -/
+abbrev cpmmConfigMain : W := (0x7fc8f98bba3f21b3, 0x83c3289681471ea9, 0x3ea0c7987eea0be0, 0xf3f6c3cf6910ba03)
+/-- CPMM AmmConfig index 0, devnet: `5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy` -/
+abbrev cpmmConfigDev : W := (0x76291e5cb9efcc40, 0xb8a0598516036e7b, 0x094719b678d829f8, 0x8c3c76484a8aee33)
+/-- CPMM create_pool_fee receiver, mainnet: `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` -/
+abbrev cpmmFeeMain : W := (0xe307ac545222d0b7, 0x10f1f0c1863fbdb2, 0x14ef5ac18c70c03f, 0x69ea553f45a63a07)
+/-- CPMM create_pool_fee receiver, devnet: `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` -/
+abbrev cpmmFeeDev : W := (0xd62bbe3ee0de8e29, 0x617ab748ad8c9842, 0x149bd3189cebcf17, 0xba560d57e4f591e1)
+/-- Meteora DAMM v2 (mainnet and devnet): `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` -/
+abbrev damm : W := (0x9c157a6535212d09, 0x8edb706ab6d4872b, 0x20af6af79f385297, 0xed5af9383a06ed6c)
+/-- DAMM v2 pool authority ["pool_authority"]: `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` -/
+abbrev dammAuth : W := (0x73f1a5ac35d5ccf2, 0xd9e47307dd22c86a, 0x500394b2598abd2f, 0xe5a9731c01a99502)
+/-- DAMM v2 event authority ["__event_authority"]: `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` -/
+abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1c01, 0xad77eb0822fb33a8)
+/-- PLACEHOLDER: the frozen Lean AMM, mainnet (not deployed yet): `FM2be6xHEwP42C9jaxnMiDwiXxjPYkWJcd6r2GtjbZ16` -/
+abbrev ammMain : W := (0xc9b6dfcf050a25d5, 0x4aa3f4e953ed4148, 0xd90b679c2a0dd14a, 0x9504e02c532a7c32)
+/-- PLACEHOLDER: the frozen Lean AMM, devnet (not deployed yet): `H2m7SFP3NubZzQ4JPsvsHRBWjUPMtxNQiExuAySGt39j` -/
+abbrev ammDev : W := (0x6c782413b3722eee, 0xfd93e06d25a3a6a2, 0xdcd04d3d5b34c28f, 0x4a25c8690fa126de)
+/-- PLACEHOLDER: the treasury share of SOL fees, mainnet: `8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A` -/
+abbrev treasuryMain : W := (0xd76f362f4584a26e, 0xc940a7eea92ea4e9, 0x0940411e58a2c486, 0x51e2850c622d1892)
+/-- PLACEHOLDER: the treasury config (fee vault its Buyback spends), mainnet: `2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4` -/
+abbrev buybackMain : W := (0xcd1d927f24584716, 0xea1a0e52a572a038, 0xe485e2e9ea63703f, 0x5f6dd4a0a8c153d1)
+/-- PLACEHOLDER: the treasury share of USDC fees (token account), mainnet: `zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k` -/
+abbrev treasuryUsdcMain : W := (0xa9c047e5a67bd80e, 0x10a03fe9a7b050d7, 0x5a50eae0dee71f8d, 0x653d8223c133a25e)
+/-- PLACEHOLDER: the buyback share of USDC fees (token account), mainnet: `APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf` -/
+abbrev buybackUsdcMain : W := (0x8908fbb135ef748b, 0xdefb39c33554216b, 0xe450f403ba1ea9bc, 0xf4e6c6023d4df07f)
+/-- the treasury admin, devnet (lean-proofs devnet.json): `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4` -/
+abbrev treasuryDev : W := (0xc7a4da86490e6a80, 0x2e3358f241901d12, 0x34eb8a9550c8e970, 0xa18c7d8b57c1a828)
+/-- the treasury config (fee vault), devnet: `G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65` -/
+abbrev buybackDev : W := (0x5456b9fbe660dc03, 0xa3dc9b69e8826e62, 0x84a97781fc71ac39, 0xca3e0eaafed648c0)
+/-- PLACEHOLDER: the treasury share of USDC fees, devnet: `Gp3zrjn3MC5RpLoNMqh7HYTV7iZs9PdY4BMtF2UdhZG2` -/
+abbrev treasuryUsdcDev : W := (0x5160deeac2fdecea, 0x69f8e33d6c40629e, 0x350c2cf319a693c7, 0x87a049f59426711c)
+/-- PLACEHOLDER: the buyback share of USDC fees, devnet: `GiWyZkYmkzTjCkWDiruoWaYsW4n7b3kzvW1imuCEgPpa` -/
+abbrev buybackUsdcDev : W := (0x265a22119c0282e9, 0x16ae5bdf78cb0cbd, 0x7480ba8e72bf2a61, 0xa7071d42f191ffa8)
+
+end LeanLaunch.Keys

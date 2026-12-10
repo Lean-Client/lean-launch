@@ -1,0 +1,47 @@
+# make            the six builds: build/lean_launch_{amm,cpmm,damm}.so (mainnet) and *_devnet.so (Lean 4.36,
+#                 lean-toolchain; lean-solana-kit v0.2.0)
+# make test       run them in LiteSVM (tests/, Rust) with the real SPL Token, Token-2022, the Lean AMM build and
+#                 the Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet (make venues): every
+#                 instruction, every refusal, and a long random run (STEPS=, SEED=)
+# make proofs     check the standard (standard/FairPresale) and the program's theorems (LeanLaunch/Proofs), and
+#                 print what each rests on
+# make venues     dump the two venue programs from mainnet over public RPC into tests/fixtures/ (not committed)
+#
+# The box is shared with a live validator: every Lean build runs through scripts/run.sh (nice, 4 threads, a hard
+# memory cap).
+LAKE ?= lake
+RUN ?= scripts/run.sh
+SOLANA ?= $(HOME)/.local/share/solana/install/releases/4.3.0/solana-release/bin/solana
+RPC ?= https://solana-rpc.publicnode.com
+VENUES = amm cpmm damm
+BUILDS = $(addprefix build/lean_launch_,$(addsuffix .so,$(VENUES) $(addsuffix _devnet,$(VENUES))))
+
+all: $(BUILDS)
+
+build/lean_launch_%.so: LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain
+	$(RUN) $(LAKE) build LeanLaunch.Program
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Program LeanLaunch.$(entry_$*) -o $@ > /dev/null
+	sha256sum $@
+
+entry_amm = entrypointAmm
+entry_cpmm = entrypointCpmm
+entry_damm = entrypointDamm
+entry_amm_devnet = entrypointAmmDevnet
+entry_cpmm_devnet = entrypointCpmmDevnet
+entry_damm_devnet = entrypointDammDevnet
+
+venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so
+tests/fixtures/raydium_cpmm.so:
+	$(SOLANA) program dump -u $(RPC) CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C $@
+tests/fixtures/damm_v2.so:
+	$(SOLANA) program dump -u $(RPC) cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG $@
+
+test: all venues
+	nice cargo run --release --manifest-path tests/Cargo.toml
+
+proofs:
+	$(RUN) $(LAKE) build FairPresale LeanLaunch
+	$(RUN) $(LAKE) env lean scripts/Axioms.lean
+
+.PHONY: all test proofs venues

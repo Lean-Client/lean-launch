@@ -155,4 +155,73 @@ theorem keyIs_ok {p : Ptr} {w : Keys.W} {s s' : SvmState} {b : Bool} (h : keyIs 
   obtain ⟨w0, w1, w2, w3⟩ := w
   simp [Kit.key, and_assoc]
 
+/-- `requireKeyIs`: the account's address is the constant's bytes, and nothing changes. -/
+theorem requireKeyIs_ok {acc : AccountView} {w : Keys.W} {err : UInt64} {s s' : SvmState} {u : Unit}
+    (h : requireKeyIs acc w err s = .ok u s') : s' = s ∧ keyOf s acc = keyBytes w := by
+  unfold requireKeyIs at h
+  obtain ⟨b, s1, h1, h2⟩ := bind_ok h
+  obtain ⟨hb, rfl⟩ := require_ok h2
+  obtain ⟨rfl, e⟩ := keyIs_ok h1
+  exact ⟨rfl, key_eq_bytes (e.mp hb)⟩
+
+/-! ## The account checks, in the standard's words -/
+
+theorem requireKey_keyOf {acc : AccountView} {k : Ptr} {err : UInt64} {s s' : SvmState} {u : Unit}
+    (h : requireKey acc k err s = .ok u s') : s' = s ∧ keyOf s acc = bytesAt s.mem k 32 :=
+  let ⟨e, h'⟩ := requireKey_ok h; ⟨h', key_eq_iff.mp e⟩
+
+theorem requireOwner_ownerOf {acc : AccountView} {k : Ptr} {err : UInt64} {s s' : SvmState} {u : Unit}
+    (h : requireOwner acc k err s = .ok u s') : s' = s ∧ ownerOf s acc = bytesAt s.mem k 32 :=
+  let ⟨e, h'⟩ := requireOwner_ok h; ⟨h', key_eq_iff.mp e⟩
+
+/-- `requireOwner acc pidp`, where the program's id lies at `pidp` (`Laid.program`): the program owns `acc`. -/
+theorem requireOwner_pid {acc : AccountView} {pidp : Ptr} {pid : Key} {err : UInt64} {s s' : SvmState} {u : Unit}
+    (h : requireOwner acc pidp err s = .ok u s') (hp : bytesAt s.mem pidp 32 = pid) : s' = s ∧ ownerOf s acc = pid :=
+  let ⟨e, h'⟩ := requireOwner_ownerOf h; ⟨e, h'.trans hp⟩
+
+theorem requireDistinct_keyOf {a b : AccountView} {err : UInt64} {s s' : SvmState} {u : Unit}
+    (h : requireDistinct a b err s = .ok u s') : s' = s ∧ keyOf s a ≠ keyOf s b :=
+  let ⟨e, h'⟩ := requireDistinct_ok h; ⟨h', fun k => e (key_eq_iff.mpr k)⟩
+
+/-! ## Reading an account's fields -/
+
+@[simp] theorem readDataU8_apply (acc o : UInt64) (s : SvmState) :
+    AccountView.readDataU8 acc o s = .ok (s.mem (acc + 88 + o)) s := by
+  simp only [AccountView.readDataU8, ABI.accDataOffset, UInt64.add_assoc]; rfl
+@[simp] theorem readDataU32_apply (acc o : UInt64) (s : SvmState) :
+    AccountView.readDataU32 acc o s = .ok (s.readU32 (acc + 88 + o)) s := by
+  simp only [AccountView.readDataU32, ABI.accDataOffset, UInt64.add_assoc]; rfl
+@[simp] theorem readDataU64_apply (acc o : UInt64) (s : SvmState) :
+    AccountView.readDataU64 acc o s = .ok (s.readU64 (acc + 88 + o)) s := by
+  simp only [AccountView.readDataU64, ABI.accDataOffset, UInt64.add_assoc]; rfl
+@[simp] theorem lamports_apply (acc : UInt64) (s : SvmState) :
+    AccountView.lamports acc s = .ok (s.readU64 (acc + 72)) s := rfl
+@[simp] theorem dataLen_apply (acc : UInt64) (s : SvmState) :
+    AccountView.dataLen acc s = .ok (s.readU64 (acc + 80)) s := rfl
+
+/-- The fields as the standard reads them. -/
+theorem readDataU64_word {acc o : UInt64} {s s' : SvmState} {v : UInt64} (h : AccountView.readDataU64 acc o s = .ok v s') :
+    s' = s ∧ v.toNat = word s acc o := by
+  rw [readDataU64_apply] at h; cases h; exact ⟨rfl, rfl⟩
+theorem readDataU8_byte {acc o : UInt64} {s s' : SvmState} {v : UInt8} (h : AccountView.readDataU8 acc o s = .ok v s') :
+    s' = s ∧ v = byte s acc o := by
+  rw [readDataU8_apply] at h; cases h; exact ⟨rfl, rfl⟩
+theorem readDataU32_word32 {acc o : UInt64} {s s' : SvmState} {v : UInt32}
+    (h : AccountView.readDataU32 acc o s = .ok v s') : s' = s ∧ v.toNat = word32 s acc o := by
+  rw [readDataU32_apply] at h; cases h; exact ⟨rfl, rfl⟩
+theorem lamports_ok {acc : UInt64} {s s' : SvmState} {v : UInt64} (h : AccountView.lamports acc s = .ok v s') :
+    s' = s ∧ v.toNat = lamports s acc := by
+  cases h; exact ⟨rfl, rfl⟩
+theorem dataLen_ok {acc : UInt64} {s s' : SvmState} {v : UInt64} (h : AccountView.dataLen acc s = .ok v s') :
+    s' = s ∧ v.toNat = dataLen s acc := by
+  cases h; exact ⟨rfl, rfl⟩
+
+/-- A load from an account's data (`loadU64 acc.dataPtr o`) is its word at `o`. -/
+theorem load64_data {acc o : UInt64} {s s' : SvmState} {v : UInt64} (h : loadU64 (AccountView.dataPtr acc) o s = .ok v s') :
+    s' = s ∧ v = s.readU64 (acc + 88 + o) := by
+  cases h; exact ⟨rfl, rfl⟩
+theorem load8_data {acc o : UInt64} {s s' : SvmState} {v : UInt8} (h : loadU8 (AccountView.dataPtr acc) o s = .ok v s') :
+    s' = s ∧ v = s.mem (acc + 88 + o) := by
+  cases h; exact ⟨rfl, rfl⟩
+
 end LeanLaunch.Proofs

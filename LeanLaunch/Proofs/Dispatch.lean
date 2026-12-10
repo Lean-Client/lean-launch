@@ -19,32 +19,40 @@ namespace LeanLaunch.Proofs
 /-- The `i`-th parsed account. -/
 abbrev acc (as : List AccountView) (i : Nat) : AccountView := as.getD i 0
 
-/-- A Finalize after its walk: the build's addresses checked (`finalizeKeys`), then the venue's Finalize. -/
+/-- A Finalize after its walk: the build's addresses checked (`finalizeKeys`), then the venue's Finalize; the six
+protocol accounts follow the venue's when the launch pins a protocol (`finalizeRun` passes the launch otherwise). -/
 @[inline] def finalizeParsed (net : Net) (as : List AccountView) (ix len pidp : UInt64) : SolanaM Unit := do
   let a := acc as
+  let proto ← declared (a 0).dataPtr
+  let base := if net.venue == 1 then 19 else if net.venue == 3 then 22 else 24
+  let p := fun i => if proto then a (base + i) else a 0
   if net.venue == 1 then
     SolanaM.require (len == 2) Err.invalidInstructionData
     let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 13)
     finalizeAmm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
-      (a 15) (a 16) (a 17) (a 18) k pidp ix
+      (a 15) (a 16) (a 17) (a 18) (p 0) (p 1) (p 2) (p 3) (p 4) (p 5) k pidp ix
   else if net.venue == 3 then
     SolanaM.require (len == 34) Err.invalidInstructionData
     let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 13)
     finalizeDamm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
-      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) k pidp ix
+      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) (p 0) (p 1) (p 2) (p 3) (p 4) (p 5) k pidp ix
   else
     SolanaM.require (len == 2) Err.invalidInstructionData
     let k ← finalizeKeys net (a 7) (a 10) (a 11) (a 12) (a 13) (a 14) (a 20)
     finalizeCpmm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
-      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) (a 22) (a 23) k pidp ix
+      (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) (a 22) (a 23) (p 0) (p 1) (p 2) (p 3) (p 4) (p 5) k pidp ix
 
 /-- The program after its account walk (`run`, the accounts given as a list). -/
 def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
   let a := acc as
   SolanaM.require (len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix 0
-  SolanaM.require (as.length.toUInt64 == accountsOf net.venue op && as.length != 0) Err.notEnoughAccountKeys
+  let n := as.length.toUInt64
+  SolanaM.require ((n == accountsOf net.venue op || (op == 4 && n == accountsOf net.venue op + 6)) && n != 0)
+    Err.notEnoughAccountKeys
   if op == 4 then
+    let proto ← declared (acc as 0).dataPtr
+    SolanaM.require (n == accountsOf net.venue 4 + (if proto then 6 else 0)) Err.notEnoughAccountKeys
     finalizeParsed net as ix len pidp
   else if op == 7 then
     SolanaM.require (len == 1) Err.invalidInstructionData
@@ -62,7 +70,7 @@ def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
     SolanaM.require (len == 1) Err.invalidInstructionData
     reclaim (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) pidp
   else if op == 0 then
-    SolanaM.require (len == 58) Err.invalidInstructionData
+    SolanaM.require (len == 196) Err.invalidInstructionData
     announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 0) (a 0) 0 net.notice net.window net.venue pidp ix
   else if op == 5 then
     SolanaM.require (len == 1) Err.invalidInstructionData
@@ -71,12 +79,16 @@ def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
     SolanaM.require (len == 1) Err.invalidInstructionData
     refundUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) pidp
   else if op == 1 then
-    SolanaM.require (len == 58) Err.invalidInstructionData
+    SolanaM.require (len == 196) Err.invalidInstructionData
     requireKeyIs (a 9) net.usdc E.wrongQuote
     announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) 1 net.notice net.window net.venue pidp ix
   else
     SolanaM.require (len == 1) Err.invalidInstructionData
     claimUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) pidp
+
+/-- Does the first account, read as a launch, pin a protocol (what `declared` reads)? -/
+def protoOf (s : SvmState) (as : List AccountView) : Bool :=
+  !(decide (Kit.key s ((acc as 0).dataPtr + lProto) = (0, 0, 0, 0)))
 
 /-- Four little-endian words as the 32 bytes of a key. -/
 def keyBytes (w : Keys.W) : ByteArray :=
@@ -90,14 +102,15 @@ def keyBytes (w : Keys.W) : ByteArray :=
     (w.2.2.2 >>> 32).toUInt8, (w.2.2.2 >>> 40).toUInt8, (w.2.2.2 >>> 48).toUInt8, (w.2.2.2 >>> 56).toUInt8]⟩
 
 /-- Where the launch and receipt records keep what the slots read (LeanLaunch/Program.lean, "Accounts"). The
-parameters: bytes 8–10 (bump, quote, venue), 12–255 (decimals, keys, times, caps, token amounts, vesting length) and
-312–319 (the base); byte 11 is the state. -/
+parameters: bytes 8–10 (bump, quote, venue), 12–255 (decimals, keys, times, caps, token amounts, vesting length),
+312–319 (the base) and 352–599 (the allocation table, the pool's share, the protocol's tokens, modes, program,
+hash, destination, seeds); byte 11 is the state. -/
 def adapter : FairPresale.Adapter where
   launchTag := launchMagic
   launchLen := launchSize
   receiptTag := receiptMagic
   receiptLen := receiptSize
-  params := [(8, 3), (12, 244), (312, 8)]
+  params := [(8, 3), (12, 244), (312, 8), (352, 248)]
   quoteAt := lQuote
   stateAt := lState
   announcedState := ANNOUNCED
@@ -127,6 +140,17 @@ def adapter : FairPresale.Adapter where
   teamClaimedAt := lTeamClaimed
   baseAt := lBase
   poolAt := lPoolKey
+  tableAt := lTable
+  bpsAt := lPoolBps
+  protoTokensAt := lProtoTok
+  mintModeAt := lMintMode
+  lpModeAt := lLpMode
+  protoAt := lProto
+  hashAt := lElfHash
+  destAt := lDest
+  seedsAt := lSeeds
+  seedLenAt := lSeedLen
+  destBumpAt := lDestBump
   rLaunchAt := rLaunch
   rOwnerAt := rOwner
   rAmountAt := rAmount

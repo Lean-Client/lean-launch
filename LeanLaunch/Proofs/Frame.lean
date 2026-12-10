@@ -221,8 +221,8 @@ theorem keeps_call {pid : Key} {as : List AccountView} (ix infos n seeds ns : UI
     · rename_i hz; injection h1 with _ e; subst e
       have h0 : (s.cpiHandler s.mem (decodeCpiInvocation s.mem ix infos n seeds ns)).1 = 0 := by simpa using hz
       refine ⟨fun a ha => ?_, rfl, rfl, UInt64.le_refl _, Nat.le_add_right _ _⟩
-      obtain ⟨o, nw⟩ := hk s.mem _ h0 a ha
-      exact ⟨fun ho => let ⟨p, l, d, m⟩ := o ho; ⟨p, l, fun i hi _ => d i hi, m⟩, fun h1 h2 i hi _ => nw h1 h2 i hi, sorry⟩
+      obtain ⟨o, nw, hd⟩ := hk s.mem _ h0 a ha
+      exact ⟨fun ho => let ⟨p, l, d, m⟩ := o ho; ⟨p, l, fun i hi _ => d i hi, m⟩, fun h1 h2 i hi _ => nw h1 h2 i hi, hd⟩
 
 /-! ## Blocks of calls -/
 

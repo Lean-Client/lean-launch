@@ -60,6 +60,13 @@ def tokenProgramId : Key := ⟨#[6, 221, 246, 225, 215, 101, 161, 147, 217, 203,
 def token2022ProgramId : Key := ⟨#[6, 221, 246, 225, 238, 117, 143, 222, 24, 66, 93, 188, 228, 108, 205, 218, 182, 26,
   252, 77, 131, 185, 13, 39, 254, 189, 249, 40, 216, 161, 139, 252]⟩
 
+/-- The upgradeable BPF loader (`BPFLoaderUpgradeab1e11111111111111111111111`) and the non-upgradeable one
+(`BPFLoader2111111111111111111111111111111111`). -/
+def loaderUpgradeableId : Key := ⟨#[2, 168, 246, 145, 78, 136, 161, 176, 226, 16, 21, 62, 247, 99, 174, 43, 0, 194, 185, 61,
+  22, 193, 36, 210, 192, 83, 122, 16, 4, 128, 0, 0]⟩
+def loaderV2Id : Key := ⟨#[2, 168, 246, 145, 78, 136, 161, 110, 57, 90, 225, 40, 148, 143, 250, 105, 86, 147, 55, 104,
+  24, 221, 71, 67, 82, 33, 243, 198, 0, 0, 0, 0]⟩
+
 /-! ## The launched token's mint
 
 A mint (SPL Token's layout; Token-2022's is the same up to byte 82): the mint authority's tag at 0, the supply at
@@ -78,13 +85,17 @@ def extsAllowed (data : UInt64 → UInt8) (len : UInt64) : Nat → UInt64 → Bo
     else (u16At data off == 18 || u16At data off == 19) &&
       extsAllowed data len fuel (off + 4 + (u16At data (off + 2)).toUInt64)
 
-/-- The mint at `m` (in state `s`): of SPL Token or Token-2022, initialized, with no mint authority and no freeze
-authority, and no extension but metadata. Its supply can then never rise and no account of it can be frozen:
-neither token program lets an authority that is none be set again. -/
-def MintFixed (s : SvmState) (m : AccountView) : Prop :=
+/-- The mint at `m` (in state `s`): of SPL Token or Token-2022, initialized, with no freeze authority and no
+extension but metadata. No account of it can then be frozen: neither token program lets an authority that is
+none be set again. -/
+def MintBase (s : SvmState) (m : AccountView) : Prop :=
   (ownerOf s m = tokenProgramId ∨ ownerOf s m = token2022ProgramId) ∧ 82 ≤ dataLen s m ∧ byte s m 45 = 1 ∧
-  word32 s m 0 = 0 ∧ word32 s m 46 = 0 ∧
-  extsAllowed (fun i => s.mem (m + 88 + i)) (s.readU64 (m + 80)) 8 166 = true
+  word32 s m 46 = 0 ∧ extsAllowed (fun i => s.mem (m + 88 + i)) (s.readU64 (m + 80)) 8 166 = true
+
+/-- The mint's authority: none (its supply can never rise), or the account whose key is `k`. -/
+def MintAuthority (s : SvmState) (m : AccountView) : Option Key → Prop
+  | none => word32 s m 0 = 0
+  | some k => word32 s m 0 = 1 ∧ keyAt s m 4 = k
 
 def supplyOf (s : SvmState) (m : AccountView) : Nat := word s m 36
 
@@ -101,8 +112,18 @@ def buybackCut (used : Nat) : Nat := fee used - fee used / 2
 hard cap back, both rounded down. -/
 def tokensFor (amount tPresale raised : Nat) : Nat := amount * tPresale / raised
 def backFor (amount raised used : Nat) : Nat := amount * (raised - used) / raised
-/-- The pool's tokens: 19/20 of the contributors', so that the pool opens at the price contributors paid. -/
-def poolTokensFor (tPresale : Nat) : Nat := tPresale * 19 / 20
+/-- The pool's tokens: its share of the contributors' (95% without a protocol), so that the pool opens at the price
+contributors paid: the pool gets that share of what is used. -/
+def poolTokensFor (tPresale bps : Nat) : Nat := tPresale * bps / 10000
+/-- The pool's share of the raise (a protocol is pinned: `bps` of what is used; none: all of it after the fee), and
+the protocol's: the rest after the fee. -/
+def poolQuote (used bps : Nat) (protocol : Bool) : Nat := if protocol then used * bps / 10000 else used - fee used
+def protoQuote (used bps : Nat) (protocol : Bool) : Nat := used - fee used - poolQuote used bps protocol
+/-- The address Solana derives from a program id and seeds (without the runtime's test that it is off the ed25519
+curve, which only refuses some addresses): SHA-256 of the seeds, the bump, the program id and
+"ProgramDerivedAddress". -/
+def derived (seeds : List UInt8) (bump : UInt8) (prog : Key) : Key :=
+  ⟨(Sha256.hash (seeds ++ [bump] ++ prog.data.toList ++ "ProgramDerivedAddress".toUTF8.data.toList)).toArray⟩
 /-- The team's tokens vested at `now`: linear over `len` seconds from the pool's opening. -/
 def vestedAt (tTeam opened len now : Nat) : Nat := tTeam * min (now - opened) len / len
 
@@ -165,6 +186,21 @@ structure Adapter where
   teamClaimedAt : UInt64
   baseAt : UInt64
   poolAt : UInt64
+  /-- The allocation table (six entries of 16 bytes: kind, amount at +8), the pool's share of what is used (basis
+  points), the protocol's tokens, how the mint authority and the LP go (0: revoked, burned or locked; 1: to the
+  protocol), and the protocol: its program id, the SHA-256 of its bytes, the destination derived from it, its seeds
+  (their length and the bump). -/
+  tableAt : UInt64
+  bpsAt : UInt64
+  protoTokensAt : UInt64
+  mintModeAt : UInt64
+  lpModeAt : UInt64
+  protoAt : UInt64
+  hashAt : UInt64
+  destAt : UInt64
+  seedsAt : UInt64
+  seedLenAt : UInt64
+  destBumpAt : UInt64
   /-- A receipt's launch, contributor and amount. -/
   rLaunchAt : UInt64
   rOwnerAt : UInt64
@@ -181,6 +217,12 @@ abbrev IsReceipt (r : AccountView) : Prop :=
 abbrev ReceiptOf (l r : AccountView) : Prop := IsReceipt A pid s r ∧ keyAt s r A.rLaunchAt = keyOf s l
 
 abbrev isSol (l : AccountView) : Prop := byte s l A.quoteAt = 0
+/-- The launch pins a protocol (its program id is not all zero). -/
+abbrev Declared (l : AccountView) : Prop := keyAt s l A.protoAt ≠ ⟨(List.replicate 32 (0 : UInt8)).toArray⟩
+/-- The total of the table's entries of kind `k` (six entries of 16 bytes: kind, amount at +8). -/
+def tableTotal (l : AccountView) (k : UInt8) : Nat :=
+  ((List.range 6).map fun i =>
+    if byte s l (A.tableAt + (16 * i).toUInt64) = k then word s l (A.tableAt + (16 * i).toUInt64 + 8) else 0).sum
 abbrev Finalized (l : AccountView) : Prop := byte s l A.stateAt = A.finalizedState
 def raisedOf (l : AccountView) : Nat := word s l A.raisedAt
 def hardOf (l : AccountView) : Nat := word s l A.hardAt
@@ -224,7 +266,9 @@ def committed (mem : Mem) (inv : CpiInvocation) (m' : Mem) : Mem :=
 /-- **Assumed of the runtime (Agave's rules):** a call the program makes never changes the owner, the data length
 or a data byte of an account the program owns, nor lowers its lamports (only an account's owner may change its data
 or debit it, and the program never calls itself); and an account that a call makes the program's has all its data
-zero (the runtime lets an account change owner only so). Stated of the accounts of the run, at any memory. -/
+zero (the runtime lets an account change owner only so); and no call changes the first 40 bytes of an account's
+entry, its flags and its address (the runtime never rewrites them). Stated of the accounts of the run, at any
+memory. -/
 def OwnedKept (h : Mem → CpiInvocation → UInt64 × Mem) (pid : Key) (as : List AccountView) : Prop :=
   ∀ mem inv, (h mem inv).1 = 0 → ∀ a ∈ as,
     let m := committed mem inv (h mem inv).2
@@ -233,7 +277,8 @@ def OwnedKept (h : Mem → CpiInvocation → UInt64 × Mem) (pid : Key) (as : Li
       (∀ i : UInt64, i < memReadU64 mem (a + 80) → m (a + 88 + i) = mem (a + 88 + i)) ∧
       (memReadU64 mem (a + 72)).toNat ≤ (memReadU64 m (a + 72)).toNat) ∧
     (bytesAt mem (a + 40) 32 ≠ pid → bytesAt m (a + 40) 32 = pid →
-      ∀ i : UInt64, i < memReadU64 m (a + 80) → m (a + 88 + i) = 0)
+      ∀ i : UInt64, i < memReadU64 m (a + 80) → m (a + 88 + i) = 0) ∧
+    (∀ i : UInt64, i < 40 → m (a + i) = mem (a + i))
 
 /-- One successful run of the program on the parsed accounts `as`, from `s` to `s'`. -/
 def Run (P : Prog) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
@@ -289,41 +334,63 @@ def F4.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ 
 
 def F4 : Prop := ∀ pid s s' as, Run P pid s s' as → F4.Body K A pid s s' as
 
-/-- **F5, the whole supply, no mint path; T1, the team's cap.** The step that makes an account a launch leaves its
-mint with no mint authority, no freeze authority and no extension but metadata (`MintFixed`), and its vault, a
-token account of that mint held by an account of the step that did not sign it, with no delegate and no close
-authority, holding the whole supply; the supply is `t_presale + t_pool + t_team`, the pool's part is
-`⌊19 · t_presale / 20⌋`, and the team's is at most a tenth of the supply. -/
-def F5.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, ¬ IsLaunch A pid s l → IsLaunch A pid s' l →
+/-- **F5, the whole supply and its table; the mint path; T1, the team's cap.** The step that makes an account a
+launch leaves: its mint with no freeze authority and no extension but metadata (`MintBase`), and with no mint
+authority (mode 0) or as mint authority an account of the step that did not sign it, the vault's holder (mode 1:
+handed to the protocol at Finalize, H1); its vault, a token account of that mint held by that account, with no
+delegate and no close authority, holding the whole supply; its allocation table in its record, every entry of a
+known kind (1 presale, 2 pool, 3 team, 4 protocol), the totals by kind its presale, pool, team and protocol
+amounts, which together are the whole supply; the pool's part `⌊t_presale · bps / 10000⌋` with `bps ≤ 9500`; the
+team's at most a tenth of the supply; without a protocol, a pool share of 95% and nothing for a protocol; with
+one, the destination the address derived from it with the stated seeds. -/
+def F5.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, ¬ IsLaunch A pid s l → IsLaunch A pid s' l →
     ∃ m ∈ as, ∃ v ∈ as, ∃ au ∈ as,
-      keyOf s m = keyAt s' l A.mintAt ∧ keyOf s v = keyAt s' l A.vaultAt ∧ MintFixed s' m ∧
+      keyOf s m = keyAt s' l A.mintAt ∧ keyOf s v = keyAt s' l A.vaultAt ∧ MintBase s' m ∧
+      MintAuthority s' m (if byte s' l A.mintModeAt = 0 then none else some (keyOf s au)) ∧
       tokenMint s' v = keyOf s m ∧ tokenOwner s' v = keyOf s au ∧ ¬ Signed s au ∧
       word32 s' v 72 = 0 ∧ word32 s' v 129 = 0 ∧
       tokenAmount s' v = supplyOf s' m ∧
-      supplyOf s' m = word s' l A.presaleAt + word s' l A.poolTokensAt + word s' l A.teamTokensAt ∧
-      word s' l A.poolTokensAt = poolTokensFor (word s' l A.presaleAt) ∧
-      word s' l A.teamTokensAt ≤ supplyOf s' m / 10 ∧ word s' l A.vestAt = K.vestLen
+      (∀ i : Nat, i < 6 → byte s' l (A.tableAt + (16 * i).toUInt64) ≤ 4) ∧
+      word s' l A.presaleAt = tableTotal A s' l 1 ∧ word s' l A.poolTokensAt = tableTotal A s' l 2 ∧
+      word s' l A.teamTokensAt = tableTotal A s' l 3 ∧ word s' l A.protoTokensAt = tableTotal A s' l 4 ∧
+      supplyOf s' m = word s' l A.presaleAt + word s' l A.poolTokensAt + word s' l A.teamTokensAt +
+        word s' l A.protoTokensAt ∧
+      word s' l A.poolTokensAt = poolTokensFor (word s' l A.presaleAt) (word s' l A.bpsAt) ∧
+      word s' l A.bpsAt ≤ 9500 ∧
+      word s' l A.teamTokensAt ≤ supplyOf s' m / 10 ∧ word s' l A.vestAt = K.vestLen ∧
+      (¬ Declared A s' l → word s' l A.bpsAt = 9500 ∧ word s' l A.protoTokensAt = 0 ∧ byte s' l A.mintModeAt = 0 ∧
+        byte s' l A.lpModeAt = 0) ∧
+      (Declared A s' l → keyAt s' l A.destAt =
+        derived ((List.range (byte s' l A.seedLenAt).toNat).map fun i => byte s' l (A.seedsAt + i.toUInt64))
+          (byte s' l A.destBumpAt) (keyAt s' l A.protoAt))
 
 def F5 : Prop := ∀ pid s s' as, Run P pid s s' as → F5.Body K A pid s s' as
 
-/-- **F6, the raise to the pool.** In every step that finalizes a launch: the vault gave up its pool tokens but for
-at most the dust; the purse paid exactly `used` (SOL: the fee and the offer to the venue, `used − fee`; what the
-venue left of the offer, at most the dust, was checked between the calls) or, USDC, `used` but for at most the
-dust of the offer, which stays in the quote vault. -/
-def F6.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+/-- **F6, the raise to the pool.** In every step that finalizes a launch: the vault gave up its pool tokens, but for
+at most the dust, and exactly the protocol's tokens (if one is pinned); the purse paid exactly `used` (SOL: the fee,
+the pool's share offered to the venue — what the venue left of it, at most the dust, was checked between the calls
+— and the protocol's share) or, USDC, `used` but for at most the dust of the pool's share, which stays in the quote
+vault. -/
+def F6.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
     let tp := word s l A.poolTokensAt
-    (∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenAmount s' v ≤ tokenAmount s v ∧
-      tokenAmount s v - tokenAmount s' v ≤ tp ∧ tp - (tokenAmount s v - tokenAmount s' v) ≤ K.dust tp) ∧
+    let tq := if Declared A s l then word s l A.protoTokensAt else 0
+    let pq := poolQuote used (word s l A.bpsAt) (decide (Declared A s l))
+    (∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenAmount s' v + tq ≤ tokenAmount s v ∧
+      tokenAmount s v - tokenAmount s' v - tq ≤ tp ∧ tp - (tokenAmount s v - tokenAmount s' v - tq) ≤ K.dust tp) ∧
     (isSol A s l → lamports s' l + used = lamports s l) ∧
     (¬ isSol A s l → ∃ q ∈ as, keyOf s q = keyAt s l A.quoteVaultAt ∧ tokenAmount s' q ≤ tokenAmount s q ∧
-      tokenAmount s q - tokenAmount s' q ≤ used ∧ used - (tokenAmount s q - tokenAmount s' q) ≤ K.dust (used - fee used))
+      tokenAmount s q - tokenAmount s' q ≤ used ∧ used - (tokenAmount s q - tokenAmount s' q) ≤ K.dust pq)
 
 def F6 : Prop := ∀ pid s s' as, Run P pid s s' as → F6.Body K A pid s s' as
 
-/-- **F7, the LP burned** (Lean AMM, Raydium CPMM): every step that finalizes a launch ends with a token account
+/-- **F7, the LP burned** (Lean AMM, Raydium CPMM): every step that finalizes a launch that does not hand its LP to
+its protocol (H1) ends with a token account
 held by an account of the step that did not sign it, holding none of the LP the venue minted to it. -/
 def F7burn.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+    (¬ Declared A s l ∨ byte s l A.lpModeAt = 0) →
     ∃ lp ∈ as, ∃ au ∈ as, tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' lp = 0
 
 def F7burn : Prop := ∀ pid s s' as, Run P pid s s' as → F7burn.Body A pid s s' as
@@ -354,15 +421,77 @@ def F8a.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀
 
 def F8a : Prop := ∀ pid s s' as, Run P pid s s' as → F8a.Body A pid s s' as
 
-/-- **F8b, receipts and counters move together.** In every step, for every launch of the step: what it owes by its
-counters changes by exactly what its receipts of the step are owed changes (a receipt that is closed, or not yet
-made, is owed nothing). Receipts of other steps do not change (they are not in the step). -/
+/-- **F8b, receipts and counters move together.** In every step that does not finalize a launch, for every launch
+of the step: what it owes by its counters changes by exactly what its receipts of the step are owed changes (a
+receipt that is closed, or not yet made, is owed nothing). Receipts of other steps do not change (they are not in
+the step). The step that finalizes a launch changes what every one of its receipts is owed (from its amount to its
+part above the hard cap): `F8f` says it is made on counters that cover them (nothing paid back yet, `used ≤
+raised`), so that `shares_le` bounds their sum by `raised − used`. -/
 def F8b.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → IsLaunch A pid s' l →
+    (Finalized A s l ↔ Finalized A s' l) →
     ∀ rs : List AccountView, rs.Nodup → (∀ r ∈ rs, r ∈ as) → (∀ r ∈ as, ReceiptOf A pid s l r ∨ ReceiptOf A pid s' l r → r ∈ rs) →
       owedOf A s' l + (rs.map fun r => if ReceiptOf A pid s l r then owedTo A s l r else 0).sum =
         owedOf A s l + (rs.map fun r => if ReceiptOf A pid s' l r then owedTo A s' l r else 0).sum
 
 def F8b : Prop := ∀ pid s s' as, Run P pid s s' as → F8b.Body A pid s s' as
+
+/-- **F8f, Finalize on covering counters.** A step that finalizes a launch finds nothing paid back yet and records
+`used ≤ raised`. -/
+def F8f.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+    paidBackOf A s l = 0 ∧ usedRec A s' l ≤ raisedOf A s l ∧ raisedOf A s' l = raisedOf A s l ∧ paidBackOf A s' l = 0
+
+def F8f : Prop := ∀ pid s s' as, Run P pid s s' as → F8f.Body A pid s s' as
+
+/-- **H1, the handover: only to the pinned, frozen program, of the pinned bytes.** In every step that finalizes a
+launch that pins a protocol: the step holds the pinned program, which (as the step found it) is of the upgradeable
+loader with a data account that has no upgrade authority and whose bytes after its 45-byte header hash to the pinned
+SHA-256, or is of the non-upgradeable loader with bytes that hash to it; and the protocol's allocation reached
+accounts of the destination the launch recorded (derived from that program, F5): exactly its tokens, in a token
+account the destination holds; exactly its share of the raise (`used − fee − pool's share`: SOL to the destination's
+lamports, USDC to a token account it holds); the mint authority, if the launch held it (mode 1); and the LP, if
+the launch hands it over (mode 1), into a token account the destination holds, none left with the authority. -/
+def H1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l → Declared A s l →
+    let used := usedOf (raisedOf A s l) (hardOf A s l)
+    let dest := keyAt s l A.destAt
+    let pq := protoQuote used (word s l A.bpsAt) true
+    (∃ g ∈ as, keyOf s g = keyAt s l A.protoAt ∧
+      ((ownerOf s g = loaderUpgradeableId ∧ word32 s g 0 = 2 ∧ ∃ pd ∈ as, keyAt s g 4 = keyOf s pd ∧
+          ownerOf s pd = loaderUpgradeableId ∧ word32 s pd 0 = 3 ∧ byte s pd 12 = 0 ∧ 45 ≤ dataLen s pd ∧
+          ⟨(Sha256.hash ((List.range (dataLen s pd - 45)).map fun i => byte s pd (45 + i.toUInt64))).toArray⟩ =
+            keyAt s l A.hashAt) ∨
+       (ownerOf s g = loaderV2Id ∧
+          ⟨(Sha256.hash ((List.range (dataLen s g)).map fun i => byte s g i.toUInt64)).toArray⟩ = keyAt s l A.hashAt))) ∧
+    (∃ t ∈ as, tokenOwner s t = dest ∧ tokenAmount s' t = tokenAmount s t + word s l A.protoTokensAt) ∧
+    (isSol A s l → ∃ d ∈ as, keyOf s d = dest ∧ lamports s' d = lamports s d + pq) ∧
+    (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = dest ∧ tokenAmount s' q = tokenAmount s q + pq) ∧
+    (byte s l A.mintModeAt ≠ 0 → ∃ m ∈ as, keyOf s m = keyAt s l A.mintAt ∧ MintAuthority s' m (some dest)) ∧
+    (byte s l A.lpModeAt ≠ 0 → ∃ t ∈ as, tokenOwner s' t = dest ∧ tokenAmount s t < tokenAmount s' t)
+
+def H1 : Prop := ∀ pid s s' as, Run P pid s s' as → H1.Body A pid s s' as
+
+/-- **H2, nothing handed over before Finalize; the rest covered.** What a launch owes in tokens: the whole supply
+while it is announced (the protocol's allocation with it), nothing once reclaimed (all back to the launcher), and
+after Finalize the contributors' tokens not yet claimed and the team's not yet paid. In every step that changes a
+launch's state or its token counters, its vault is in the step, and its balance less what it owes in tokens does
+not go down. So no token leaves the vault for the protocol, or anyone, but as the slots say: Finalize (F6, H1),
+claims (F3), the team (F12), Reclaim (F10). -/
+def owedTokens (A : Adapter) (s : SvmState) (l : AccountView) : Nat :=
+  if byte s l A.stateAt = A.announcedState then
+    word s l A.presaleAt + word s l A.poolTokensAt + word s l A.teamTokensAt + word s l A.protoTokensAt
+  else if Finalized A s l then
+    (word s l A.presaleAt - word s l A.claimedAt) + (word s l A.teamTokensAt - word s l A.teamClaimedAt)
+  else 0
+
+def H2.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → IsLaunch A pid s' l →
+    (byte s' l A.stateAt ≠ byte s l A.stateAt ∨ word s' l A.claimedAt ≠ word s l A.claimedAt ∨
+      word s' l A.teamClaimedAt ≠ word s l A.teamClaimedAt) →
+    ∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧
+      tokenAmount s v + owedTokens A s' l ≤ tokenAmount s' v + owedTokens A s l
+
+def H2 : Prop := ∀ pid s s' as, Run P pid s s' as → H2.Body A pid s s' as
 
 /-- **F8r, nobody's SOL is stuck: refunds always go through.** On any machine that holds a refund of an open
 receipt of a SOL launch (the data `refundSol`, the accounts launch, receipt, contributor), when the launch is
@@ -371,7 +500,7 @@ it: the run succeeds and the contributor gets exactly the receipt's amount and i
 launch is writable and holds the amount (F8a gives it), the counters do not overflow. -/
 def F8r (refundSol : UInt8) : Prop :=
   ∀ pid s (l r o : AccountView) ix len pidp, Laid s pid [l, r, o] ix len pidp →
-    len = 1 → s.mem ix = refundSol → IsLaunch A pid s l → isSol A s l → ReceiptOf A pid s l r →
+    len = 1 → s.mem ix = refundSol → l ≠ r → r ≠ o → l ≠ o → IsLaunch A pid s l → isSol A s l → ReceiptOf A pid s l r →
     keyOf s o = keyAt s r A.rOwnerAt → s.mem (l + 2) ≠ 0 → s.mem (r + 2) ≠ 0 →
     ¬ Finalized A s l →
     ((word s l A.endAt ≤ s.unixTimestamp.toNat ∧ raisedOf A s l < word s l A.softAt) ∨

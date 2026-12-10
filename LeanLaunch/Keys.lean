@@ -33,6 +33,10 @@ abbrev cpmmConfigDev : W := (0x76291e5cb9efcc40, 0xb8a0598516036e7b, 0x094719b67
 abbrev cpmmFeeMain : W := (0xe307ac545222d0b7, 0x10f1f0c1863fbdb2, 0x14ef5ac18c70c03f, 0x69ea553f45a63a07)
 /-- CPMM create_pool_fee receiver, devnet: `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` -/
 abbrev cpmmFeeDev : W := (0xd62bbe3ee0de8e29, 0x617ab748ad8c9842, 0x149bd3189cebcf17, 0xba560d57e4f591e1)
+/-- the upgradeable BPF loader: `BPFLoaderUpgradeab1e11111111111111111111111` -/
+abbrev loaderUpg : W := (0xb0a1884e91f6a802, 0x2bae63f73e1510e2, 0xd224c1163db9c200, 0x00008004107a53c0)
+/-- the non-upgradeable BPF loader (v2): `BPFLoader2111111111111111111111111111111111` -/
+abbrev loader2 : W := (0x6ea1884e91f6a802, 0x69fa8f9428e15a39, 0x4347dd1868379356, 0x00000000c6f32152)
 /-- Meteora DAMM v2 (mainnet and devnet): `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` -/
 abbrev damm : W := (0x9c157a6535212d09, 0x8edb706ab6d4872b, 0x20af6af79f385297, 0xed5af9383a06ed6c)
 /-- DAMM v2 pool authority ["pool_authority"]: `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` -/

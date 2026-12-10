@@ -3,7 +3,7 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Default)]
-pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort }
+pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest }
 
 #[derive(Default)]
 pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad }
@@ -27,7 +27,9 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let buyback = match (o.bad, usdc_fees) { (Bad::Buyback, _) => c.wallet().pubkey(), (_, false) => BUYBACK, (_, true) => BUYBACK_USDC };
     let vault = if o.bad == Bad::Vault { l.launcher_tok } else { l.vault };
     let venue_prog = match (o.bad, c.venue) { (Bad::Program, _) => Address::new_unique(), (_, Venue::Amm) => AMM, (_, Venue::Cpmm) => CPMM, (_, Venue::Damm) => DAMM };
-    let mut accounts = vec![w(l.key), ws(f), w(l.auth), w(vault), ro(l.mint), ro(l.tprog), w(quote_src), ro(qmint), ro(TOKEN), ro(SYSTEM),
+    // the mint is writable when the launch hands its mint authority over (SetAuthority writes it)
+    let mint_meta = if l.proto.as_ref().map_or(false, |x| x.mint_mode == 1) { w(l.mint) } else { ro(l.mint) };
+    let mut accounts = vec![w(l.key), ws(f), w(l.auth), w(vault), mint_meta, ro(l.tprog), w(quote_src), ro(qmint), ro(TOKEN), ro(SYSTEM),
         w(treasury), w(buyback), ro(venue_prog)];
     let mut pre = vec![];
     let mut signers = vec![fin.insecure_clone()];
@@ -78,7 +80,8 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             accounts.extend([ws(nft.pubkey()), w(nft_acct), ro(DAMM_AUTH), w(pool), w(position), w(va), w(vb), ro(TOKEN_2022), ro(DAMM_EVENT)]);
             let raised = c.u64_at(&l.key, 256);
             let used = raised.min(l.p.hard);
-            let (mut liq, sp) = damm_liquidity(l.p.tpool, used - used / 20);
+            let pool_q = if l.proto.is_some() { (used as u128 * l.p.bps as u128 / 10000) as u64 } else { used - used / 20 };
+            let (mut liq, sp) = damm_liquidity(l.p.tpool, pool_q);
             if o.bad == Bad::DammShort { liq /= 2; }
             data.push(0);
             data.extend_from_slice(&liq.to_le_bytes());
@@ -87,6 +90,17 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             c.extra.insert(l.key, position);
             signers.push(nft);
         }
+    }
+    // a launch with a protocol: its program, data account, destination, and the destination's token accounts
+    if let Some(x) = &l.proto {
+        let ptok = c.token_account(&l.mint, &x.dest);
+        let pquote = if l.quote == 1 { c.token_account(&USDC, &x.dest) } else { Address::new_unique() };
+        let plp = if x.lp_mode == 0 { Address::new_unique() } else if c.venue == Venue::Amm {
+            let lp = Address::try_from(&accounts[17].pubkey.as_ref()[..]).unwrap();
+            c.token_account_of(&TOKEN, &lp, &x.dest)
+        } else { pda(&[x.dest.as_ref(), TOKEN.as_ref(), accounts[16].pubkey.as_ref()], &ATA) };
+        let pdest = if o.bad == Bad::Dest { Address::new_unique() } else { x.dest };
+        accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote), w(plp)]);
     }
     let ix = Instruction { program_id: c.prog, accounts, data };
     pre.push(ix);
@@ -296,4 +310,23 @@ pub fn damm_liquidity(xa: u64, xb: u64) -> (u128, u128) {
     let mut l = (la.min(lb) * (1.0 - 1e-12)) as u128;
     while amount_a(l, sp) > xa as u128 || amount_b(l, sp) > xb as u128 { l -= l / 1_000_000_000_000 + 1; }
     (l, sp)
+}
+
+/// A protocol program on the upgradeable loader: its program account and data account (with `elf_len` bytes of
+/// code), frozen (no upgrade authority) unless `authority`; the destination derived from it with the seeds "launch".
+pub fn make_protocol(c: &mut Chain, elf_len: usize, authority: Option<Address>) -> Proto {
+    use sha2::Digest;
+    let prog = Address::new_unique();
+    let pdata = Address::find_program_address(&[prog.as_ref()], &LOADER_UPG).0;
+    let mut pd = vec![3u8, 0, 0, 0];
+    pd.extend_from_slice(&123u64.to_le_bytes());
+    match authority { Some(a) => { pd.push(1); pd.extend_from_slice(a.as_ref()); } None => pd.extend_from_slice(&[0u8; 33]) }
+    pd.extend((0..elf_len).map(|i| (i * 7 + 3) as u8));
+    let hash: [u8; 32] = sha2::Sha256::digest(&pd[45..]).into();
+    c.svm.set_account(pdata, Account { lamports: rent(pd.len()), data: pd, owner: LOADER_UPG, ..Default::default() }).unwrap();
+    let mut pa = vec![2u8, 0, 0, 0];
+    pa.extend_from_slice(pdata.as_ref());
+    c.svm.set_account(prog, Account { lamports: rent(36), data: pa, owner: LOADER_UPG, ..Default::default() }).unwrap();
+    let (dest, bump) = Address::find_program_address(&[b"launch"], &prog);
+    Proto { prog, pdata, hash, seeds: b"launch".to_vec(), bump, dest, tokens: 0, mint_mode: 0, lp_mode: 0 }
 }

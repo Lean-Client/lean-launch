@@ -25,10 +25,11 @@ pub const BUYBACK: Address = address!("2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpd
 pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
 pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf");
 /// The devnet builds' USDC (only the notice test uses a devnet build).
+pub const LOADER_UPG: Address = address!("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
 pub const SOL: u64 = 1_000_000_000;
-pub const LAUNCH_SIZE: usize = 352;
+pub const LAUNCH_SIZE: usize = 600;
 pub const RECEIPT_SIZE: usize = 80;
 
 /// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).
@@ -66,6 +67,8 @@ pub struct Chain {
     pub freezer: Keypair,
     /// What a test remembers of a launch beyond its record (DAMM v2: the position Finalize made).
     pub extra: std::collections::HashMap<Address, Address>,
+    /// Compute units of the last transaction sent.
+    pub last_cu: u64,
 }
 
 impl Chain {
@@ -80,7 +83,7 @@ impl Chain {
         svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default() };
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0 };
         c.set_time(1_000_000);
         // the fee destinations: a wallet and the treasury's config (an account of another program), and two USDC
         // token accounts
@@ -130,7 +133,7 @@ impl Chain {
         for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
         let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
         match self.svm.send_transaction(tx) {
-            Ok(_) => Ok(()),
+            Ok(m) => { self.last_cu = m.compute_units_consumed; Ok(()) }
             Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
         }
     }

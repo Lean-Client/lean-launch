@@ -113,6 +113,68 @@ the callee's error. -/
   put metas infos 2 auth 0 1
   invokeAuth buf tokenProg metas infos 3 data 1 (buf + 272) keySeed bump
 
+/-- `SetAuthority` of `mint`'s mint authority (type 0) to the key at `newKey`, signed for the authority, its
+current holder. -/
+@[noinline] def setMintAuthoritySigned (tokenProg mint auth : AccountView) (newKey keySeed : Ptr) (bump : UInt8) :
+    SolanaM Unit := do
+  let buf ← stackAlloc 344
+  let metas := buf + 40
+  let infos := buf + 88
+  let data := buf + 200
+  storeU8 data 0 6
+  storeU8 data 1 0
+  storeU8 data 2 1
+  copyKey (data + 3) newKey
+  put metas infos 0 mint 1 0
+  put metas infos 1 auth 0 1
+  invokeAuth buf tokenProg metas infos 2 data 35 (buf + 272) keySeed bump
+
+/-- The associated token account program's `CreateIdempotent` of `ata`, the account of `owner` for `mint`, paid
+by the authority (signed for it). -/
+@[noinline] def ataCreateSigned (ataProg auth ata owner mint sysProg tokenProg : AccountView) (keySeed : Ptr)
+    (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 600
+  let metas := buf + 40
+  let infos := buf + 136
+  let data := buf + 472
+  storeU8 data 0 1
+  put metas infos 0 auth 1 1
+  put metas infos 1 ata 1 0
+  put metas infos 2 owner 0 0
+  put metas infos 3 mint 0 0
+  put metas infos 4 sysProg 0 0
+  put metas infos 5 tokenProg 0 0
+  invokeAuth buf ataProg metas infos 6 data 1 (buf + 480) keySeed bump
+
+/-- Is the SHA-256 of the `len` bytes at `p` the 32 bytes at `want`? (`sol_sha256`, one slice.) -/
+@[noinline] def hashIs (p len want : Ptr) : SolanaM Bool := do
+  let buf ← stackAlloc 48
+  storeU64 buf 0 p
+  storeU64 buf 8 len
+  let rc ← sysSha256 buf 1 (buf + 16)
+  SolanaM.require (rc == 0) rc
+  pubkeyEq (buf + 16) want
+
+/-- Writes at `out` the address Solana derives from the program id at `prog`, the `seedLen` seed bytes at `seeds`
+and the bump byte at `bump`: SHA-256 of the seeds, the bump, the program id and "ProgramDerivedAddress". (The
+runtime also refuses an address on the ed25519 curve; that test is not made here: either way nobody holds a key
+for the address, and only `prog` can sign for it when it is off the curve.) -/
+@[noinline] def derive (seeds seedLen bump prog out : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 88
+  storeU64 buf 64 0x446d6172676f7250   -- "ProgramDerivedAddress"
+  storeU64 buf 72 0x6441646576697265
+  storeU64 buf 80 0x7373657264
+  storeU64 buf 0 seeds
+  storeU64 buf 8 seedLen
+  storeU64 buf 16 bump
+  storeU64 buf 24 1
+  storeU64 buf 32 prog
+  storeU64 buf 40 32
+  storeU64 buf 48 (buf + 64)
+  storeU64 buf 56 21
+  let rc ← sysSha256 buf 4 out
+  SolanaM.require (rc == 0) rc
+
 /-- System `Transfer` of `amount` lamports from the authority to `dest`, signed for the authority. The launch is
 named as a third writable account the System program does not read: the runtime brings the caller's own lamport
 moves into a call only for the accounts the call names, and refuses the call if they do not balance. -/

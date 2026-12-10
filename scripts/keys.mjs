@@ -27,6 +27,8 @@ const K = {
   cpmmConfigDev: ['5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy', 'CPMM AmmConfig index 0, devnet'],
   cpmmFeeMain: ['DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8', 'CPMM create_pool_fee receiver, mainnet'],
   cpmmFeeDev: ['3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy', 'CPMM create_pool_fee receiver, devnet'],
+  loaderUpg: ['BPFLoaderUpgradeab1e11111111111111111111111', 'the upgradeable BPF loader'],
+  loader2: ['BPFLoader2111111111111111111111111111111111', 'the non-upgradeable BPF loader (v2)'],
   damm: ['cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG', 'Meteora DAMM v2 (mainnet and devnet)'],
   dammAuth: ['HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', 'DAMM v2 pool authority ["pool_authority"]'],
   dammEvent: ['3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet', 'DAMM v2 event authority ["__event_authority"]'],

@@ -1,23 +1,31 @@
-// node scripts/e2e-devnet.mjs <scenario>...   (run from the repository; web/node_modules)
+// HELIUS_DEVNET_RPC_URL=... node scripts/e2e-devnet.mjs <scenario>...   (run from the repository; web/node_modules)
 // Lean Launch end to end on devnet through web/launch.js, with test tokens and fresh test wallets the devnet deployer
 // funds. Scenarios: amm, cpmm, damm (a SOL launch over its hard cap, finalized by a third party: the fee, the pool at
 // the presale price, the LP burned or the position locked, claims with the excess back, a team claim during the vest;
 // `team=0` for no team share), refund-<venue> (soft cap missed: refunds, then Reclaim), proto-amm (a protocol pinned:
 // a frozen devnet program gets its tokens, quote, the mint authority and the LP), usdc-<venue> (AnnounceUsdc, then
-// Reclaim before the window: no devnet USDC to contribute). Every signature goes to devnet-e2e.log.
+// Reclaim before the window), usdcfull-<venue> (a USDC launch over its hard cap), bounds (Announce refuses t_presale <
+// 10^6, t_pool < 10^4, a window opening or lasting over 30 days, on each build; at the bounds it passes, simulated).
+// The RPC is HELIUS_DEVNET_RPC_URL (it holds a key: never printed or logged; every line written is scrubbed of it).
+// Every signature goes to devnet-e2e.log.
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
 import { createHash } from 'crypto';
 import { Connection, Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, TransactionInstruction } from '../web/node_modules/@solana/web3.js/lib/index.cjs.js'; // the copy web/launch.js loads
 import * as L from '../web/launch.js';
 
-const RPC = process.env.RPC ?? 'https://api.devnet.solana.com';
+const RPC = process.env.HELIUS_DEVNET_RPC_URL;
+if (!RPC) { console.error('set HELIUS_DEVNET_RPC_URL (DEPLOY.md)'); process.exit(1); }
+const scrub = (x) => String(x).split(RPC).join('<rpc>').replace(/api-key=[^&\s"']+/gi, 'api-key=<scrubbed>');
+for (const m of ['log', 'error', 'warn', 'info']) { const f = console[m].bind(console); console[m] = (...a) => f(...a.map((x) => (typeof x === 'string' ? scrub(x) : x instanceof Error ? scrub(x.stack ?? x.message) : x))); }
+process.on('uncaughtException', (e) => { console.error(scrub(e?.stack ?? e)); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error(scrub(e?.stack ?? e)); process.exit(1); });
 const KEYS = '/home/ubuntu/.config/lean-launch/devnet';
 const LOG = new URL('../devnet-e2e.log', import.meta.url);
 const net = L.NETS.devnet, ids = L.PROGRAM_IDS.devnet;
 const c = new Connection(RPC, 'confirmed');
 const load = (f) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(f, 'utf8'))));
 const deployer = load(`${KEYS}/deployer.json`);
-const log = (s) => { console.log(s); appendFileSync(LOG, s + '\n'); };
+const log = (s) => { s = scrub(s); console.log(s); appendFileSync(LOG, s + '\n'); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const B = BigInt;
 let fails = 0;
@@ -166,17 +174,37 @@ async function finalize(S, { lend = 0n } = {}) {
   const sig = await send(`${S.tag} Finalize (third party ${deployer.publicKey.toBase58()})`, [...L.computeBudget(), ...prelude, ix], extra);
   Lr = await launchOf(S.launch);
   const t1 = await bal(tk), b1 = await bal(bk), d1 = await lamports(deployer.publicKey);
-  log(`  used ${used} ${unit}, fee ${fee}: treasury +${t1 - t0} (${tk}), buyback +${b1 - b0} (${bk}); pool quote ${poolQ}; finalizer spent ${d0 - d1} lamports (fees, venue rent${S.venue === 'cpmm' ? ', CPMM pool fee' : ''})`);
-  check(`${S.tag}: state FINALIZED, used = min(raised, hard), pool recorded`, Lr.state === L.FINALIZED && Lr.used === used && Lr.pool?.toBase58() === venue.pool.toBase58());
-  check(`${S.tag}: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot`, fee === used / 20n && t1 - t0 === tc && b1 - b0 === bc && tc + bc === fee, `${tc} + ${bc}`);
-  const paid = purse0 - (await bal(purse));
-  if (!Lr.quote) check(`${S.tag}: the launch account paid exactly used`, paid === used);
-  else check(`${S.tag}: the quote vault paid used, but for the venue's dust (${used - paid})`, paid <= used && paid * 100000n >= used * 99999n);
-  // the pool's reserves at the presale price
+  // the pool's reserves (read now: what the venue left of the pool's quote goes, on SOL, to the buyback address)
   let resT, resQ;
   if (S.venue === 'amm') { resT = await tokenAmount(venue.keys[2][0]); resQ = await tokenAmount(venue.keys[3][0]); }
   else if (S.venue === 'cpmm') { const [v0, v1] = [venue.keys[5][0], venue.keys[6][0]]; [resQ, resT] = venue.quoteFirst ? [await tokenAmount(v0), await tokenAmount(v1)] : [await tokenAmount(v1), await tokenAmount(v0)]; }
   else { resT = await tokenAmount(venue.keys[5][0]); resQ = await tokenAmount(venue.keys[6][0]); }
+  const left = Lr.quote ? 0n : poolQ - resQ;
+  log(`  used ${used} ${unit}, fee ${fee}: treasury +${t1 - t0} (${tk}), buyback +${b1 - b0} (${bk}); pool quote ${poolQ}, the venue took ${resQ}${Lr.quote ? '' : `, left ${left}`}; finalizer spent ${d0 - d1} lamports (fees, venue rent${S.venue === 'cpmm' ? ', CPMM pool fee' : ''})`);
+  check(`${S.tag}: state FINALIZED, used = min(raised, hard), pool recorded`, Lr.state === L.FINALIZED && Lr.used === used && Lr.pool?.toBase58() === venue.pool.toBase58());
+  if (!Lr.quote) check(`${S.tag}: the venue left at most SOL_DUST (${L.SOL_DUST}) lamports of the pool's share: ${left}`, left >= 0n && left <= L.SOL_DUST);
+  check(`${S.tag}: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot${Lr.quote ? '' : ' (which also gets what the venue left)'}`,
+    fee === used / 20n && t1 - t0 === tc && b1 - b0 === bc + left && tc + bc === fee, `${tc} + ${bc}${Lr.quote ? '' : ` + ${left}`}`);
+  // the finalizer: what it sent (the transaction fee, the wSOL account's rent, the lend) came back but for the venue's
+  // rent and pool fee (the lamports the venue's accounts and its fee receiver gained); it gained nothing, the dust
+  // included; the authority and the wSOL account are left with nothing
+  {
+    const t = await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }));
+    const keys = t.transaction.message.getAccountKeys({ accountKeysFromLookups: t.meta.loadedAddresses }).keySegments().flat().map(String);
+    const delta = (k) => { const i = keys.indexOf(String(k)); return i < 0 ? 0n : B(t.meta.postBalances[i]) - B(t.meta.preBalances[i]); };
+    const known = new Set([deployer.publicKey, S.launch, tk, bk, S.auth, wsol.publicKey, ...(Lr.protocol ? [Lr.protocol.destination] : [])].map(String));
+    const quoteVault = S.venue === 'amm' ? venue.keys[3][0] : S.venue === 'cpmm' ? (venue.quoteFirst ? venue.keys[5][0] : venue.keys[6][0]) : venue.keys[6][0];
+    // the venue's take: every other account's gain, less the pool's quote (lamports into the wSOL vault, SOL launches)
+    const venueTake = keys.filter((k) => !known.has(k)).reduce((s, k) => s + delta(k), 0n) - (Lr.quote ? 0n : resQ);
+    const txFee = B(t.meta.fee), lent = (Lr.quote ? 0n : await rent(165)) + (S.venue === 'amm' ? 0n : lend), back = d1 - d0 + txFee + lent;
+    log(`  finalizer: tx fee ${txFee}, lent ${lent} (wSOL rent${S.venue === 'amm' ? '' : ' + lend'}), back ${back}; the venue took ${venueTake} lamports (rent${S.venue === 'cpmm' ? ', pool fee' : ''}); quote vault ${quoteVault}`);
+    check(`${S.tag}: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing`,
+      d0 - d1 === txFee + venueTake && back <= lent && back === lent - venueTake && (await lamports(S.auth)) === 0n && (await lamports(wsol.publicKey)) === 0n, `spent ${d0 - d1}`);
+  }
+  const paid = purse0 - (await bal(purse));
+  if (!Lr.quote) check(`${S.tag}: the launch account paid exactly used`, paid === used);
+  else check(`${S.tag}: the quote vault paid used, but for the venue's dust (${used - paid})`, paid <= used && paid * 100000n >= used * 99999n);
+  // the pool's reserves at the presale price
   const [pn, pd] = L.price(Lr).presale; // quote per token: used / tPresale
   const dev = Number(resQ * pd - pn * resT) / Number(pn * resT);
   log(`  pool reserves: ${resT} tokens, ${resQ} ${unit}; presale price ${pn}/${pd}; pool price ${resQ}/${resT} (relative difference ${dev.toExponential(3)})`);
@@ -234,9 +262,37 @@ async function teamClaim(S, wait = 20n) {
 /** Close the launcher's (empty) associated account, its rent back to the deployer. */
 const closeLauncherAta = (S) => send(`${S.tag} close the launcher's empty token account`, [tix([[L.ata(S.launcher.publicKey, S.mint), 0, 1], [deployer.publicKey, 0, 1], [S.launcher.publicKey, 1, 0]], [9])], [S.launcher]);
 
-/** Every test wallet's lamports back to the deployer. */
+/** Every test wallet's devnet USDC (its associated account then closed) and lamports back to the deployer. */
 async function sweep(ws) {
-  for (const w of ws) { const n = await lamports(w.publicKey); if (n > 0n) await send(`sweep ${w.publicKey.toBase58()}`, [transfer(w.publicKey, deployer.publicKey, n)], [w]); }
+  for (const w of ws) {
+    const cu = L.ata(w.publicKey, net.usdc);
+    if (await info(cu)) {
+      const u = await tokenAmount(cu);
+      await send(`sweep ${u} USDC base units from ${w.publicKey.toBase58()}`, [...(u ? [tix([[cu, 0, 1], [L.ata(deployer.publicKey, net.usdc), 0, 1], [w.publicKey, 1, 0]], [3, ...u64(u)])] : []),
+        tix([[cu, 0, 1], [w.publicKey, 0, 1], [w.publicKey, 1, 0]], [9])], [w]);
+    }
+    const n = await lamports(w.publicKey); if (n > 0n) await send(`sweep ${w.publicKey.toBase58()}`, [transfer(w.publicKey, deployer.publicKey, n)], [w]);
+  }
+}
+
+/** Send a transaction the program must refuse with `code` (no preflight, so that it lands and has a signature). */
+async function sendRefused(label, ixs, signers, code) {
+  const { blockhash, lastValidBlockHeight } = await retry(() => c.getLatestBlockhash('confirmed'));
+  const tx = new VersionedTransaction(new TransactionMessage({ payerKey: deployer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(ALT ? [ALT] : []));
+  tx.sign([deployer, ...signers]);
+  const sig = await retry(() => c.sendRawTransaction(tx.serialize(), { skipPreflight: true, maxRetries: 5 }));
+  const res = await retry(() => c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed'));
+  const e = res.value.err, got = e?.InstructionError?.[1]?.Custom;
+  log(`[${label}] ${sig} refused ${JSON.stringify(e)}`);
+  return { sig, got, ix: e?.InstructionError?.[0] };
+}
+/** Simulate a transaction (signed, so that the signatures are real); answers the error or null. */
+async function simulate(ixs, signers) {
+  const { blockhash } = await retry(() => c.getLatestBlockhash('confirmed'));
+  const tx = new VersionedTransaction(new TransactionMessage({ payerKey: deployer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(ALT ? [ALT] : []));
+  tx.sign([deployer, ...signers]);
+  const r = await retry(() => c.simulateTransaction(tx, { sigVerify: true, commitment: 'confirmed' }));
+  return { err: r.value.err, logs: r.value.logs ?? [] };
 }
 
 /** Devnet USDC for the USDC launch: swap `lamports` of devnet SOL on a devnet Raydium CPMM wSOL/USDC pool (input
@@ -260,6 +316,45 @@ async function swapForUsdc(poolKey, amountIn) {
 // ---------------------------------------------------------------- scenarios
 const M = 1000000n; // token base units per token (6 decimals)
 const SOLx = (x) => B(Math.round(x * 1e9));
+
+/** Announce's new bounds on each build: refused below t_presale 10^6, t_pool 10^4, with a window opening more than
+ * 30 days ahead or lasting more than 30 days (the transactions land, refused); passing at the bounds (simulated). */
+async function bounds() {
+  log(`\n== bounds: Announce refuses t_presale < 10^6, t_pool < 10^4, a window opening or lasting over 30 days; at the bounds it passes (${new Date().toISOString()})`);
+  const launcher = wallet('bounds-launcher');
+  const proto = { program: ids.damm, hash: createHash('sha256').update(readFileSync(new URL('../build/lean_launch_damm_devnet.so', import.meta.url))).digest(),
+    seed: new TextEncoder().encode('lean-launch-e2e'), mintMode: 0, lpMode: 0 };
+  proto.bump = PublicKey.findProgramAddressSync([proto.seed], new PublicKey(ids.damm))[1];
+  // [name, presale, poolBps, protocol tokens, start offset from now (null: notice + 20), window length, expected code (null: passes)]
+  const cases = [
+    ['t_presale = 10^6 - 1', 999999n, 9500n, 0n, null, 40n, 16], ['t_presale = 10^6', 1000000n, 9500n, 0n, null, 40n, null],
+    ['t_pool = 9,800 < 10^4 (poolBps 49, a protocol)', 2000000n, 49n, 1000000n, null, 40n, 16], ['t_pool = 10^4 (poolBps 50, a protocol)', 2000000n, 50n, 1000000n, null, 40n, null],
+    ['the window lasts 30 days + 1 s', 400000000n * M, 9500n, 0n, null, L.MAX_LEN + 1n, 3], ['the window lasts 30 days', 400000000n * M, 9500n, 0n, null, L.MAX_LEN, null],
+    ['the window opens 30 days + 100 s ahead', 400000000n * M, 9500n, 0n, L.MAX_DELAY + 100n, 40n, 3], ['the window opens 30 days - 100 s ahead', 400000000n * M, 9500n, 0n, L.MAX_DELAY - 100n, 40n, null],
+  ];
+  const mints = {};
+  for (const [name, presale, poolBps, tProto, delay, len, want] of cases) {
+    const pool = (presale * poolBps) / 10000n, table = [[1, presale], [2, pool], ...(tProto ? [[4, tProto]] : [])], supply = presale + pool + tProto;
+    mints[supply] ??= await makeMint(`bounds ${supply}`, launcher, supply);
+    const mint = mints[supply];
+    for (const venue of ['amm', 'cpmm', 'damm']) {
+      const program = ids[venue], launch = Keypair.generate(), [auth] = L.authority(launch.publicKey, program);
+      const t = await now(), start = t + (delay ?? net.notice + 20n), end = start + len;
+      const protocol = tProto ? proto : null;
+      const args = { program, launch: launch.publicKey, launcher: launcher.publicKey, launcherToken: L.ata(launcher.publicKey, mint), mint, team: launcher.publicKey,
+        quote: 0, usdc: net.usdc, start, end, soft: SOLx(0.01), hard: SOLx(0.01), poolBps, table, protocol };
+      const js = L.checkTerms({ ...args, now: t, notice: net.notice, supply });
+      const ixs = [L.createAccount({ from: deployer.publicKey, account: launch.publicKey, space: L.LAUNCH_SIZE, program, lamports: await rent(L.LAUNCH_SIZE) }), ataIx(auth, mint), L.announce(args)];
+      if (want === null) {
+        const r = await simulate(ixs, [launch, launcher]);
+        check(`bounds ${venue}: ${name}: Announce passes (simulated), launch.js checkTerms agrees`, r.err === null && js === null, r.err ? `${JSON.stringify(r.err)} ${r.logs.slice(-3).join(' | ')}` : '');
+      } else {
+        const r = await sendRefused(`bounds ${venue}: ${name}: Announce`, ixs, [launch, launcher], want);
+        check(`bounds ${venue}: ${name}: refused with ${want} (${L.ERRORS[want]}) by the Announce instruction, launch.js checkTerms says ${js}`, r.got === want && r.ix === 2 && js === want, `got ${r.got} at instruction ${r.ix}`);
+      }
+    }
+  }
+}
 
 async function launchA(venue, { team, quote = 0 }) {
   const tag = `${venue}-a${team ? '' : '-team0'}${quote ? '-usdc' : ''}`;
@@ -336,6 +431,7 @@ for (const s of process.argv.slice(2)) {
   else if (name.startsWith('usdcfull-')) await launchA(name.slice(9), { team: true, quote: 1 });
   else if (name === 'swap') { const [pool, n] = arg.split(':'); await swapForUsdc(pool, B(n)); }
   else if (name.startsWith('refund-')) await refundCase(name.slice(7));
+  else if (name === 'bounds') await bounds();
   else if (name === 'proto-amm') await protoCase('amm', ids.damm, new URL('../build/lean_launch_damm_devnet.so', import.meta.url));
   else if (name.startsWith('usdc-')) await usdcCase(name.slice(5));
   else if (name === 'teamclaim') { const [launch, venue, team] = arg.split(':'); await teamClaim({ tag: `${venue}-a`, launch: new PublicKey(launch), program: ids[venue], teamW: { publicKey: new PublicKey(team) } }); }
@@ -344,3 +440,4 @@ for (const s of process.argv.slice(2)) {
 }
 const endBal = await lamports(deployer.publicKey);
 log(`deployer ${deployer.publicKey.toBase58()}: ${Number(startBal) / 1e9} -> ${Number(endBal) / 1e9} SOL (${process.argv.slice(2).join(' ')}: ${Number(startBal - endBal) / 1e9} SOL spent); ${fails} failed checks`);
+process.exit(fails ? 1 : 0);

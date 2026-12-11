@@ -476,3 +476,224 @@ amm-usdc: launch czKHxLbZfyPoDfeoJ5qUBwtKWw9LQGKyo2rtQnZoy7X on 5pMfKjV4JTk4PiAz
 [amm-usdc Reclaim (notice)] mLsGS3HDAqGRh24BFjnaivR96HjYJ8okh3tNZsCaUfAFZdgtSjZhCdmRBmoahMYeZTq8abqxTNLu7tDNky3KJVY (470 bytes)
   ok   amm-usdc: RECLAIMED, the supply back to the launcher
 deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 0.794426797 -> 0.789708022 SOL (usdc-amm sweep: 0.004718775 SOL spent); 0 failed checks
+
+== deploy lean_launch_cpmm (devnet build, v2) 2026-12-11T05:38:19Z
+ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be  build/lean_launch_cpmm_devnet.so
+66528 bytes
+Program Id: BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT
+Signature: xAeTJrJ9GZe3orSbxMrRKBqcx7YUDf5ymR4Hy6e259bnZtrVky8vtcL138CBBsuPDa1rqfhP8uyADqhQ7epckws
+
+== deploy lean_launch_damm (devnet build, v2) 2026-12-11T05:38:28Z
+cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229  build/lean_launch_damm_devnet.so
+64976 bytes
+Program Id: 7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s
+Signature: 2S4jXbu4yWQBopAdmcxhHfVUU3Grk6VLbTqWT784YL3b6aUJd6FDvAz4enPiVwosdfbJuD7HJd7cVd9cw72fzLNv
+
+== deploy lean_launch_amm (devnet build, v2) 2026-12-11T05:39:17Z
+ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf  build/lean_launch_amm_devnet.so
+64496 bytes
+Program Id: 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ
+Signature: 4AeKDe1cDTAGN8uE4eDS7hmpuBbob9zQ5PLWEABVVJcDUxAG3CDv4ZPCwtdPLjsCvC7FJgcknNhC9DHkPzdRGTu8
+
+== verify (v2) 2026-12-11T05:39:37Z: Authority none; sha256 of the dump's first <build size> bytes = the build's
+Program Id: BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT
+ProgramData Address: 9z8q9YpMvAu4C7XAa569YfAa7tCUd2uzKRDkuQ2nk3FM
+Authority: none
+Data Length: 66528 (0x103e0) bytes
+Balance: 0.171755075 SOL
+  build/lean_launch_cpmm_devnet.so: build ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be (66528 bytes); dump 66528 bytes, first 66528 sha256 ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be, nonzero bytes after: 0 -> EQUAL
+Program Id: 7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s
+ProgramData Address: DpWSuRNruL8DPwr4V4pSWJTErNZYUFtVLiTbgiwAPDJp
+Authority: none
+Data Length: 64976 (0xfdd0) bytes
+Balance: 0.167758675 SOL
+  build/lean_launch_damm_devnet.so: build cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229 (64976 bytes); dump 64976 bytes, first 64976 sha256 cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229, nonzero bytes after: 0 -> EQUAL
+Program Id: 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ
+ProgramData Address: 8qx9uLrygf8ymiGenM1dtBjGCpN6NxavtW41R2B248Lu
+Authority: none
+Data Length: 64496 (0xfbf0) bytes
+Balance: 0.166522675 SOL
+  build/lean_launch_amm_devnet.so: build ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf (64496 bytes); dump 64496 bytes, first 64496 sha256 ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf, nonzero bytes after: 0 -> EQUAL
+Program Id: HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ
+ProgramData Address: 5diAHfFHF13Aes988yrA3j2rTpPTwiggftqgZskpzN31
+Authority: none
+Data Length: 22408 (0x5788) bytes
+Balance: 0.058146075 SOL
+  tests/programs/lean_amm.so: build c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a (22408 bytes); dump 22408 bytes, first 22408 sha256 c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a, nonzero bytes after: 0 -> EQUAL
+buffers of the deployer:
+
+Buffer Address                               | Authority                                    | Balance
+
+deployer: 1.591354697 SOL
+
+== lookup table (v2) 2026-12-11T05:39:53Z
+Error: Create failed: RPC response error -32002: Transaction simulation failed: Error processing Instruction 0: invalid instruction data; 6 log messages:
+  Program AddressLookupTab1e1111111111111111111111111 invoke [1]
+  Program log: Instruction: CreateLookupTable
+  Program log: 531800911 is not a recent slot
+  Program log: Error: InvalidInstructionData
+  Program AddressLookupTab1e1111111111111111111111111 consumed 2021 of 200000 compute units
+  Program AddressLookupTab1e1111111111111111111111111 failed: invalid instruction data
+
+Error: Create failed: RPC response error -32002: Transaction simulation failed: Error processing Instruction 0: invalid instruction data; 6 log messages:
+  Program AddressLookupTab1e1111111111111111111111111 invoke [1]
+  Program log: Instruction: CreateLookupTable
+  Program log: 531800939 is not a recent slot
+  Program log: Error: InvalidInstructionData
+  Program AddressLookupTab1e1111111111111111111111111 consumed 2021 of 200000 compute units
+  Program AddressLookupTab1e1111111111111111111111111 failed: invalid instruction data
+
+the old table 2t6ToV33… holds altAddresses(devnet) of these sources (a new table is made all the same)
+table 9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU (recent slot 531801008, the deployer's authority, 19 addresses)
+[lookup table create] 4bPJnSQ3KiMP14PHwhxCPEA8GaeD9ujdaY5HMQXk1v6GbKWfd1GG6jektyghr7u8S2d7KvojEb9QdzZTKzjTbyy4
+[lookup table extend] akQRUcxYaCuaM3BmG3SxqKCxMAto5SmRCHNFg9TfCnrzKUYGFEMhxg36WrJp8NSwBwXZPyeSpBgXUKqMn72Ydh8
+[lookup table freeze] 3pbdC9U5XddzsSUQRY6ywfyzUhSv8Xqy3nufwnzmFS2b5j5HqegkNNa7F9waRiZB2f8EqaUmS3w9sHmCb3EeBLXL
+table 9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU: frozen true, altOk(table, devnet) true, 19 addresses
+
+==== end to end on devnet, second deployment (v2: programs 314qcC1K… (amm), BFyMVQn3… (cpmm), 7TtHHThv… (damm); table 9T4ks5mB…) (2026-12-11T05:42:24Z)
+[sweep 600000 USDC base units from G7pgoPTY4vmhpLSmiJXCeo7WmWfK36N95xEPo1x46HsT] 4WhjzkeZxX4RJoakPQZhqN6kG16UjWu6DMXR6oj1Rd2hVQKprF3xmwvR9TQoQP66y4CTJY43pPpNP3AbNy9RTxPz (350 bytes)
+[sweep G7pgoPTY4vmhpLSmiJXCeo7WmWfK36N95xEPo1x46HsT] 44YS299eqm9d18H2zHm3TG1R6BuidqDcZxQjgsF7cnpmQLWc2r6EQVM4YfiN5ZZemXNBpLKYcB8R1UrJBKqJaGYt (281 bytes)
+[sweep 900000 USDC base units from 4WDDxYAjedWgDDZWr19eTWgYah6s7bw1XsPxq7EaNeMX] 4ZbbtR3HSFUZGfb1vkPFCNnoyebco2XhWgFTH95QWq3HntqAx7UVSMakebL1Z25ohYCZayqd5iUgBcWqnbW9vxLP (350 bytes)
+[sweep 4WDDxYAjedWgDDZWr19eTWgYah6s7bw1XsPxq7EaNeMX] 5ZofModSCf9ooGnuGEeMMtquWQxXU81QZtTGJ34VLTGKEaa8dPUh424hrREtdmBYkT5mh7tX2gVucPJ2n5kZfcDU (281 bytes)
+
+== bounds: Announce refuses t_presale < 10^6, t_pool < 10^4, a window opening or lasting over 30 days; at the bounds it passes (2026-12-11T05:42:35.698Z)
+[bounds 1949998 mint 99KYau3pBBz1DS8kMP4m6qndVf9BfVYRt23rcMrSAwxC] ZF7EzTida4fiQgtm7kuDjYstBvT45cpKcuVG7bC2taxWP3VJMsHKJG3AWDxjcjuJkehXgvb3xRknhS4BAYARjvm (585 bytes)
+[bounds amm: t_presale = 10^6 - 1: Announce] 3ZcqBSS6LGDfcSqymiCrErtn3vk1RYCfvwAwaX4CJurYvrtk2fviMpc3KcJjXLRvKdvQu2rv6EnJWbcaxTHW9R3f refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds amm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds cpmm: t_presale = 10^6 - 1: Announce] 5sdpZCPQX4mHjECEHZyiFAGKnAtaWAMbApRPGsf5k3HciBbsqtgbfhRatncDuraTPFfGgQH9p9QpqCiHQeUPwLJG refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds cpmm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds damm: t_presale = 10^6 - 1: Announce] 2r2XVnWDJWwN7cKZ968nqZwoQh7Fts4sgDxvuWpLwzHkBELBCq8co7kZrZjyxjuMYqZHjmWKzw1WgwYmP9FPyDGL refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds damm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds 1950000 mint 9Rcqtn8Vxh8Lap6cs7q8eU1yaxon3hDkpna3oGWyeAR4] 5TuMEoZMZU59NaovxPa3KYMBXKW6w3Xa3RBHqXWTPtHkEmqCjJTmeJRqD5gmjKShWXiTii2Nbt2NoFBH9jLmdeEh (585 bytes)
+  ok   bounds amm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+[bounds 3009800 mint HhRDFR1Xw8Ps2Bs2apUvX2cLKx5DxhXUVCfN4i8xqwCG] NobF5LEVNSEXCbkE9U8LhVSzMJWNosB3jNUKsYKjUdNHveWxFK8gZbsMXhQGk7Hh9zwRgqbwfp1w2mUV37b6sbk (585 bytes)
+[bounds amm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] 3HLMXYEZNT66EwjbgcvMhg4F2HQhZFUweLwxDzggUeH9mRJ5yNA7dDqj3VbwkHsXayYxuQh57ApB7kbwmbp8tdSB refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds amm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds cpmm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] 5DZZE58vUX9yXbeGcdGfpiUe31jgsuGU7xx2AYSZwktddXFVke4zEKFF6dQot9QZ9ereWLVkNhvRRhbZDPVyp6A refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds cpmm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds damm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] 3CkBz6YHXXQMGCXQv8EyFD7NPMeVwKMHRYJR3JPFiDg7TsQUHLXv3K7DbLqbqjDDs8mzmhVZTcxi81aMkopE3z3A refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds damm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds 3010000 mint HszmxtA8e8GyCmXPnLKmqZdAwgUQaoJozh12dQtFzgKE] 41oFPkh5hw3tyjHXyuMMhVzo49YNxeLC3mhzQqmAVsCSiBFX2ZdEQrkVy9SARdyLbkkPuMGrTUFHQ66Wh6YD97CQ (585 bytes)
+  ok   bounds amm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+[bounds 780000000000000 mint ANZPZr4mpkWD7TW9Zw29awuQkSK2sh1Vt8Ec1c2PsUuU] 32g18MHmYv7AYHjsQ9JUznbtnR5sR26wetoQKJUHPRDENUG28sRZ7H492s8h6hdJB3fzQid1x3HYjEHCsbuhXTvq (585 bytes)
+[bounds amm: the window lasts 30 days + 1 s: Announce] 39KsS8cEHHAeF8Ps2qCqPpPidU15115LLq3qxq7Ta4nDraGyahX7jKhfpGjJZcpWm3J1WFYvfTkZJ4bgeeWSr8E3 refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds amm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds cpmm: the window lasts 30 days + 1 s: Announce] vQmPs6fDWiSWf53zhRUNcU1b7dosDcxJDyVrfEMk7Dv99odD5f416SGjqTkcSiC2euSjJxRbpyMXhAgWxgkPCbE refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds cpmm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds damm: the window lasts 30 days + 1 s: Announce] 5ufXCFJdzKHZaTDPS6Mdiu1zsMbyZCLmoTb9JBJm7G95HXaAym23QUGFxkQHWLU5oKkYBW6mbg4cEK8zBBTnBRaB refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds damm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+  ok   bounds amm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+[bounds amm: the window opens 30 days + 100 s ahead: Announce] 3n6TYZKUra2X76EJkQnMJnwoPJ8YVBVWFdQF79jwXtVMomgHtmeZfU2xJTPrHzDtsLrEfsfHjv7zfZe7UPYmdp8W refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds amm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds cpmm: the window opens 30 days + 100 s ahead: Announce] 53TV83uZQiXbeL7LjywXq7nGdMfyXFEq6iN8G5Vg8STv4165bx5JX18MVia1fWY4pJeVaVqiDtxnLRiLhEpHUjUr refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds cpmm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds damm: the window opens 30 days + 100 s ahead: Announce] 3QwkCmJtHr6G25zWCTTYkAD5bUT9UzVp2nK1rdMWmwy38Bg6mpkm33ePZ2nioq9YQMA4uNyzDs4UvFeXaAdfXFWh refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds damm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+  ok   bounds amm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 1.589300297 -> 1.584038122 SOL (sweep bounds: 0.005262175 SOL spent); 0 failed checks
+
+== amm-a: SOL launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T05:43:02.789Z)
+[amm-a mint 8Q4ihRVnden1q55PYA5pVF5bbrQVR6aZqepUPicSoJZ3] 4wVGV3p4Mtyc2DyEGKkGuY3CWw88ocfyuSPb7bQjHvLMNWv6JZuTikQBWpbpyhLNF23eymUh1gkVYhoRQei5cRoh (585 bytes)
+  ok   amm-a: launch.js checkTerms passes the terms
+amm-a: launch AYA2qhN4Rd8uM4sx19LyLvzE2koBUbrcQGo4MJX43SPi on 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ (amm), mint 8Q4ihRVnden1q55PYA5pVF5bbrQVR6aZqepUPicSoJZ3, launcher 54Fi4vZbijU3umEJb6LaanBFjrkox4rSxf4ynPoTqDu7, team FvBRKusQq8tC3AyHm8B53aCeDzXPEnYTCnhWhAmVNfMY, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a AnnounceSol] 5PngqFmryAhMQwxtFfzePjj4nTYRy8LRWmVnv1Kvf9vuqRkuazKCRh1VtSH2SYLjeNAvcMiqDVPsxntSkM6zXnXE (894 bytes)
+  ok   amm-a: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a close the launcher's empty token account] 3ANdLnfUbLgNV11XeXArAys9NANvVTMFaP4M51QpNhGG5KbBnFMCnUkKWNBaWzc8PtyZnosdVLqLgvSJcxgvCLWT (303 bytes)
+  waiting for amm-a window (cluster time 1796967864)
+[amm-a ContributeSol 10000000 from 47WUkJYNHcZoDfyoYg6a5Fjocq5SgJ88zAWZ6L15TDBV] 2pq1MZ7WcjP9g8zT1FhyjEZd6z5ZGv7oH9jV3bNf9Zj2xSSqhLAKmyMypQo7EMAgJLFJGLGMzPMK2X4XZ9QmR3Dh (514 bytes)
+[amm-a ContributeSol 10000000 from Bf8tPtkChDFgDxiHkubt2mLJVFCoCADkDxSyH8DN6ccr] 5k1ivLebAe8zgxHRs7PYfCVbFqSxdmoh4Ez7ux3oAE8vdNANwLzfGieMuTMLyq4SyPvs7kcFHeuq5hVQifPnfSPG (514 bytes)
+[amm-a ContributeSol 10000000 from Cg5xfzCHXgDD5KCu43nXxUvFh6Vr3h9f8f3tYZTVm8pj] 626UBrjW9E9nV1UybiRkZ5vFJWdThXBqveLMZH4AokCHZZW4pe1BjWy8YvWc4WZjtaTFuMgFagkfzExoW6TJRnyn (514 bytes)
+  ok   amm-a: raised = the contributions (30000000)
+  waiting for amm-a end (cluster time 1796967903)
+[amm-a ammPrepare (pool 8Ad74iPoaG7Zuj3uMjyi2CQVPt9HS2k4zAcH6EsVUPUp)] 265Pwasgzua7cS1ioQhd94vouxA7dVbadNZGSWtEGp7YWGgptFDbz6fNDNnwcbQy18zk21k7Cd7FdfGeXpDLbTos (884 bytes)
+[amm-a Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] FAILED before landing: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 4: account data too small for instruction. 
+Logs: 
+[
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 118 of 1386022 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+  "Program 11111111111111111111111111111111 invoke [2]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [2]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [2]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ consumed 17548 of 1399265 compute units",
+  "Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ failed: account data too small for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    Program ComputeBudget111111111111111111111111111111 invoke [1]
+    Program ComputeBudget111111111111111111111111111111 success
+    Program ComputeBudget111111111111111111111111111111 invoke [1]
+    Program ComputeBudget111111111111111111111111111111 success
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 229 of 1399550 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ invoke [1]
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 201 of 1395330 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [3]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 105 of 1391371 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [3]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 112 of 1390081 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [3]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 120 of 1388804 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ consumed 4908 of 1393580 compute units
+    Program HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 131 of 1387379 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 118 of 1386022 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ consumed 17548 of 1399265 compute units
+    Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ failed: account data too small for instruction
+[amm-a Finalize, sent without preflight to record the failure] 2ELQKWwFUw3jJQ2GMtr21hYtg8Y43mb6aQ1AEnpsxTXNdovngQXNZ7BC8o7nYXnS6y5HkgdBZEDawV2Vrw8fxQeG {"InstructionError":[4,"AccountDataTooSmall"]}
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ consumed 17548 of 1399265 compute units
+    Program 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ failed: account data too small for instruction
+  state 1, end 1796967903, deadline 1796968503; pool record: LP mint BFfPEh7ZFv8PEkbiSgMJggKZH5fNn3u4cGX79VZX9PBA, vault B EahiM3B3TgtSSCFKBsAVfGckM6uC6tcyyBwFGP9UriFR (= EahiM3B3TgtSSCFKBsAVfGckM6uC6tcyyBwFGP9UriFR)
+
+== cleanup of amm-a (Finalize impossible, see above): the deadline passed, refunds (third party), Reclaim, sweep
+[amm-a RefundSol 10000000 for Cg5xfzCHXgDD5KCu43nXxUvFh6Vr3h9f8f3tYZTVm8pj] 52hAqDHYfYCFNoV6kcRjDthQpAseiUH7zRx2iDi75BHfg93dg2ZU1oePGDDPqLEbGr9R8CiuzwwPJYa3vAMweFMg
+[amm-a RefundSol 10000000 for 47WUkJYNHcZoDfyoYg6a5Fjocq5SgJ88zAWZ6L15TDBV] 47bQNc1Ftq1KojkqXZq5ybM7iJrnUMHD4T6qaMwTcmyDRDEKfhqgqJiMzMPHSVxJ81Bs2PuPr6daRsw5KyL8H9ci
+[amm-a RefundSol 10000000 for Bf8tPtkChDFgDxiHkubt2mLJVFCoCADkDxSyH8DN6ccr] 24sLz7uWmoDeyGoFsb1MrGp7Fdhhjux5ChQgXak2aF9TDtiBWfNKVvTRoCVi1BjicqEagLXebLUTSuaqxiUz6D72
+[amm-a Reclaim] 2YC4vGXaxbC8dvQ9TfyCdFcRRHDUan6iXBaHTp9LAt9k4bVTJd5gZ7AUm4xSo1a9RcqgakPt4T71fVw2baA3yFwQ
+  amm-a: state 3 (3 = RECLAIMED), open 0, paid back 30000000 of 30000000
+[sweep 47WUkJYNHcZoDfyoYg6a5Fjocq5SgJ88zAWZ6L15TDBV] 4osLXRNQqfbqURPoKChK19F9MZ4LRZbPrVh8mqvb3SugxLWGQLDpAN4oWeWu57NiB89wmWLDqZwbvTzfRAXAiGkt
+[sweep Bf8tPtkChDFgDxiHkubt2mLJVFCoCADkDxSyH8DN6ccr] 2V4A1Mme2pUBUJxF7gxZbDqxZfwiWWZPZeQxCPTsBVaZ47jLWpebYMc3pmD7YafxvrqooKydPHgs8WMQTy2hLZVY
+[sweep Cg5xfzCHXgDD5KCu43nXxUvFh6Vr3h9f8f3tYZTVm8pj] 5fLLZEmEj3noExV675wAPKgypbkZ5yCK8Vegv1G3SpXGvWwtbr6yQSwhScT2c5tCXLHeLUoa2mWaQbRJhNSZ4eRF
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 1.576155847 SOL
+
+== STOPPED (2026-12-11): a SOL Finalize cannot succeed on the cluster. finalizeEnd closes the temporary wSOL account
+(quoteSrc) to the authority; poolGot, which runs after it, reads 32 bytes at quoteSrc's data (pubkeyEq qv.dataPtr
+a.quoteSrc.dataPtr, computed for SOL launches too), and the account now has no data: Agave faults with
+AccountDataTooSmall (LiteSVM did not). The same order holds on all three venues (Program.lean finalizeAmm/Cpmm/Damm). Evidence:
+2ELQKWwFUw3jJQ2GMtr21hYtg8Y43mb6aQ1AEnpsxTXNdovngQXNZ7BC8o7nYXnS6y5HkgdBZEDawV2Vrw8fxQeG. Not run: cpmm/damm SOL, team0,
+refund-*, USDC, protocol. The program is not patched here.

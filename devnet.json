@@ -1,6 +1,13 @@
 {
   "cluster": "devnet",
+  "deployedAt": "2026-12-11",
+  "source": "the merge of fix2 (787980a)",
   "deployer": "GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8",
+  "fundedFrom": {
+    "address": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B",
+    "sol": "1.31",
+    "signature": "61AdADNT91ATJ4BxwYesycnTqRgLzxygP6oTGgQmr3BchWurbtupK7izg49CkV9cpTV1VJf5REu19qesqZx47QQ"
+  },
   "programs": {
     "leanAmm": {
       "id": "HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ",
@@ -9,7 +16,48 @@
       "bytes": 22408,
       "sha256": "c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a",
       "authority": null,
-      "deploySignature": "355hp8jMWhmn1aXcVQXNq5CZfF6omdsyCNQ1LD9UMad6NvBXMq1ZTK9rrNYL8NTHYZW6GV5EfE1dRoaDvg8ameFK"
+      "deploySignature": "355hp8jMWhmn1aXcVQXNq5CZfF6omdsyCNQ1LD9UMad6NvBXMq1ZTK9rrNYL8NTHYZW6GV5EfE1dRoaDvg8ameFK",
+      "note": "reused: the build is unchanged (c4f6e7e8…)"
+    },
+    "launchCpmm": {
+      "id": "BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT",
+      "programData": "9z8q9YpMvAu4C7XAa569YfAa7tCUd2uzKRDkuQ2nk3FM",
+      "file": "build/lean_launch_cpmm_devnet.so",
+      "bytes": 66528,
+      "sha256": "ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be",
+      "authority": null,
+      "deploySignature": "xAeTJrJ9GZe3orSbxMrRKBqcx7YUDf5ymR4Hy6e259bnZtrVky8vtcL138CBBsuPDa1rqfhP8uyADqhQ7epckws",
+      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_cpmm.json"
+    },
+    "launchDamm": {
+      "id": "7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s",
+      "programData": "DpWSuRNruL8DPwr4V4pSWJTErNZYUFtVLiTbgiwAPDJp",
+      "file": "build/lean_launch_damm_devnet.so",
+      "bytes": 64976,
+      "sha256": "cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229",
+      "authority": null,
+      "deploySignature": "2S4jXbu4yWQBopAdmcxhHfVUU3Grk6VLbTqWT784YL3b6aUJd6FDvAz4enPiVwosdfbJuD7HJd7cVd9cw72fzLNv",
+      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_damm.json"
+    },
+    "launchAmm": {
+      "id": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
+      "programData": "8qx9uLrygf8ymiGenM1dtBjGCpN6NxavtW41R2B248Lu",
+      "file": "build/lean_launch_amm_devnet.so",
+      "bytes": 64496,
+      "sha256": "ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf",
+      "authority": null,
+      "deploySignature": "4AeKDe1cDTAGN8uE4eDS7hmpuBbob9zQ5PLWEABVVJcDUxAG3CDv4ZPCwtdPLjsCvC7FJgcknNhC9DHkPzdRGTu8",
+      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_amm.json"
+    }
+  },
+  "lookupTable": {
+    "address": "9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU",
+    "authority": null,
+    "entries": 19,
+    "signatures": {
+      "create": "4bPJnSQ3KiMP14PHwhxCPEA8GaeD9ujdaY5HMQXk1v6GbKWfd1GG6jektyghr7u8S2d7KvojEb9QdzZTKzjTbyy4",
+      "extend": "akQRUcxYaCuaM3BmG3SxqKCxMAto5SmRCHNFg9TfCnrzKUYGFEMhxg36WrJp8NSwBwXZPyeSpBgXUKqMn72Ydh8",
+      "freeze": "3pbdC9U5XddzsSUQRY6ywfyzUhSv8Xqy3nufwnzmFS2b5j5HqegkNNa7F9waRiZB2f8EqaUmS3w9sHmCb3EeBLXL"
     }
   },
   "fees": {
@@ -43,6 +91,22 @@
       "program": "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG",
       "poolAuthority": "HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC",
       "eventAuthority": "3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet"
+    }
+  },
+  "e2e": {
+    "log": "devnet-e2e.log",
+    "script": "scripts/e2e-devnet.mjs",
+    "status": "STOPPED: every SOL Finalize fails on the cluster (AccountDataTooSmall): poolGot reads the wSOL quote source after finalizeEnd closed it",
+    "bounds": "passed on all three builds (24 checks: 12 refusals landed, 12 passes simulated)",
+    "failedFinalize": {
+      "launch": "AYA2qhN4Rd8uM4sx19LyLvzE2koBUbrcQGo4MJX43SPi",
+      "program": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
+      "signature": "2ELQKWwFUw3jJQ2GMtr21hYtg8Y43mb6aQ1AEnpsxTXNdovngQXNZ7BC8o7nYXnS6y5HkgdBZEDawV2Vrw8fxQeG",
+      "error": "InstructionError [4, AccountDataTooSmall]",
+      "cleanup": {
+        "refunds": 3,
+        "reclaim": "2YC4vGXaxbC8dvQ9TfyCdFcRRHDUan6iXBaHTp9LAt9k4bVTJd5gZ7AUm4xSo1a9RcqgakPt4T71fVw2baA3yFwQ"
+      }
     }
   },
   "superseded_7111bef": {

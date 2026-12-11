@@ -196,7 +196,7 @@ structure Settled (s : SvmState) (as : List AccountView) (L R : AccountView) (t 
   closed : t2.readU64 (R + 88) = 0
 
 theorem settle_ok (hl : Laid s pid as ix len pidp) {L R : AccountView} (hL : L ∈ as) (hR : R ∈ as) (hLR : L ≠ R)
-    (lL : dataLen s L = 600) (lR : dataLen s R = 80) {tok back : UInt64} {t t2 : SvmState} {u : Unit}
+    (lL : dataLen s L = 744) (lR : dataLen s R = 80) {tok back : UInt64} {t t2 : SvmState} {u : Unit}
     (h : settle (AccountView.dataPtr L) R tok back t = .ok u t2) : Settled s as L R t t2 tok back := by
   unfold settle at h
   obtain ⟨p0, u1, g1, k1⟩ := bind_ok h; obtain ⟨rfl, e1⟩ := ok_inj g1; subst u1
@@ -222,14 +222,14 @@ theorem settle_ok (hl : Laid s pid as ix len pidp) {L R : AccountView} (hL : L �
   -- the receipt's record is apart from the launch's counters
   have zr := zw_only (R + 88) 10 0 (((t.writeU64 (L + 88 + 296) claimed).writeU64 (L + 88 + 288)
     paid).writeU64 (L + 88 + 264) o1) (by decide)
-  have zR : ∀ o : UInt64, o.toNat + 8 ≤ 600 → ∀ k : UInt64, k < 8 →
+  have zR : ∀ o : UInt64, o.toNat + 8 ≤ 744 → ∀ k : UInt64, k < 8 →
       ¬ ∃ j : UInt64, (0 : UInt64).toNat ≤ j.toNat ∧ j.toNat < (0 : UInt64).toNat + 8 * 10 ∧ L + 88 + o + k = R + 88 + j :=
     fun o ho k hk ⟨j, _, hj, e⟩ => by
       have hk' := UInt64.lt_iff_toNat_lt.mp hk; simp at hk' hj
       rw [UInt64.add_assoc, UInt64.add_assoc, UInt64.add_assoc] at e
       exact hLR (off_ne hl hL hR (by rw [toNat_add_small (by simp; omega), toNat_add_small (by simp; omega)]; simp; omega)
         (by rw [toNat_add_small (by simp; omega)]; simp; omega) e).1
-  have wz : ∀ o : UInt64, o.toNat + 8 ≤ 600 → word (Spec.zw (((t.writeU64 (L + 88 + 296) claimed).writeU64
+  have wz : ∀ o : UInt64, o.toNat + 8 ≤ 744 → word (Spec.zw (((t.writeU64 (L + 88 + 296) claimed).writeU64
       (L + 88 + 288) paid).writeU64 (L + 88 + 264) o1) (R + 88) 0 10) L o = word (((t.writeU64 (L + 88 + 296)
       claimed).writeU64 (L + 88 + 288) paid).writeU64 (L + 88 + 264) o1) L o := fun o ho =>
     congrArg UInt64.toNat (zr.read64 (zR o ho))
@@ -356,16 +356,16 @@ theorem done_of (hl : Laid s pid as ix len pidp) {L R : AccountView} (hL : L ∈
       i.toNat < dataLen s a → s'.mem (a + 88 + i) = s2.mem (a + 88 + i) := fun a ha ho i hi hb => by
     have := fits hl ha
     rw [frd a ha i (by omega), ((h2 a ha).1 ho).2.2.1 i hi (by omega)]
-  have LL : adapter.launchLen.toNat = 600 := rfl
+  have LL : adapter.launchLen.toNat = 744 := rfl
   have RR : adapter.receiptLen.toNat = 80 := rfl
   have oL2 := (kx2 L hL).1 launch.1
   have oR2 := (kx2 R hR).1 receipt.1.1
-  have wL : ∀ o : UInt64, o.toNat + 8 ≤ 600 → word s' L o = word s2 L o := fun o ho =>
+  have wL : ∀ o : UInt64, o.toNat + 8 ≤ 744 → word s' L o = word s2 L o := fun o ho =>
     congrArg UInt64.toNat (readU64_congr fun k hk => by
       have := UInt64.lt_iff_toNat_lt.mp hk; simp at this
       rw [UInt64.add_assoc]
       have e : (o + k).toNat = o.toNat + k.toNat := toNat_add_small (by omega)
-      have lL : dataLen s L = 600 := congrArg UInt64.toNat launch.2.1
+      have lL : dataLen s L = 744 := congrArg UInt64.toNat launch.2.1
       exact kept2 L hL oL2.1 _ (by rw [oL2.2.1, launch.2.1]; exact UInt64.lt_iff_toNat_lt.mpr (by rw [e, LL]; omega))
         (by rw [e]; omega))
   refine ⟨hL, hR, launch, receipt, hl.distinct, fun a ha i hi => ?_, fun a ha haL haR => ?_, ?_, ?_, ?_, ?_, ?_,
@@ -383,7 +383,7 @@ theorem done_of (hl : Laid s pid as ix len pidp) {L R : AccountView} (hL : L ∈
   · exact (own L hL).trans ((kx L hL).1 launch.1).1
   · exact (lenEq L hL).trans ((((kx L hL).1 launch.1).2.1).trans launch.2.1)
   · intro i hi
-    have lL : dataLen s L = 600 := congrArg UInt64.toNat launch.2.1
+    have lL : dataLen s L = 744 := congrArg UInt64.toNat launch.2.1
     rw [frd L hL i (by omega)]
     refine ((kx L hL).1 launch.1).2.2.1 i (by rw [launch.2.1]; exact UInt64.lt_iff_toNat_lt.mpr (by rw [LL]; omega)) ?_
     rintro (⟨-, h | h⟩ | ⟨e, _⟩)

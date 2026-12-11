@@ -208,6 +208,15 @@ structure Adapter where
   seedsAt : UInt64
   seedLenAt : UInt64
   destBumpAt : UInt64
+  /-- (v5) The pool and LP terms, parameters recorded at Announce: the fill mode (0: contributions above the hard
+  cap are taken and paid back pro rata after Finalize; otherwise the raise stops at the hard cap), how the LP leaves
+  (0: locked for ever, its fee rights at the LP's destination; 1: sent unlocked to the destination; 2: burned), the
+  LP's destination; and the byte a launch whose Finalize left the LP with its authority (Raydium CPMM) sets once the
+  LP is out (LockLp). -/
+  fillAt : UInt64
+  lpLockAt : UInt64
+  lpDestAt : UInt64
+  lpDoneAt : UInt64
   /-- A receipt's launch, contributor and amount. -/
   rLaunchAt : UInt64
   rOwnerAt : UInt64
@@ -410,36 +419,81 @@ def F6.Body (venue : Key) (vaOff vbOff : UInt64) (pid : Key) (s s' : SvmState) (
 def F6 (venue : Key) (vaOff vbOff : UInt64) : Prop :=
   ∀ pid s s' as, Run P pid s s' as → F6.Body K A venue vaOff vbOff pid s s' as
 
-/-- **F7, the LP burned** (Lean AMM, Raydium CPMM): every step that finalizes a launch that does not hand its LP to
-its protocol (H1) ends with the pool the launch records the venue's (`venue`), its record naming (at `lpOff`) the LP
-mint; a token account of that LP mint, held by an account of the step that did not sign it and that holds the
-launch's vault (the launch's authority), holding none of the LP the venue minted to it; and no token of that LP mint
-exists any more (its supply is 0). -/
-def F7burn.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+/-! **F7, the LP as recorded** (v5; it replaces v1's F7burn and F7lock). Announce records how the LP leaves
+(`lpLockAt`: 0 locked for ever with its fee rights at the LP's destination, 1 sent unlocked to the destination, 2
+burned) and the destination (`lpDestAt`); F1 keeps both. One statement per kind of venue, as each venue's LP is: -/
+
+/-- **F7 on a venue whose LP is a token, handed out in Finalize** (the Lean AMM, whose builds record 1 or 2): every
+step that finalizes a launch ends with the pool the launch records the venue's (`venue`), its record naming (at
+`lpOff`) the LP mint; a token account of that LP mint, held by an account of the step that did not sign it and that
+holds the launch's vault (the launch's authority), holding none of the LP the venue minted to it; and, burned (2), no
+token of that LP mint exists any more (its supply is 0), or, otherwise, a token account of the LP mint held by the
+recorded destination holds the mint's whole supply, which is not 0: every LP token there is. -/
+def F7amm.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
-    (¬ Declared A s l ∨ byte s l A.lpModeAt = 0) →
     ∃ lp ∈ as, ∃ au ∈ as, ∃ m ∈ as, ∃ v ∈ as, tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' lp = 0 ∧
       keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au ∧ tokenMint s' lp = keyOf s m ∧
-      82 ≤ dataLen s' m ∧ supplyOf s' m = 0 ∧
-      ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧ keyAt s' pl lpOff = keyOf s m
+      82 ≤ dataLen s' m ∧
+      (∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧ keyAt s' pl lpOff = keyOf s m) ∧
+      (byte s l A.lpLockAt = 2 → supplyOf s' m = 0) ∧
+      (byte s l A.lpLockAt ≠ 2 → ∃ t ∈ as, tokenOwner s' t = keyAt s l A.lpDestAt ∧ tokenMint s' t = keyOf s m ∧
+        0 < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m)
 
-def F7burn (venue : Key) (lpOff : UInt64) : Prop :=
-  ∀ pid s s' as, Run P pid s s' as → F7burn.Body A venue lpOff pid s s' as
+def F7amm (venue : Key) (lpOff : UInt64) : Prop :=
+  ∀ pid s s' as, Run P pid s s' as → F7amm.Body A venue lpOff pid s s' as
 
-/-- **F7, the position locked** (Meteora DAMM v2, whose position record keeps, after its 8-byte tag, its pool at
-8, its NFT's mint at 40, its unlocked liquidity at 152, its vesting liquidity at 168, its permanently locked
-liquidity at 184): every step that finalizes a launch ends with a position of the venue `venue`, of the pool the
-launch records (the venue's too), with no liquidity unlocked or vesting and some locked for ever, whose NFT is held,
-alone, by an account of the step that did not sign it and that holds the launch's vault (the launch's authority). -/
-def F7lock.Body (venue : Key) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
-    ∃ pos ∈ as, ∃ nft ∈ as, ∃ au ∈ as, ownerOf s' pos = venue ∧ keyAt s' pos 8 = keyAt s' l A.poolAt ∧
-      word s' pos 152 = 0 ∧ word s' pos 160 = 0 ∧ word s' pos 168 = 0 ∧ word s' pos 176 = 0 ∧
-      (word s' pos 184 ≠ 0 ∨ word s' pos 192 ≠ 0) ∧ keyAt s' pos 40 = tokenMint s' nft ∧
-      tokenOwner s' nft = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' nft = 1 ∧
-      (∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au) ∧
+/-- **F7 on Meteora DAMM v2** (whose position record keeps, after its 8-byte tag, its pool at 8, its NFT's mint at
+40, its unlocked liquidity at 152, its vesting liquidity at 168, its permanently locked liquidity at 184; the NFT's
+holder owns the position: it claims its fees, and withdraws what is unlocked): every step that finalizes a launch
+ends with a position of the venue `venue`, of the pool the launch records (the venue's too), with no liquidity
+vesting; locked (0): none unlocked and some locked for ever; otherwise: some unlocked and none locked; and its NFT,
+alone (an amount of 1), in a token account held by the recorded destination. -/
+def F7damm.Body (venue : Key) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+    ∃ pos ∈ as, ∃ nft ∈ as, ownerOf s' pos = venue ∧ keyAt s' pos 8 = keyAt s' l A.poolAt ∧
+      word s' pos 168 = 0 ∧ word s' pos 176 = 0 ∧
+      (byte s l A.lpLockAt = 0 → word s' pos 152 = 0 ∧ word s' pos 160 = 0 ∧ (word s' pos 184 ≠ 0 ∨ word s' pos 192 ≠ 0)) ∧
+      (byte s l A.lpLockAt ≠ 0 → (word s' pos 152 ≠ 0 ∨ word s' pos 160 ≠ 0) ∧ word s' pos 184 = 0 ∧ word s' pos 192 = 0) ∧
+      keyAt s' pos 40 = tokenMint s' nft ∧ tokenOwner s' nft = keyAt s l A.lpDestAt ∧ tokenAmount s' nft = 1 ∧
       ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue
 
-def F7lock (venue : Key) : Prop := ∀ pid s s' as, Run P pid s s' as → F7lock.Body A venue pid s s' as
+def F7damm (venue : Key) : Prop := ∀ pid s s' as, Run P pid s s' as → F7damm.Body A venue pid s s' as
+
+/-- **F7 on Raydium CPMM, completed by a second step** (LockLp; the locking program `lockProg` keeps, in a record of
+its own after an 8-byte tag, the amount locked at 8, the pool at 64, the fee key's mint at 96 and the LP mint at 160,
+and the locked LP in a token account its authority `lockAuth` holds; the fee key's holder collects the locked LP's
+fees). (a) Every step that finalizes a launch leaves the LP out flag 0 and the pool the launch records the venue's,
+naming (at `lpOff`) the LP mint, whose whole supply, not 0, is in a token account held by an account of the step that
+did not sign it and that holds the launch's vault (the launch's authority). (b) Every step that sets a finalized
+launch's LP out flag: the recorded pool, the venue's, names the LP mint (at `lpOff`); the step empties a token
+account of it held by an account that did not sign the step; and, locked (0), a record of the locking program shows
+for that pool and mint exactly what that account held locked, a token account of the LP mint held by the locking
+authority rose by exactly that, and the fee key (an amount of 1 of the mint the record names) is in a token account
+held by the recorded destination; otherwise, a token account of the LP mint held by the recorded destination rose by
+exactly what that account held. (c) No step changes the flag once set. -/
+def F7cpmm.Body (venue lockProg lockAuth : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState)
+    (as : List AccountView) : Prop :=
+  (∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+    byte s' l A.lpDoneAt = 0 ∧
+    ∃ pl ∈ as, ∃ m ∈ as, ∃ lp ∈ as, ∃ au ∈ as, ∃ v ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧
+      keyAt s' pl lpOff = keyOf s m ∧ tokenMint s' lp = keyOf s m ∧ tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧
+      keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au ∧
+      0 < tokenAmount s' lp ∧ tokenAmount s' lp = supplyOf s' m) ∧
+  (∀ l ∈ as, IsLaunch A pid s l → Finalized A s l → byte s l A.lpDoneAt = 0 → byte s' l A.lpDoneAt ≠ 0 →
+    ∃ pl ∈ as, ∃ m ∈ as, ∃ lp ∈ as, ∃ au ∈ as, keyOf s pl = keyAt s l A.poolAt ∧ ownerOf s pl = venue ∧
+      keyAt s pl lpOff = keyOf s m ∧ tokenMint s lp = keyOf s m ∧ tokenOwner s lp = keyOf s au ∧ ¬ Signed s au ∧
+      0 < tokenAmount s lp ∧ tokenAmount s' lp = 0 ∧
+      (byte s l A.lpLockAt = 0 → ∃ lk ∈ as, ∃ lv ∈ as, ∃ fk ∈ as, ownerOf s' lk = lockProg ∧
+        word s' lk 8 = tokenAmount s lp ∧ keyAt s' lk 64 = keyOf s pl ∧ keyAt s' lk 160 = keyOf s m ∧
+        tokenMint s' lv = keyOf s m ∧ tokenOwner s' lv = lockAuth ∧ tokenAmount s' lv = held s lv + tokenAmount s lp ∧
+        tokenOwner s' fk = keyAt s l A.lpDestAt ∧ tokenMint s' fk = keyAt s' lk 96 ∧ tokenAmount s' fk = 1) ∧
+      (byte s l A.lpLockAt ≠ 0 → ∃ t ∈ as, tokenOwner s' t = keyAt s l A.lpDestAt ∧ tokenMint s' t = keyOf s m ∧
+        tokenAmount s' t = tokenAmount s t + tokenAmount s lp)) ∧
+  (∀ l ∈ as, IsLaunch A pid s l → byte s l A.lpDoneAt ≠ 0 → IsLaunch A pid s' l →
+    byte s' l A.lpDoneAt = byte s l A.lpDoneAt)
+
+def F7cpmm (venue lockProg lockAuth : Key) (lpOff : UInt64) : Prop :=
+  ∀ pid s s' as, Run P pid s s' as → F7cpmm.Body A venue lockProg lockAuth lpOff pid s s' as
 
 /-- **F8a, the purse covers what is owed, step by step.** In every step that keeps a launch a launch: if it is a
 SOL launch, its lamports less what it owes (`owedOf`) do not go down; if it is a USDC launch and the step changes
@@ -475,6 +529,16 @@ def F8f.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
     paidBackOf A s l = 0 ∧ usedRec A s' l ≤ raisedOf A s l ∧ raisedOf A s' l = raisedOf A s l ∧ paidBackOf A s' l = 0
 
 def F8f : Prop := ∀ pid s s' as, Run P pid s s' as → F8f.Body A pid s s' as
+
+/-- **F8h, the hard cap of a launch that stops at it** (v5). In every step, a launch of fill mode not 0 that was
+not over its hard cap (or that the step makes) is not over it after: `raised ≤ hard`. So, by induction over any
+sequence of steps, such a launch never takes more than its hard cap, `used = raised`, and its claims pay nothing
+back (F3's `backFor` is 0). -/
+def F8h.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s' l → byte s' l A.fillAt ≠ 0 → (IsLaunch A pid s l → raisedOf A s l ≤ hardOf A s l) →
+    raisedOf A s' l ≤ hardOf A s' l
+
+def F8h : Prop := ∀ pid s s' as, Run P pid s s' as → F8h.Body A pid s s' as
 
 /-- **H1, the handover: only to the pinned, frozen program, of the pinned bytes.** In every step that finalizes a
 launch that pins a protocol: the step holds the pinned program, which (as the step found it) is of the upgradeable

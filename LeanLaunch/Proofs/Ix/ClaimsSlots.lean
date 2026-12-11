@@ -59,10 +59,10 @@ def KeptAcc (pid : Key) (s s' : SvmState) (a : AccountView) : Prop :=
     ∀ i : UInt64, i < s'.readU64 (a + 80) → i.toNat < 8 → s'.mem (a + 88 + i) = 0)
 
 /-- The launch's bytes a settle leaves: all but `open` (264) and `paidBack`, `claimed` (288, 296). -/
-abbrev NotCtr (i : Nat) : Prop := i < 600 ∧ ¬ (264 ≤ i ∧ i < 272) ∧ ¬ (288 ≤ i ∧ i < 304)
+abbrev NotCtr (i : Nat) : Prop := i < 744 ∧ ¬ (264 ≤ i ∧ i < 272) ∧ ¬ (288 ≤ i ∧ i < 304)
 
 /-- Offsets of a kept range, by `omega`. -/
-macro "kdt" : tactic => `(tactic| (simp [NotCtr, lState, lTeamClaimed, lRaised, lUsed, lPresale, lPaidBack, lClaimed,
+macro "kdt" : tactic => `(tactic| (simp [NotCtr, lHard, lState, lTeamClaimed, lRaised, lUsed, lPresale, lPaidBack, lClaimed,
   lQuote, lVault, lQVault, lMint, lOpen, lTeamAmt, rLaunch, rOwner, rAmount, adapter] <;> omega))
 
 
@@ -134,7 +134,7 @@ theorem Done.launch_of (hd : Done pid as s s' L R tok back outL) {l : AccountVie
   · subst hR; have := h.2.2; rw [hd.closed] at this; exact absurd this (by decide)
   by_cases ho : ownerOf s l = pid
   · obtain ⟨_, hlen, hk, _⟩ := hd.kd hl hL hR ho
-    have e : s.readU64 (l + 80) = 600 := hlen ▸ h.2.1
+    have e : s.readU64 (l + 80) = 744 := hlen ▸ h.2.1
     have w := hk.word (o := 0) (fun k hk => by simp [e] <;> omega) (by decide)
     simp only [FairPresale.word, UInt64.add_zero, UInt64.toNat_inj] at w
     exact ⟨ho, e, w ▸ h.2.2⟩
@@ -144,12 +144,12 @@ theorem Done.launch_of (hd : Done pid as s s' L R tok back outL) {l : AccountVie
 /-- A launch other than `L` keeps its data (and is still a launch). -/
 theorem Done.other (hd : Done pid as s s' L R tok back outL) {l : AccountView} (hl : l ∈ as)
     (h : IsLaunch adapter pid s l) (hL : l ≠ L) :
-    l ≠ R ∧ IsLaunch adapter pid s' l ∧ Kd s s' l (fun i => i < 600) ∧ lamports s l ≤ lamports s' l := by
+    l ≠ R ∧ IsLaunch adapter pid s' l ∧ Kd s s' l (fun i => i < 744) ∧ lamports s l ≤ lamports s' l := by
   have hR : l ≠ R := fun e => by
     have h1 := h.2.1; have h2 := hd.receipt.1.2.1; rw [e] at h1; rw [h1] at h2; exact absurd h2 (by decide)
   obtain ⟨o, hlen, hk, m⟩ := hd.kd hl hL hR h.1
-  have e : s.readU64 (l + 80) = 600 := h.2.1
-  have hk' : Kd s s' l (fun i => i < 600) := fun i hi => hk i ⟨by rw [e]; exact hi, by omega⟩
+  have e : s.readU64 (l + 80) = 744 := h.2.1
+  have hk' : Kd s s' l (fun i => i < 744) := fun i hi => hk i ⟨by rw [e]; exact hi, by omega⟩
   have w := hk'.word (o := 0) (fun k hk => by kdt) (by decide)
   simp only [FairPresale.word, UInt64.add_zero, UInt64.toNat_inj] at w
   exact ⟨hR, ⟨o, hlen.trans e, w.trans h.2.2⟩, hk', m⟩
@@ -262,7 +262,7 @@ theorem Done.f1 (hd : Done pid as s s' L R tok back outL) (K : Consts) : F1.Body
     intro r hr i hi
     have hi' := UInt64.lt_iff_toNat_lt.mp hi
     simp only [adapter, List.mem_cons, List.mem_nil_iff, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> exact kd.byte (by simp only [UInt64.toNat_add] at hi' ⊢; simp at hi' ⊢; omega)
+    rcases hr with rfl | rfl | rfl | rfl | rfl <;> exact kd.byte (by simp only [UInt64.toNat_add] at hi' ⊢; simp at hi' ⊢; omega)
 
 /-- The receipt a run closes is `R`, of `L`. -/
 theorem Done.closes (hd : Done pid as s s' L R tok back outL) {l r : AccountView} (hl : l ∈ as) (hr : r ∈ as)
@@ -305,11 +305,31 @@ theorem Done.f6 (hd : Done pid as s s' L R tok back outL) (K : Consts) (v : Key)
     F6.Body K adapter v a b pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
-theorem Done.f7lock (hd : Done pid as s s' L R tok back outL) (v : Key) : F7lock.Body adapter v pid s s' as :=
+theorem Done.f7amm (hd : Done pid as s s' L R tok back outL) (v : Key) (o : UInt64) : F7amm.Body adapter v o pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
-theorem Done.f7burn (hd : Done pid as s s' L R tok back outL) (v : Key) (o : UInt64) : F7burn.Body adapter v o pid s s' as :=
+theorem Done.f7damm (hd : Done pid as s s' L R tok back outL) (v : Key) : F7damm.Body adapter v pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
+
+theorem Done.lpDone (hd : Done pid as s s' L R tok back outL) {l : AccountView} (hl : l ∈ as)
+    (h : IsLaunch adapter pid s l) : byte s' l lLpDone = byte s l lLpDone :=
+  (hd.kdLaunch hl h).byte (by decide)
+
+theorem Done.f7cpmm (hd : Done pid as s s' L R tok back outL) (v a b : Key) (o : UInt64) :
+    F7cpmm.Body adapter v a b o pid s s' as :=
+  ⟨fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim,
+   fun _ hl h _ h0 h1 => absurd ((hd.lpDone hl h).trans h0) h1,
+   fun _ hl h _ _ => hd.lpDone hl h⟩
+
+theorem Done.f8h (hd : Done pid as s s' L R tok back outL) : F8h.Body adapter pid s s' as := by
+  intro l hl hy _ hpre
+  have h := hd.launch_of hl hy
+  have e1 : FairPresale.word s' l lRaised = FairPresale.word s l lRaised := hd.raised hl h
+  have e2 : FairPresale.word s' l lHard = FairPresale.word s l lHard :=
+    hd.word hl h (o := lHard) (fun k hk => by kdt) (by decide)
+  have e3 : FairPresale.word s l lRaised ≤ FairPresale.word s l lHard := hpre h
+  show FairPresale.word s' l lRaised ≤ FairPresale.word s' l lHard
+  omega
 
 theorem Done.f8f (hd : Done pid as s s' L R tok back outL) : F8f.Body adapter pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
@@ -455,7 +475,7 @@ theorem Done.c1 (hd : Done pid as s s' L R tok back outL)
     · exact Or.inl (k.trans ev)
     · exact Or.inr ⟨fun e => q (eb.trans e), k.trans eq⟩
   · obtain ⟨i, hi, hne⟩ := hch
-    have hi' : i < 600 := hi
+    have hi' : i < 744 := hi
     exact absurd ((hd.other hl h1 hL).2.2.1.byte (o := i.toUInt64) (by simp; omega)) hne
 
 end

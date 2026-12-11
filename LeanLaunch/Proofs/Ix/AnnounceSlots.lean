@@ -23,7 +23,9 @@ theorem allSlots_of (net : Net)
     (hF1 : ∀ l ∈ as, IsLaunch adapter pid s l → IsLaunch adapter pid s' l ∧
       ∀ r ∈ adapter.params, ∀ i : UInt64, i < r.2 → byte s' l (r.1 + i) = byte s l (r.1 + i))
     (hF8a : F8a.Body adapter pid s s' as) (hF8b : F8b.Body adapter pid s s' as) (hF10 : F10.Body adapter pid s s' as)
-    (hF12 : F12.Body adapter pid s s' as) (hH2 : H2.Body adapter pid s s' as) (hC1 : C1.Body adapter pid s s' as) :
+    (hF12 : F12.Body adapter pid s s' as) (hH2 : H2.Body adapter pid s s' as) (hC1 : C1.Body adapter pid s s' as)
+    (hD : ∀ l ∈ as, IsLaunch adapter pid s l → byte s' l lLpDone = byte s l lLpDone)
+    (hF8h : F8h.Body adapter pid s s' as) :
     AllSlots net pid s s' as :=
   ⟨⟨fun l hl hn hy => absurd (h1 l hl hy) hn, hF1⟩,
    fun _ _ r hr _ _ hro hn => absurd (h3 r hr hro.1) hn,
@@ -31,17 +33,19 @@ theorem allSlots_of (net : Net)
    fun l hl hn hy => absurd (h1 l hl hy) hn,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
    fun _ l hl hL hn hf => absurd (h2 l hl hL hf) hn,
+   fun _ => ⟨fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
+     fun l hl hL _ h0 h1 => absurd ((hD l hl hL).trans h0) h1, fun l hl hL _ _ => hD l hl hL⟩,
    fun _ l hl hL hn hf => absurd (h2 l hl hL hf) hn,
    hF8a, hF8b, hF10, hF12,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   hH2, hC1⟩
+   hH2, hC1, hF8h⟩
 
 /-- C1 of a step on the existing launch `L` that makes no launch and changes no other launch's record: a vault of
 `L` that is not the program's, wherever it is among the accounts, kept its holder and stayed custodial. -/
 theorem c1_of {L : AccountView}
     (h1 : ∀ l ∈ as, IsLaunch adapter pid s' l → IsLaunch adapter pid s l)
-    (hq : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L → ∀ o : UInt64, o.toNat < 600 → byte s' l o = byte s l o)
+    (hq : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L → ∀ o : UInt64, o.toNat < 744 → byte s' l o = byte s l o)
     (hkv : keyAt s' L lVault = keyAt s L lVault) (hkq : keyAt s' L lQVault = keyAt s L lQVault)
     (hqb : byte s' L lQuote = byte s L lQuote)
     (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v) :
@@ -55,7 +59,7 @@ theorem c1_of {L : AccountView}
     · exact Or.inl (k.trans hkv)
     · exact Or.inr ⟨fun h0 => q (hqb.trans h0), k.trans hkq⟩
   · obtain ⟨i, hi, hne⟩ := hch
-    have e6 : adapter.launchLen.toNat = 600 := rfl
+    have e6 : adapter.launchLen.toNat = 744 := rfl
     have ei : i.toUInt64.toNat = i := by
       simp only [Nat.toUInt64, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega)]
     exact absurd (hq l hl hy e _ (by rw [ei]; omega)) hne
@@ -128,11 +132,11 @@ theorem still_of_launch {pid : Key} {s s' : SvmState} {a : AccountView} (hl : Is
 section
 variable {pid : Key} {s s' : SvmState} {a : AccountView} {X : Nat → Prop}
 
-theorem KeptX.wordL (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) {o : UInt64} (ho : o.toNat + 8 ≤ 600)
+theorem KeptX.wordL (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) {o : UInt64} (ho : o.toNat + 8 ≤ 744)
     (hX : ∀ j < 8, ¬ X (o.toNat + j)) : FairPresale.word s' a o = FairPresale.word s a o :=
   h.word hl.1 (by rw [hl.2.1]; exact ho) hX
 
-theorem KeptX.byteL (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) {o : UInt64} (ho : o.toNat < 600)
+theorem KeptX.byteL (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) {o : UInt64} (ho : o.toNat < 744)
     (hX : ¬ X o.toNat) : FairPresale.byte s' a o = FairPresale.byte s a o :=
   h.byte hl.1 (by rw [hl.2.1]; exact ho) hX
 
@@ -209,7 +213,8 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     (hpurse : (isSol adapter s L → lamports s' L = lamports s L + amount) ∧
       (¬ isSol adapter s L → ∃ q ∈ as, keyOf s q = keyAt s L lQVault ∧ tokenAmount s' q = tokenAmount s q + amount))
     (hK : ∀ a ∈ as, KeptX pid s s' a (CX L R a))
-    (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v) :
+    (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v)
+    (hfill : byte s L lFill ≠ 0 → word s L lRaised + amount ≤ word s L lHard) :
     AllSlots net pid s s' as := by
   have hKR := hK R hR
   have notL : ∀ t : SvmState, t.readU64 (R + 80) = receiptSize → ¬ IsLaunch adapter pid t R := fun t e hl => by
@@ -230,7 +235,7 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
   have st : ∀ l ∈ as, IsLaunch adapter pid s l → byte s' l lState = byte s l lState := fun l hl hL =>
     (hK l hl).byteL hL (by decide) (fun h => by have := xl l hL _ h; have e : lState.toNat = 11 := rfl; omega)
   have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, (o.toNat + 8 ≤ 256 ∨ 272 ≤ o.toNat) →
-      o.toNat + 8 ≤ 600 → word s' l o = word s l o := fun l hl hL o ho ho' =>
+      o.toNat + 8 ≤ 744 → word s' l o = word s l o := fun l hl hL o ho ho' =>
     (hK l hl).wordL hL ho' (fun j hj h => by have := xl l hL _ h; omega)
   have nf : ∀ l ∈ as, IsLaunch adapter pid s l → (Finalized adapter s' l ↔ Finalized adapter s l) := fun l hl hL => by
     show byte s' l lState = FINALIZED ↔ byte s l lState = FINALIZED
@@ -334,5 +339,19 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     · exact c (wd l hl hL lClaimed (Or.inr (by decide)) (by decide))
     · exact c (wd l hl hL lTeamClaimed (Or.inr (by decide)) (by decide))
   · exact c1_of h1 (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e (xl l hL _ h).1)) kv kq kb hv
+  · intro l hl hL
+    exact (hK l hl).byteL hL (by decide) (fun h => by have := xl l hL _ h; have e : lLpDone.toNat = 708 := rfl; omega)
+  · intro l hl hy hf hpre
+    have hL := h1 l hl hy
+    have eF : byte s' l lFill = byte s l lFill :=
+      (hK l hl).byteL hL (by decide) (fun h => by have := xl l hL _ h; have e : lFill.toNat = 600 := rfl; omega)
+    have eH : word s' l lHard = word s l lHard := wd l hl hL lHard (Or.inl (by decide)) (by decide)
+    show word s' l lRaised ≤ word s' l lHard
+    rw [eH]
+    by_cases e : l = L
+    · subst e; rw [hra]; exact hfill (eF ▸ hf)
+    · have e1 : word s' l lRaised = word s l lRaised := (q l hl hL e).raised
+      have e2 : word s l lRaised ≤ word s l lHard := hpre hL
+      omega
 
 end LeanLaunch.Proofs.Ann

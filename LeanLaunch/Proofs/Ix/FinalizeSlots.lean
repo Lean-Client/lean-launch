@@ -160,7 +160,7 @@ theorem FD.f1 (D : FD pid as s s' L) (K : Consts) : F1.Body K adapter pid s s' a
     intro r hr i hi
     have hi' := UInt64.lt_iff_toNat_lt.mp hi
     simp only [adapter, List.mem_cons, List.mem_nil_iff, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> exact kd.byte (by simp only [UInt64.toNat_add] at hi' ⊢; simp at hi' ⊢; omega)
+    rcases hr with rfl | rfl | rfl | rfl | rfl <;> exact kd.byte (by simp only [UInt64.toNat_add] at hi' ⊢; simp at hi' ⊢; omega)
 
 theorem FD.f3 (D : FD pid as s s' L) : F3.Body adapter pid s s' as := by
   intro l hl r hr _ _ hrec hc

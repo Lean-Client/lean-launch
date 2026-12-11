@@ -193,8 +193,8 @@ theorem allSlots_of {net : Net} {s' : SvmState} {L R : AccountView} {tok back ou
       tokenAmount s q ≤ tokenAmount s' q + back)
     (hv : tok ≠ 0 → Finalized adapter s L ∧ ∃ v ∈ as, FairPresale.keyOf s v = FairPresale.keyAt s L adapter.vaultAt ∧
       tokenAmount s' v + tok = tokenAmount s v) (hc : C1At pid as s s' L) : AllSlots net pid s s' as :=
-  ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _ _ _ _, fun _ => hd.f7lock _, fun _ => hd.f7burn _ _, hd.f8a hs hu, hd.f8b,
-    hd.f10, hd.f12, hd.f8f, hd.h1 _ _, hd.h2 hv, hd.c1 hc⟩
+  ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _ _ _ _, fun _ => hd.f7amm _ _, fun _ => hd.f7cpmm _ _ _ _,
+    fun _ => hd.f7damm _, hd.f8a hs hu, hd.f8b, hd.f10, hd.f12, hd.f8f, hd.h1 _ _, hd.h2 hv, hd.c1 hc, hd.f8h⟩
 
 theorem mem_acc {v : AccountView} (h : v ∈ as) : ∃ i < as.length, v = acc as i := by
   obtain ⟨i, hi, e⟩ := List.getElem_of_mem h
@@ -234,7 +234,7 @@ theorem launch_ne_receipt {L R : AccountView} (hL : IsLaunch adapter pid s L) (h
     L ≠ R := fun e => by
   have h1 := hL.2.1; have h2 := hR.2.1; rw [e] at h1; rw [h1] at h2; exact absurd h2 (by decide)
 
-theorem len600 {L : AccountView} (h : IsLaunch adapter pid s L) : dataLen s L = 600 := congrArg UInt64.toNat h.2.1
+theorem len600 {L : AccountView} (h : IsLaunch adapter pid s L) : dataLen s L = 744 := congrArg UInt64.toNat h.2.1
 theorem len80 {R : AccountView} (h : IsReceipt adapter pid s R) : dataLen s R = 80 := congrArg UInt64.toNat h.2.1
 
 /-! ## RefundSol -/

@@ -15,15 +15,15 @@ variable {net : Net} {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
 the pinned protocol's program and data accounts `pp pd` (the launch's account when it pins none). The team recipient
 (account 7) may be the launcher (account 1). -/
 theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
-    (qv qm pp pd : AccountView) (hq : qv ∈ as ∧ qm ∈ as) (hp : pp ∈ as ∧ pd ∈ as) (q : UInt8)
-    (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm pp pd q
+    (qv qm pp pd cf : AccountView) (hq : qv ∈ as ∧ qm ∈ as) (hp : pp ∈ as ∧ pd ∈ as) (q : UInt8)
+    (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm pp pd cf q
       net.notice net.window net.venue pidp ix s = .ok () s') :
     AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hV := acc_mem' (as := as) (i := 3) (by omega)
   have hM := acc_mem' (as := as) (i := 4) (by omega)
   have hA := acc_mem' (as := as) (i := 5) (by omega)
-  obtain ⟨hL0, hLs', hQb, hQV, F1L, F5L, hK⟩ := announce_eff hl hk hL hM hV hA hq.1 hp.1 hp.2 h
+  obtain ⟨hL0, hLs', hQb, hR0, -, hQV, F1L, F5L, hK⟩ := announce_eff hl hk hL hM hV hA hq.1 hp.1 hp.2 h
   generalize acc as 0 = L at *
   have hnL : ¬ IsLaunch adapter pid s L := fun h' => by
     have := h'.2.2; rw [hL0] at this; exact absurd this (by decide)
@@ -36,7 +36,7 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
   have nl : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L := fun l _ hl e => hnL (e ▸ hl)
   have st : ∀ l ∈ as, IsLaunch adapter pid s l → byte s' l lState = byte s l lState := fun l hl hL =>
     (kp l hl (nl l hl hL)).byteL hL (by decide) id
-  have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, o.toNat + 8 ≤ 600 → word s' l o = word s l o :=
+  have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, o.toNat + 8 ≤ 744 → word s' l o = word s l o :=
     fun l hl hL o ho => (kp l hl (nl l hl hL)).wordL hL ho (fun _ _ h => h)
   have nf : ∀ l ∈ as, IsLaunch adapter pid s l → (Finalized adapter s' l ↔ Finalized adapter s l) := fun l hl hL => by
     show byte s' l lState = FINALIZED ↔ byte s l lState = FINALIZED
@@ -48,10 +48,11 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     · subst e; exact ⟨⟨fun h => absurd h hnR', fun h => absurd h hnR⟩, fun h => absurd h hnR⟩
     · exact (kp r hr e).still (fun _ _ h => h)
   refine ⟨⟨fun l hl hn hy => ?_, fun l hl hL => ?_⟩, fun _ _ r hr _ _ hro hn => ?_, fun l hl hL hn hf => ?_,
-    fun l hl hn hy => ?_, fun l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_,
+    fun l hl hn hy => ?_, fun l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_,
+    fun _ => ⟨fun l hl hL hn hf => ?_, fun l hl hL _ h0 h1 => ?_, fun l hl hL _ _ => ?_⟩, fun _ l hl hL hn hf => ?_,
     fun l hl hL _ => ?_, fun l hl hL _ _ rs hnd hrs _ => ?_, ⟨fun l _ r hr h1 _ => ?_, fun l hl hL ha hr => ?_⟩,
     fun l hl hL _ hne => ?_, fun l hl hL hn hf => ?_, fun l hl hL hn hf => ?_, fun l hl hL _ _ hch => ?_,
-    fun l hlm v hv hkv => ⟨fun hn hy => ?_, fun hy _ _ hch _ => ?_⟩⟩
+    fun l hlm v hv hkv => ⟨fun hn hy => ?_, fun hy _ _ hch _ => ?_⟩, fun l hl hy hf hpre => ?_⟩
   -- F1
   · by_cases e : l = L
     · subst e; exact F1L
@@ -71,6 +72,9 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
   -- F6, F7
   · exact absurd ((nf l hl hL).mp hf) hn
   · exact absurd ((nf l hl hL).mp hf) hn
+  · exact absurd ((nf l hl hL).mp hf) hn
+  · exact absurd (((kp l hl (nl l hl hL)).byteL hL (by decide) id).trans h0) h1
+  · exact (kp l hl (nl l hl hL)).byteL hL (by decide) id
   · exact absurd ((nf l hl hL).mp hf) hn
   -- F8a, F8b
   · exact ⟨fun _ => by rw [(q l hl hL).owedOf]; have := (kp l hl (nl l hl hL)).lamports hL.1; omega,
@@ -102,8 +106,28 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
         exact ⟨c', _, hA, o'.trans hKA, F5L.2.2.2.2.2.2.1⟩
     · exact absurd ((kp l hlm e).launch_back (fun _ _ h => h) hy) hn
   · obtain ⟨i, hi, hne⟩ := hch
-    have e6 : adapter.launchLen.toNat = 600 := rfl
+    have e6 : adapter.launchLen.toNat = 744 := rfl
     exact absurd ((kp l hlm (nl l hlm hy)).byteL hy (o := i.toUInt64) (by rw [tnu i (by omega)]; omega) id) hne
+  -- F8h
+  · by_cases e : l = L
+    · subst e; show word s' l lRaised ≤ word s' l lHard; rw [hR0]; exact Nat.zero_le _
+    · have hLl := (kp l hl e).launch_back (fun _ _ h => h) hy
+      have e1 : word s' l lRaised = word s l lRaised := wd l hl hLl lRaised (by decide)
+      have e2 : word s' l lHard = word s l lHard := wd l hl hLl lHard (by decide)
+      have := hpre hLl
+      show word s' l lRaised ≤ word s' l lHard; rw [e1, e2]; exact this
+
+/-- Announce records its pool and LP terms (its data 196–304: the fill mode, how the LP leaves, DAMM v2's fee terms,
+the LP's destination, CPMM's config) in the launch at 600–708, as they are (thirteen words and a 32-bit word). F1
+(`adapter.params` holds 600–708) keeps them for ever after. -/
+theorem announce_terms (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
+    (qv qm pp pd cf : AccountView) (hq : qv ∈ as ∧ qm ∈ as) (hp : pp ∈ as ∧ pd ∈ as) (q : UInt8)
+    (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm pp pd cf q
+      net.notice net.window net.venue pidp ix s = .ok () s') :
+    (∀ o ∈ termWords, s'.readU64 (acc as 0 + 88 + (600 + o)) = s.readU64 (ix + (196 + o))) ∧
+    s'.readU32 (acc as 0 + 88 + 704) = s.readU32 (ix + 300) :=
+  (announce_eff hl hk (acc_mem' (by omega)) (acc_mem' (by omega)) (acc_mem' (by omega)) (acc_mem' (by omega)) hq.1
+    hp.1 hp.2 h).2.2.2.2.1
 
 /-- C1 of a step on the existing launch `acc as 0`: every account of the run that is not the program's is the named
 vault (custodial before and after, its holder's key kept) or not a vault of the launch (`notVault`). -/
@@ -120,7 +144,7 @@ theorem contributeSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpi
   have hR := acc_mem' (as := as) (i := 1) (by omega)
   have hC := acc_mem' (as := as) (i := 2) (by omega)
   have hS := acc_mem' (as := as) (i := 3) (by omega)
-  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hlam, nC, nS, hK⟩ :=
+  obtain ⟨a, hLl, hst, hq, hpb, amp, hfill, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hlam, nC, nS, hK⟩ :=
     contributeSol_eff hl hk hL hR hC hS h
   exact contribute_slots net hl.distinct hL hR hLl hst hpb amp hRo hRn hold hw htag hkey hra
     ⟨fun _ => hlam, fun hs => absurd hq hs⟩ hK (vaults_of hn fun i hi ho hv => by
@@ -128,7 +152,7 @@ theorem contributeSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpi
       · exact absurd hLl.1 ho
       · exact absurd hRo ho
       · exact (nC.not hv).elim
-      · exact (nS.not hv).elim)
+      · exact (nS.not hv).elim) hfill
 
 theorem contributeUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
     (hn : as.length = 7) (amount : UInt64)
@@ -137,8 +161,8 @@ theorem contributeUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cp
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hR := acc_mem' (as := as) (i := 1) (by omega)
   have hQ := acc_mem' (as := as) (i := 4) (by omega)
-  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hkq, htq, hown, hcus, nSr, nC, nU, nP,
-    hK⟩ := contributeUsdc_eff hl hk hL hR hQ (acc_mem' (by omega)) (acc_mem' (by omega)) (acc_mem' (by omega))
+  obtain ⟨a, hLl, hst, hq, hpb, amp, hfill, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hkq, htq, hown, hcus, nSr, nC,
+    nU, nP, hK⟩ := contributeUsdc_eff hl hk hL hR hQ (acc_mem' (by omega)) (acc_mem' (by omega)) (acc_mem' (by omega))
       (acc_mem' (by omega)) h
   exact contribute_slots net hl.distinct hL hR hLl hst hpb amp hRo hRn hold hw htag hkey hra
     ⟨fun hs => absurd (hq.symm.trans hs) (by decide), fun _ => ⟨_, hQ, hkq, htq⟩⟩ hK (vaults_of hn fun i hi ho hv => by
@@ -149,7 +173,7 @@ theorem contributeUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cp
       · exact (nSr.not hv).elim
       · exact ⟨hcus, hown ho⟩
       · exact (nU.not hv).elim
-      · exact (nP.not hv).elim)
+      · exact (nP.not hv).elim) hfill
 
 theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 7)
     (h : reclaim (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) pidp s = .ok () s') :
@@ -171,7 +195,7 @@ theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandle
   have h8 : ∀ a, ∀ i < 8, ¬ (a = L ∧ i = 11) := fun _ _ _ h => by omega
   have st : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L → byte s' l lState = byte s l lState := fun l hl hL e =>
     (hK l hl).byteL hL (by decide) (fun h => e h.1)
-  have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, 16 ≤ o.toNat → o.toNat + 8 ≤ 600 →
+  have wd : ∀ l ∈ as, IsLaunch adapter pid s l → ∀ o : UInt64, 16 ≤ o.toNat → o.toNat + 8 ≤ 744 →
       word s' l o = word s l o := fun l hl hL o ho ho' =>
     (hK l hl).wordL hL ho' (fun j hj h => by omega)
   have nf : ∀ l ∈ as, IsLaunch adapter pid s l → (Finalized adapter s' l ↔ Finalized adapter s l) := by
@@ -217,6 +241,12 @@ theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandle
   · obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => Or.inl h.2)
     exact c1_of (fun l hl hy => (hK l hl).launch_back (h8 l) hy)
       (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e h.1)) kv kq kb hv
+  · intro l hl hL'; exact (hK l hl).byteL hL' (by decide) (fun h => absurd h.2 (by decide))
+  · intro l hl hy hf hpre
+    have hL' := (hK l hl).launch_back (h8 l) hy
+    show word s' l lRaised ≤ word s' l lHard
+    rw [wd l hl hL' lRaised (by decide) (by decide), wd l hl hL' lHard (by decide) (by decide)]
+    exact hpre hL'
 
 theorem teamClaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 6)
     (h : teamClaim (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) pidp s = .ok () s') :
@@ -293,6 +323,13 @@ theorem teamClaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHand
   · obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => Or.inr (by omega))
     exact c1_of (fun l hl hy => (hK l hl).launch_back (h8 l) hy)
       (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e h.1)) kv kq kb hv
+  · intro l hl hL'
+    exact (hK l hl).byteL hL' (by decide) (fun h => by have := hX _ _ h; have e : lLpDone.toNat = 708 := rfl; omega)
+  · intro l hl hy hf hpre
+    have hL' := (hK l hl).launch_back (h8 l) hy
+    show word s' l lRaised ≤ word s' l lHard
+    rw [wd l hl hL' lRaised (by decide), wd l hl hL' lHard (by decide)]
+    exact hpre hL'
 
 end
 

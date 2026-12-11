@@ -239,9 +239,9 @@ theorem KeptX.params (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a)
     ∀ r ∈ adapter.params, ∀ i : UInt64, i < r.2 → FairPresale.byte s' a (r.1 + i) = FairPresale.byte s a (r.1 + i) := by
   intro r hr i hi
   have hi' := UInt64.lt_iff_toNat_lt.mp hi
-  have hlen : (s.readU64 (a + 80)).toNat = 600 := by rw [hl.2.1]; rfl
+  have hlen : (s.readU64 (a + 80)).toNat = 744 := by rw [hl.2.1]; rfl
   simp only [adapter, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl <;> simp at hi' <;>
+  rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at hi' <;>
     exact h.byte hl.1 (by rw [hlen, toNat_add_small] <;> simp <;> omega)
       (fun hx => by have := hX _ hx; rw [toNat_add_small] at this <;> simp at this ⊢ <;> omega)
 

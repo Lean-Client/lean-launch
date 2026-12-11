@@ -345,16 +345,12 @@ theorem keeps_invokeAuth {pid : Key} {as : List AccountView} {buf sbuf : Ptr} (p
     (h2 : sbuf.toNat + 72 ≤ 0x400000000) : Keeps pid as 0 (invokeAuth buf prog metas infos n data len sbuf key bump) := by
   unfold invokeAuth authSeeds; keeps
 
-theorem keeps_dammParams {pid : Key} {as : List AccountView} {data : Ptr} (ix : Ptr)
-    (h : data.toNat + 107 ≤ 0x400000000) : Keeps pid as 0 (dammParams data ix) := by
-  unfold dammParams; keeps
-
 theorem keeps_copyKey {pid : Key} {as : List AccountView} {dst : Ptr} (src : Ptr) (h : dst.toNat + 32 ≤ 0x400000000) :
     Keeps pid as 0 (copyKey dst src) := by
   unfold copyKey; keeps
 
 macro_rules | `(tactic| keeps_leaf) => `(tactic| first
-  | exact keeps_copyKey _ (by addr) | exact keeps_invokeAuth _ _ _ _ _ _ _ _ (by addr) (by addr) | exact keeps_dammParams _ (by addr))
+  | exact keeps_copyKey _ (by addr) | exact keeps_invokeAuth _ _ _ _ _ _ _ _ (by addr) (by addr))
 
 /-- lean-svm's `TransferChecked` executor (the kit's copy). -/
 theorem keeps_cpiExecTC {pid : Key} {as : List AccountView} (tp : AccountView) (accs amt : UInt64) (dec : UInt8)
@@ -417,18 +413,6 @@ theorem keeps_transferSigned (pid : Key) (as : List AccountView) (sys auth dest 
 theorem keeps_ammDeposit (pid : Key) (as : List AccountView) (a : FinAccs) (v : AmmAccs) (qFirst : Bool)
     (o : Offer) : Keeps pid as 1160 (ammDeposit a v qFirst o) := by
   unfold ammDeposit; cases qFirst <;> simp only [side, sideN] <;> keeps
-
-theorem keeps_cpmmInit (pid : Key) (as : List AccountView) (a : FinAccs) (v : CpmmAccs) (qFirst : Bool)
-    (o : Offer) : Keeps pid as 1600 (cpmmInit a v qFirst o) := by
-  unfold cpmmInit; cases qFirst <;> simp only [side, sideN] <;> keeps
-
-theorem keeps_dammInit (pid : Key) (as : List AccountView) (a : FinAccs) (v : DammAccs) (qFirst : Bool)
-    (ix : Ptr) : Keeps pid as 1600 (dammInit a v qFirst ix) := by
-  unfold dammInit; cases qFirst <;> simp only [side] <;> keeps
-
-theorem keeps_dammLock (pid : Key) (as : List AccountView) (a : FinAccs) (v : DammAccs) (ix : Ptr) :
-    Keeps pid as 600 (dammLock a v ix) := by
-  unfold dammLock; keeps
 
 /-! ## Derived addresses -/
 

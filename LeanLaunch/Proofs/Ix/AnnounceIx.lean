@@ -71,7 +71,7 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
   obtain ⟨_, s9, h9, h⟩ := bind_ok h; obtain ⟨e, hb2⟩ := requireBalance_ok h9; rw [e] at h
   obtain ⟨e, hcv1, hcc1⟩ := checkCustody_ok h; subst e
   -- what the writes before the call changed
-  have dl : dataLen s L = 600 := by unfold dataLen; rw [hLl.2.1]; rfl
+  have dl : dataLen s L = 744 := by unfold dataLen; rw [hLl.2.1]; rfl
   have hO : Only (Allowed s as fun a i => a = L ∧ 304 ≤ i ∧ i < 312) s
       (s3.writeU64 (L + 88 + 304) v) :=
     (Above.annOnly H3).trans (Only.store64 hl hL (o := 304) (by rw [dl]; decide)
@@ -79,7 +79,7 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
   have hKX := keptX_of hl hO ko
   -- the launch's word, written then kept by the call
   have own6 := (hO.ownerOf hl hL).trans hLl.1
-  have len6 : (s3.writeU64 (L + 88 + 304) v).readU64 (L + 80) = 600 := (hO.read64h hl hL (o := 80) (by decide)).trans hLl.2.1
+  have len6 : (s3.writeU64 (L + 88 + 304) v).readU64 (L + 80) = 744 := (hO.read64h hl hL (o := 80) (by decide)).trans hLl.2.1
   obtain ⟨-, -, d7, -⟩ := (ko L hL).1 own6
   have d7' : ∀ i : UInt64, i < (s3.writeU64 (L + 88 + 304) v).readU64 (L + 80) → i.toNat ≤ 10485760 →
       s'.mem (L + 88 + i) = (s3.writeU64 (L + 88 + 304) v).mem (L + 88 + i) := d7
@@ -163,12 +163,12 @@ theorem reclaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix le
   obtain ⟨_, s8, h8, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireBalance_ok h8; rw [e] at h
   obtain ⟨_, s9, h9, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireBalance_ok h9; rw [e] at h
   obtain ⟨e, hcv1, hcc1⟩ := checkCustody_ok h; subst e
-  have dl : dataLen s L = 600 := by unfold dataLen; rw [hLl.2.1]; rfl
+  have dl : dataLen s L = 744 := by unfold dataLen; rw [hLl.2.1]; rfl
   have hO : Only (Allowed s as fun a i => a = L ∧ i = 11) s (s2.writeU8 (L + 88 + 11) RECLAIMED) :=
     (Above.annOnly H2).trans (Only.store8 hl hL (o := 11) (by rw [dl]; decide) ⟨rfl, rfl⟩)
   have hKX := keptX_of hl hO ko
   have own6 := (hO.ownerOf hl hL).trans hLl.1
-  have len6 : (s2.writeU8 (L + 88 + 11) RECLAIMED).readU64 (L + 80) = 600 :=
+  have len6 : (s2.writeU8 (L + 88 + 11) RECLAIMED).readU64 (L + 80) = 744 :=
     (hO.read64h hl hL (o := 80) (by decide)).trans hLl.2.1
   obtain ⟨-, -, d7, -⟩ := (ko L hL).1 own6
   have d7' : ∀ i : UInt64, i < (s2.writeU8 (L + 88 + 11) RECLAIMED).readU64 (L + 80) → i.toNat ≤ 10485760 →
@@ -201,7 +201,7 @@ theorem tnat {a o : UInt64} {k : Nat} (ha : a.toNat + 2 ^ 24 < 2 ^ 64) (ho : o.t
 /-- The writes of a contribution's record. -/
 theorem record_tail_ok {t t' : SvmState} {L R C : AccountView} {amount old n : UInt64}
     (fL : 0x400000000 ≤ L.toNat ∧ L.toNat + 2 ^ 24 < 2 ^ 64) (fR : 0x400000000 ≤ R.toNat ∧ R.toNat + 2 ^ 24 < 2 ^ 64)
-    (ap : L.toNat + 88 + 600 + 10240 ≤ R.toNat ∨ R.toNat + 88 + 80 ≤ L.toNat)
+    (ap : L.toNat + 88 + 744 + 10240 ≤ R.toNat ∨ R.toNat + 88 + 80 ≤ L.toNat)
     (h : (do
       let amount' ← checkedAdd64 old amount
       let x ← rawLoadU64 (L + 88 + 256)
@@ -290,7 +290,7 @@ theorem record_tail_ok {t t' : SvmState} {L R C : AccountView} {amount old n : U
 receipt's tag, launch, contributor and amount), and nothing else. -/
 theorem record_ok {pid : Key} {s t t' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
     {L R C : AccountView} {amount : UInt64} (hl : Laid s pid as ix len pidp) (hL : L ∈ as) (hR : R ∈ as)
-    (hp : bytesAt t.mem pidp 32 = pid) (hLl : IsLaunch adapter pid t L) (hLlen : dataLen s L = 600)
+    (hp : bytesAt t.mem pidp 32 = pid) (hLl : IsLaunch adapter pid t L) (hLlen : dataLen s L = 744)
     (h : record L R C pidp amount t = .ok () t') :
     ownerOf t R = pid ∧ t.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((t.readU64 (R + 88) = 0 ∧ old = 0) ∨
@@ -309,7 +309,7 @@ theorem record_ok {pid : Key} {s t t' : SvmState} {as : List AccountView} {ix le
   obtain ⟨tag, t1, h1, h⟩ := bind_ok h; rw [readDataU64_apply] at h1; obtain ⟨rfl, rfl⟩ := ok_inj h1
   have hLR : L ≠ R := fun e => by
     have h1 := hLl.2.1; rw [e, hRn] at h1; exact absurd h1 (by decide)
-  have ap : L.toNat + 88 + 600 + 10240 ≤ R.toNat ∨ R.toNat + 88 + 80 ≤ L.toNat := by
+  have ap : L.toNat + 88 + 744 + 10240 ≤ R.toNat ∨ R.toNat + 88 + 80 ≤ L.toNat := by
     have := hl.apart L hL R hR hLR; rw [hLlen] at this; omega
   refine ⟨hRo, hRn, hLR, ?_⟩
   split at h
@@ -348,12 +348,17 @@ theorem _root_.LeanLaunch.Proofs.KeptOwned.annBytes32 {pid : Key} {as : List Acc
     exact ((k a ha).1 ho).2.2.1 _ (UInt64.lt_iff_toNat_lt.mpr (by rw [e]; omega)) (by rw [e]; omega)
 
 /-- What a contribution checks: an announced launch of this program, of the quote `q`, nothing paid back, in its
-window, at least the minimum. Only the stack is written. -/
+window, at least the minimum asked for. It answers what is taken: all of it, or (fill mode not 0) at most what is
+left under the hard cap, which it was under. Only the stack is written. -/
 theorem contributeChecks_ok {pid : Key} {L : AccountView} {pidp : Ptr} {q : UInt8} {amount min : UInt64}
-    {s s1 : SvmState} {u : Unit} (hs : s.stackSp = 0x200001000) (hp : bytesAt s.mem pidp 32 = pid)
-    (h : contributeChecks L pidp q amount min s = .ok u s1) :
+    {s s1 : SvmState} {a : UInt64} (fL : 0x400000000 ≤ L.toNat ∧ L.toNat + 2 ^ 24 < 2 ^ 64)
+    (hs : s.stackSp = 0x200001000) (hp : bytesAt s.mem pidp 32 = pid)
+    (h : contributeChecks L pidp q amount min s = .ok a s1) :
     IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = q ∧ word s L lPaidBack = 0 ∧
-    min.toNat ≤ amount.toNat ∧ High s s1 ∧ s1.cpiHandler = s.cpiHandler ∧ s1.unixTimestamp = s.unixTimestamp ∧
+    min.toNat ≤ amount.toNat ∧ (byte s L lFill = 0 → a = amount) ∧
+    (byte s L lFill ≠ 0 → word s L lRaised < word s L lHard ∧ word s L lRaised + a.toNat ≤ word s L lHard ∧
+      (a = amount ∨ word s L lRaised + a.toNat = word s L lHard)) ∧
+    High s s1 ∧ s1.cpiHandler = s.cpiHandler ∧ s1.unixTimestamp = s.unixTimestamp ∧
     0x200001000 ≤ s1.stackSp.toNat + 40 ∧ s1.stackSp.toNat ≤ 0x200001000 := by
   have sp0 := stack0 hs
   unfold contributeChecks at h
@@ -361,20 +366,54 @@ theorem contributeChecks_ok {pid : Key} {L : AccountView} {pidp : Ptr} {q : UInt
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, hLl⟩ := checkLaunch_ok hp h2; rw [e] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, hst⟩ := requireState_ok h2; rw [e] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, hq⟩ := requireQuote_ok h2; rw [e] at h
-  simp only [loadU64] at h
+  simp only [loadU64, loadU8] at h
   have h := load64_ok h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨c, e⟩ := require_ok h2; rw [e] at h
   obtain ⟨now, s3, h3, h⟩ := bind_ok h
   obtain ⟨-, hm3, hc3, ht3, hsp3, hsp3'⟩ := clockNow_ok ⟨by omega, by omega⟩ h3
+  have H3 : High s s3 := fun x hx => hm3 x (by omega)
   have h := load64_ok h
   have h := load64_ok h
   obtain ⟨_, s4, h4, h⟩ := bind_ok h; obtain ⟨-, e⟩ := require_ok h4; rw [e] at h
-  obtain ⟨c2, e⟩ := require_ok h; subst e
+  obtain ⟨_, s5, h5, h⟩ := bind_ok h; obtain ⟨c2, e⟩ := require_ok h5; rw [e] at h
+  have h := load8_ok h
   have hsp := UInt64.le_iff_toNat_le.mp hsp3
   have c' : s.readU64 (L.dataPtr + lPaidBack) = 0 := by simpa using c
-  refine ⟨hLl, hst, hq, by unfold FairPresale.word; exact congrArg UInt64.toNat c', ?_, fun x hx => hm3 x (by omega),
-    hc3, ht3, by omega, by omega⟩
-  have := UInt64.le_iff_toNat_le.mp (by simpa using c2 : min ≤ amount); exact this
+  have hmin : min.toNat ≤ amount.toNat := UInt64.le_iff_toNat_le.mp (by simpa using c2 : min ≤ amount)
+  have eF : s3.readU8 (L.dataPtr + lFill) = byte s L lFill := by
+    show s3.mem _ = s.mem _
+    exact H3 _ (by simp only [AccountView.dataPtr, ABI.accDataOffset, lFill]; rw [toNat_add_small, toNat_add_small] <;>
+      (try simp) <;> omega)
+  have eR : (s3.readU64 (L.dataPtr + lRaised)).toNat = word s L lRaised := by
+    rw [H3.annRead64 (by simp only [AccountView.dataPtr, ABI.accDataOffset, lRaised]; rw [toNat_add_small, toNat_add_small] <;>
+      (try simp) <;> omega) (by simp only [AccountView.dataPtr, ABI.accDataOffset, lRaised]; rw [toNat_add_small, toNat_add_small] <;>
+      (try simp) <;> omega)]; rfl
+  have eH : (s3.readU64 (L.dataPtr + lHard)).toNat = word s L lHard := by
+    rw [H3.annRead64 (by simp only [AccountView.dataPtr, ABI.accDataOffset, lHard]; rw [toNat_add_small, toNat_add_small] <;>
+      (try simp) <;> omega) (by simp only [AccountView.dataPtr, ABI.accDataOffset, lHard]; rw [toNat_add_small, toNat_add_small] <;>
+      (try simp) <;> omega)]; rfl
+  split at h
+  · rename_i hf
+    obtain ⟨e1, e2⟩ := pure_ok h; subst e1 e2
+    have hf' : byte s L lFill = 0 := by rw [← eF]; simpa using hf
+    exact ⟨hLl, hst, hq, by unfold FairPresale.word; exact congrArg UInt64.toNat c', hmin, fun _ => rfl,
+      fun h0 => absurd hf' h0, fun x hx => hm3 x (by omega), hc3, ht3, by omega, by omega⟩
+  · rename_i hf
+    have hf' : byte s L lFill ≠ 0 := by rw [← eF]; simpa using hf
+    have h := load64_ok h
+    have h := load64_ok h
+    obtain ⟨_, s6, h6, h⟩ := bind_ok h; obtain ⟨c3, e⟩ := require_ok h6; rw [e] at h
+    obtain ⟨e1, e2⟩ := pure_ok h; subst e1 e2
+    have c3' := UInt64.lt_iff_toNat_lt.mp (by simpa using c3)
+    rw [eR, eH] at c3'
+    refine ⟨hLl, hst, hq, by unfold FairPresale.word; exact congrArg UInt64.toNat c', hmin, fun h0 => absurd h0 hf',
+      fun _ => ?_, fun x hx => hm3 x (by omega), hc3, ht3, by omega, by omega⟩
+    have hs : (s1.readU64 (L.dataPtr + lHard) - s1.readU64 (L.dataPtr + lRaised)).toNat = word s L lHard - word s L lRaised := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), eR, eH]
+    refine ⟨c3', ?_⟩
+    split <;> rename_i hlt
+    · have := UInt64.lt_iff_toNat_lt.mp hlt; rw [hs] at this; exact ⟨by omega, Or.inl rfl⟩
+    · have := Nat.not_lt.mp (fun h' => hlt (UInt64.lt_iff_toNat_lt.mpr h')); rw [hs] at this ⊢; exact ⟨by omega, Or.inr (by omega)⟩
 
 theorem _root_.LeanLaunch.Proofs.High.annBytes {s t : SvmState} (h : High s t) {p : UInt64} (hp : 0x400000000 ≤ p.toNat) (hp' : p.toNat + 32 < 2 ^ 64) :
     bytesAt t.mem p 32 = bytesAt s.mem p 32 :=
@@ -411,28 +450,45 @@ theorem _root_.LeanLaunch.Proofs.Ann.NotVault.of_high {s t : SvmState} {L x : Ac
 /-- What a contribution writes: the record. -/
 abbrev CX (L R : AccountView) (a : AccountView) (i : Nat) : Prop := (a = L ∧ 256 ≤ i ∧ i < 272) ∨ (a = R ∧ i < 80)
 
+/-- What is taken is not 0 (the minimum is not), and in fill mode stays under the hard cap. -/
+theorem taken_pos {s : SvmState} {L : AccountView} {a amount min : UInt64} (hm : 0 < min.toNat)
+    (hmin : min.toNat ≤ amount.toNat) (h0 : byte s L lFill = 0 → a = amount)
+    (h1 : byte s L lFill ≠ 0 → word s L lRaised < word s L lHard ∧ word s L lRaised + a.toNat ≤ word s L lHard ∧
+      (a = amount ∨ word s L lRaised + a.toNat = word s L lHard)) :
+    0 < a.toNat ∧ (byte s L lFill ≠ 0 → word s L lRaised + a.toNat ≤ word s L lHard) := by
+  by_cases hf : byte s L lFill = 0
+  · rw [h0 hf]; exact ⟨by omega, fun h => absurd hf h⟩
+  · obtain ⟨c, d, e⟩ := h1 hf
+    refine ⟨?_, fun _ => d⟩
+    rcases e with e | e
+    · rw [e]; omega
+    · omega
+
 /-- A contribution's checks and record, before its call. -/
 theorem contrib_core {pid : Key} {s s1 t : SvmState} {as : List AccountView} {ix len pidp : UInt64}
-    {L R C : AccountView} {q : UInt8} {amount min : UInt64} {u : Unit} (hl : Laid s pid as ix len pidp)
-    (hL : L ∈ as) (hR : R ∈ as) (hc : contributeChecks L pidp q amount min s = .ok u s1)
-    (hr : record L R C pidp amount s1 = .ok () t) :
+    {L R C : AccountView} {q : UInt8} {amount min a : UInt64} (hl : Laid s pid as ix len pidp)
+    (hL : L ∈ as) (hR : R ∈ as) (hc : contributeChecks L pidp q amount min s = .ok a s1)
+    (hr : record L R C pidp a s1 = .ok () t) :
     IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = q ∧ word s L lPaidBack = 0 ∧
-    min.toNat ≤ amount.toNat ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
+    min.toNat ≤ amount.toNat ∧ (byte s L lFill = 0 → a = amount) ∧
+    (byte s L lFill ≠ 0 → word s L lRaised < word s L lHard ∧ word s L lRaised + a.toNat ≤ word s L lHard ∧
+      (a = amount ∨ word s L lRaised + a.toNat = word s L lHard)) ∧
+    ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((s.readU64 (R + 88) = 0 ∧ old = 0) ∨
         (s.readU64 (R + 88) = receiptMagic ∧ keyOf s L = keyAt s R rLaunch ∧ old = word s R rAmount)) ∧
-      word t R rAmount = old + amount.toNat) ∧
+      word t R rAmount = old + a.toNat) ∧
     t.readU64 (R + 88) = receiptMagic ∧ keyAt t R rLaunch = keyOf s L ∧
-    word t L lRaised = word s L lRaised + amount.toNat ∧
+    word t L lRaised = word s L lRaised + a.toNat ∧
     Only (Allowed s as (CX L R)) s t ∧ High s s1 ∧
     t.cpiHandler = s.cpiHandler ∧ t.unixTimestamp = s.unixTimestamp ∧
     0x200001000 ≤ t.stackSp.toNat + 40 ∧ t.stackSp.toNat ≤ 0x200001000 := by
   have fL := hl.annFit hL; have fR := hl.annFit hR
   have eRL : rLaunch.toNat = 8 := rfl; have eLR : lRaised.toNat = 256 := rfl; have eRA : rAmount.toNat = 72 := rfl
-  obtain ⟨hLl, hst, hq, hpb, hmin, H1, hc1, ht1, hsp1, hsp1'⟩ := contributeChecks_ok hl.stack hl.program hc
+  obtain ⟨hLl, hst, hq, hpb, hmin, hf0, hf1, H1, hc1, ht1, hsp1, hsp1'⟩ := contributeChecks_ok fL hl.stack hl.program hc
   have hpp : 0x400000000 ≤ pidp.toNat := by have := hl.region L hL; have := hl.data; omega
   have hp1 : bytesAt s1.mem pidp 32 = pid := by
     rw [H1.annBytes hpp (by have := hl.data; omega)]; exact hl.program
-  have dl : dataLen s L = 600 := by unfold dataLen; rw [hLl.2.1]; rfl
+  have dl : dataLen s L = 744 := by unfold dataLen; rw [hLl.2.1]; rfl
   obtain ⟨hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, hct, htt, hsp⟩ :=
     record_ok hl hL hR hp1 (H1.annIsLaunch fL hLl) dl hr
   -- the record's reads were the machine's before
@@ -451,7 +507,7 @@ theorem contrib_core {pid : Key} {s s1 t : SvmState} {as : List AccountView} {ix
     exact H1.annBytes (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
       (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
   have dR : dataLen s R = 80 := by unfold dataLen; rw [hRn']; rfl
-  refine ⟨hLl, hst, hq, hpb, hmin, hRo', hRn', hLR, ⟨old, ?_, hw⟩, htag, hkey.trans hkL, ?_, ?_, H1, hct.trans hc1,
+  refine ⟨hLl, hst, hq, hpb, hmin, hf0, hf1, hRo', hRn', hLR, ⟨old, ?_, hw⟩, htag, hkey.trans hkL, ?_, ?_, H1, hct.trans hc1,
     htt.trans ht1, by rw [hsp]; exact hsp1, by rw [hsp]; exact hsp1'⟩
   · rcases hold with ⟨a, b⟩ | ⟨a, b, c⟩
     · left; exact ⟨by rw [← a, show R + 88 = R + 88 + 0 from (UInt64.add_zero _).symm, eR 0 (by decide)], b⟩
@@ -476,7 +532,7 @@ theorem contrib_after {pid : Key} {s t s' : SvmState} {as : List AccountView} {i
     (∀ a ∈ as, KeptX pid s s' a (CX L R a)) := by
   have oL := (hO.ownerOf hl hL).trans hLl.1
   have oR := (hO.ownerOf hl hR).trans hRo
-  have nL : t.readU64 (L + 80) = 600 := (hO.read64h hl hL (o := 80) (by decide)).trans hLl.2.1
+  have nL : t.readU64 (L + 80) = 744 := (hO.read64h hl hL (o := 80) (by decide)).trans hLl.2.1
   have nR : t.readU64 (R + 80) = 80 := (hO.read64h hl hR (o := 80) (by decide)).trans hRn
   refine ⟨?_, ko.annBytes32 hR oR (o := 8) (by rw [nR]; decide) (by rw [nR]; decide), ?_, ?_, keptX_of hl hO ko⟩
   · have := ko.annRead64 hR oR (o := 0) (by rw [nR]; decide) (by rw [nR]; decide); simpa using this
@@ -487,22 +543,22 @@ theorem contrib_after {pid : Key} {s t s' : SvmState} {as : List AccountView} {i
 theorem contributeSol_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
     {L R C S : AccountView} {amount : UInt64} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
     (hL : L ∈ as) (hR : R ∈ as) (hC : C ∈ as) (hS : S ∈ as) (h : contributeSol L R C S pidp amount s = .ok () s') :
-    IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 0 ∧ word s L lPaidBack = 0 ∧
-    0 < amount.toNat ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
+    ∃ a : UInt64, IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 0 ∧ word s L lPaidBack = 0 ∧
+    0 < a.toNat ∧ (byte s L lFill ≠ 0 → word s L lRaised + a.toNat ≤ word s L lHard) ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((s.readU64 (R + 88) = 0 ∧ old = 0) ∨
         (s.readU64 (R + 88) = receiptMagic ∧ keyOf s L = keyAt s R rLaunch ∧ old = word s R rAmount)) ∧
-      word s' R rAmount = old + amount.toNat) ∧
+      word s' R rAmount = old + a.toNat) ∧
     s'.readU64 (R + 88) = receiptMagic ∧ keyAt s' R rLaunch = keyOf s L ∧
-    word s' L lRaised = word s L lRaised + amount.toNat ∧
-    lamports s' L = lamports s L + amount.toNat ∧ NotVault s L C ∧ NotVault s L S ∧
+    word s' L lRaised = word s L lRaised + a.toNat ∧
+    lamports s' L = lamports s L + a.toNat ∧ NotVault s L C ∧ NotVault s L S ∧
     ∀ a ∈ as, KeptX pid s s' a (CX L R a) := by
   unfold contributeSol at h
-  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨a, s1, h1, h⟩ := bind_ok h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [checkSystemProg_same h2] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nC⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nS⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, t, h3, h⟩ := bind_ok h
-  obtain ⟨hLl, hst, hq, hpb, hmin, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
+  obtain ⟨hLl, hst, hq, hpb, hmin, hf0, hf1, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
     contrib_core hl hL hR h1 h3
   obtain ⟨b, t1, h4, h⟩ := bind_ok h; rw [lamports_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
   obtain ⟨_, t2, h5, h⟩ := bind_ok h
@@ -514,7 +570,8 @@ theorem contributeSol_eff {pid : Key} {s s' : SvmState} {as : List AccountView} 
   obtain ⟨a1, a2, a3, a4, hK⟩ := contrib_after hl hL hR hLl hRo hRn hO ko
   have hb : t.readU64 (L + 72) = s.readU64 (L + 72) := hO.read64h hl hL (o := 72) (by decide)
   have c' : x = y := by simpa using c
-  refine ⟨hLl, hst, hq, hpb, by have : minSol.toNat = 10000000 := rfl; omega, hRo, hRn, hLR,
+  obtain ⟨amp, hfill⟩ := taken_pos (by decide) hmin hf0 hf1
+  refine ⟨a, hLl, hst, hq, hpb, amp, hfill, hRo, hRn, hLR,
     ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra, ?_,
     nC.of_high H1 (hl.annFit hL) (hl.annFit hC), nS.of_high H1 (hl.annFit hL) (hl.annFit hS), hK⟩
   unfold FairPresale.lamports; rw [hx, c', hy, hb]
@@ -524,21 +581,21 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
     {L R C Src Q U P : AccountView} {amount : UInt64} (hl : Laid s pid as ix len pidp)
     (hk : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as) (hQ : Q ∈ as) (hC : C ∈ as) (hSr : Src ∈ as)
     (hU : U ∈ as) (hP : P ∈ as) (h : contributeUsdc L R C Src Q U P pidp amount s = .ok () s') :
-    IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 1 ∧ word s L lPaidBack = 0 ∧
-    0 < amount.toNat ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
+    ∃ a : UInt64, IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 1 ∧ word s L lPaidBack = 0 ∧
+    0 < a.toNat ∧ (byte s L lFill ≠ 0 → word s L lRaised + a.toNat ≤ word s L lHard) ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((s.readU64 (R + 88) = 0 ∧ old = 0) ∨
         (s.readU64 (R + 88) = receiptMagic ∧ keyOf s L = keyAt s R rLaunch ∧ old = word s R rAmount)) ∧
-      word s' R rAmount = old + amount.toNat) ∧
+      word s' R rAmount = old + a.toNat) ∧
     s'.readU64 (R + 88) = receiptMagic ∧ keyAt s' R rLaunch = keyOf s L ∧
-    word s' L lRaised = word s L lRaised + amount.toNat ∧
-    keyOf s Q = keyAt s L lQVault ∧ tokenAmount s' Q = tokenAmount s Q + amount.toNat ∧
+    word s' L lRaised = word s L lRaised + a.toNat ∧
+    keyOf s Q = keyAt s L lQVault ∧ tokenAmount s' Q = tokenAmount s Q + a.toNat ∧
     (ownerOf s Q ≠ pid → tokenOwner s' Q = tokenOwner s Q) ∧ Custodial s' Q ∧
     NotVault s L Src ∧ NotVault s L C ∧ NotVault s L U ∧ NotVault s L P ∧
     ∀ a ∈ as, KeptX pid s s' a (CX L R a) := by
   have fL := hl.annFit hL; have fQ := hl.annFit hQ
   unfold contributeUsdc take at h
   dsimp only at h
-  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨a, s1, h1, h⟩ := bind_ok h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, hkq⟩ := requireKeyAt_ok h2; rw [e] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [tokenKind_same h2] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [(require_ok h2).2] at h
@@ -548,7 +605,7 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nU⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nP⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, t, h3, h⟩ := bind_ok h
-  obtain ⟨hLl, hst, hq, hpb, hmin, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
+  obtain ⟨hLl, hst, hq, hpb, hmin, hf0, hf1, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
     contrib_core hl hL hR h1 h3
   obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
   obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
@@ -573,7 +630,7 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
   obtain ⟨x8, t6, h6, hr⟩ := bind_ok hr; obtain ⟨e, hx8⟩ := readDataU32_word32 h6; rw [e] at hr
   obtain ⟨c8, e⟩ := require_ok hr; subst e
   obtain ⟨a1, a2, a3, a4, hK⟩ := contrib_after hl hL hR hLl hRo hRn hO ko
-  have amp : 0 < amount.toNat := by have : minUsdc.toNat = 1000000 := rfl; omega
+  obtain ⟨amp, hfill⟩ := taken_pos (by decide) hmin hf0 hf1
   -- the quote vault is not the receipt: the receipt's bytes the call kept
   have hQR : Q ≠ R := by
     intro e; subst e
@@ -608,7 +665,7 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
       · exact hQR e) (by decide)
     exact e1.trans e2
   have c8' : x7 = 0 ∧ x8 = 0 := by simpa using c8
-  refine ⟨hLl, hst, hq, hpb, amp, hRo, hRn, hLR, ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra,
+  refine ⟨a, hLl, hst, hq, hpb, amp, hfill, hRo, hRn, hLR, ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra,
     hkq', ?_, hown, ⟨by rw [← hx7, c8'.1]; rfl, by rw [← hx8, c8'.2]; rfl⟩,
     nSr.of_high H1 fL (hl.annFit hSr), nC.of_high H1 fL (hl.annFit hC), nU.of_high H1 fL (hl.annFit hU),
     nP.of_high H1 fL (hl.annFit hP), hK⟩

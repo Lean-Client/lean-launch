@@ -20,8 +20,10 @@ pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDa
 pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
 /// The frozen Lean AMM (its mainnet program id) and the four fee destinations of the mainnet builds (placeholders, Keys.lean).
 pub const AMM: Address = address!("BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN");
-pub const TREASURY: Address = address!("8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A");
-pub const BUYBACK: Address = address!("2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4");
+/// The mainnet builds' SOL fee destinations: two configs of the frozen lean-proofs treasury program (DEPLOY.md).
+pub const TREASURY: Address = address!("Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M");
+pub const BUYBACK: Address = address!("Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi");
+/// The test builds' USDC fee accounts (the mainnet builds take no USDC launch).
 pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
 pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf");
 /// The devnet builds' USDC (only the notice test uses a devnet build).
@@ -30,7 +32,7 @@ pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJD
 /// The devnet builds' frozen Lean AMM and SOL fee destinations (DAMM v2 has one id on both clusters).
 pub const AMM_DEV: Address = address!("HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ");
 pub const TREASURY_DEV: Address = address!("9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4");
-pub const BUYBACK_DEV: Address = address!("G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65");
+pub const BUYBACK_DEV: Address = address!("Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG");
 
 pub const SOL: u64 = 1_000_000_000;
 pub const LAUNCH_SIZE: usize = 600;
@@ -96,11 +98,12 @@ impl Chain {
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
         let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, amm, treasury, buyback };
         c.set_time(1_000_000);
-        // the fee destinations: a wallet and the treasury's config (an account of another program), and two USDC
-        // token accounts
-        c.svm.set_account(treasury, Account { lamports: SOL, owner: SYSTEM, ..Default::default() }).unwrap();
+        // the fee destinations: (mainnet) two configs of the treasury program, (devnet) a wallet and a config; and
+        // two USDC token accounts
         let tprog = Address::new_unique();
-        c.svm.set_account(buyback, Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() }).unwrap();
+        let cfg = Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() };
+        c.svm.set_account(treasury, if dev { Account { lamports: SOL, owner: SYSTEM, ..Default::default() } } else { cfg.clone() }).unwrap();
+        c.svm.set_account(buyback, cfg).unwrap();
         // the native mint, as SPL Token has it
         if c.account(&NATIVE_MINT).owner != TOKEN { c.put_mint(&NATIVE_MINT, &TOKEN, 9, None, None, 0); }
         // USDC as the real one: SPL Token, 6 decimals, with a freeze authority

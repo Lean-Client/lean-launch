@@ -24,7 +24,10 @@ const pairs = { usdc: 'usdcMain', treasury: 'treasuryMain', buyback: 'buybackMai
 for (const [net, sfx] of [['mainnet', 'Main'], ['devnet', 'Dev']])
   for (const [k, v] of Object.entries(pairs)) { const kk = v.endsWith('Main') ? v.replace('Main', sfx) : v; check(`NETS.${net}.${k} is Keys.lean's ${kk}`, L.NETS[net][k] === keysJson[kk]); }
 
-const net = L.NETS.mainnet;
+// the LiteSVM run's builds: the mainnet ones, the test ones (the mainnet builds with USDC launches on, their USDC fees
+// to two test accounts) and the devnet ones (told apart by their finalize window)
+const net = { ...L.NETS.mainnet, treasuryUsdc: keysJson.treasuryUsdcTest, buybackUsdc: keysJson.buybackUsdcTest };
+const netOf = (Lx) => (Lx.deadline - Lx.end === L.NETS.devnet.window ? L.NETS.devnet : net);
 const seen = {};
 // the transaction size of a Finalize (the compute budget, its prelude, the instruction), with and without the
 // cluster's lookup table
@@ -71,6 +74,7 @@ for (const e of fx) {
     check(`${label}: phase open, raised and the receipt grow by the amount`, L.phase(L0, now) === 'open' && L1.raised === L0.raised + amount && R1.amount === (R0 ? R0.amount : 0n) + amount
       && R1.contributor.toBase58() === k[2] && amount >= (tag === 2 ? L.MIN_SOL : L.MIN_USDC));
   } else if (tag === 4) {
+    const net = netOf(L0);
     const quoteMint = L0.quote ? net.usdc : L.NATIVE_MINT;
     const venue = L0.venue === 1 ? L.ammVenue({ pool: k[13], ammAuthority: k[14], vaultA: k[15], vaultB: k[16], lpMint: k[17], lpAccount: k[18], quoteFirst: d[1] === 1 })
       : L0.venue === 2 ? L.cpmmVenue({ net, L: L0, program: e.program, quoteMint }) : L.dammVenue({ net, L: L0, quoteMint, nftMint: k[13] });

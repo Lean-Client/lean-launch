@@ -34,7 +34,8 @@ Addresses each build pins (launch.js `NETS`):
 | CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` |
 | CPMM create-pool fee receiver | `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` | `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` |
 | DAMM v2 / its pool authority / event authority | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` / `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` / `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` | same |
-| Fee destinations (SOL: treasury, buyback; USDC: two token accounts) | `NETS.mainnet` | `NETS.devnet` |
+| Fee destinations, SOL: treasury share, buyback share | two configs of the frozen lean-proofs treasury program: `Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M`, `Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi` | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
+| Fee destinations, USDC (two token accounts) | none: **the mainnet builds take no USDC launch** (`NETS.mainnet.usdcLaunches` false; AnnounceUsdc fails with 9) | `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`, `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` |
 
 Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`, ATA `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, native mint
@@ -101,7 +102,7 @@ Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 | 466 | 1 | seedLen | ≤ 32 |
 | 467 | 1 | destBump | |
 | 472 | 32 | protocol program | zero: none |
-| 504 | 32 | protocol ELF sha256 | of the program data after its 45-byte header (upgradeable loader) or the whole data (loader v2) |
+| 504 | 32 | protocol ELF sha256 | of the program data after its 45-byte header (upgradeable loader) |
 | 536 | 32 | protocol destination | computed at Announce |
 | 568 | 32 | seed | its first seedLen bytes are the seed |
 
@@ -127,14 +128,15 @@ are allowed.
 
 Tag = data[0]. Account flags: **S** signer, **W** writable. Every account is a distinct entry, except a token
 program's slot that repeats the token's own program (marked *dup ok*; a client simply names the same key twice and
-the message de-duplicates it). The number of accounts must be exact.
+the message de-duplicates it), and Announce's team recipient, which may repeat the launcher (a launch with no team
+share names the launcher). The number of accounts must be exact.
 
 | Tag | Name | Data | Accounts |
 |---|---|---|---|
-| 0 | AnnounceSol | 196 bytes, below | launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program, team recipient |
-| 1 | AnnounceUsdc | 196 bytes | as 0, then quote vault (W), USDC mint |
+| 0 | AnnounceSol | 196 bytes, below | launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program, team recipient (*dup ok* with the launcher); then, only if the launch pins a protocol, the protocol program and its program-data account |
+| 1 | AnnounceUsdc | 196 bytes | as 0 (the protocol's two accounts last), with the quote vault (W) and USDC mint after the team recipient; not on mainnet |
 | 2 | ContributeSol | `[2, amount u64]` | launch (W), receipt (W; S when new), contributor (S, W), System program |
-| 3 | ContributeUsdc | `[3, amount u64]` | launch (W), receipt (W; S when new), contributor (S), contributor's USDC account (W), quote vault (W), USDC mint, SPL Token |
+| 3 | ContributeUsdc | `[3, amount u64]` | launch (W), receipt (W; S when new), contributor (S), contributor's USDC account (W), quote vault (W), USDC mint (the build's), SPL Token |
 | 4 | Finalize | `[4, quoteFirst u8, venue args]` | §4.2 |
 | 5 | ClaimSol | `[5]` | launch (W), receipt (W), contributor (W), contributor's token account (W), vault (W), mint, authority, token program |
 | 6 | ClaimUsdc | `[6]` | as 5, then contributor's USDC account (W), quote vault (W), USDC mint, SPL Token (*dup ok* with the token program) |
@@ -144,7 +146,10 @@ the message de-duplicates it). The number of accounts must be exact.
 | 10 | TeamClaim | `[10]` | launch (W), team recipient's token account (W), vault (W), mint, authority, token program |
 
 Claim, Refund and TeamClaim need no signature but the fee payer's: anyone may send them, and they pay only the
-receipt's contributor (any token account the contributor owns) or the team recipient. A new receipt is created by
+receipt's contributor (any token account the contributor owns) or the team recipient. In every instruction the
+token program must be SPL Token or Token-2022 and the owner of the mint (IncorrectProgramId otherwise), the SPL
+Token slot SPL Token, and the USDC mint the build's; and after the calls of an instruction that signs for the
+authority, the vault and the quote vault must still be the authority's with no delegate and no close authority (5). A new receipt is created by
 the contributor in the same transaction (System CreateAccount, 80 bytes, owner = program) and signs its first
 Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,000).
 
@@ -169,8 +174,10 @@ Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,
 | 164 | 32 | seed (zero-padded) |
 
 Announce requires: the entries' totals by kind add up to the mint's whole supply exactly; t_presale > 0 and t_pool >
-0; t_team ≤ ⌊supply / 10⌋; t_pool = ⌊t_presale · poolBps / 10000⌋; without a protocol, t_protocol = 0 and both
-modes 0. The mint: SPL Token or Token-2022 (extensions: metadata pointer and token metadata only), no freeze
+0; t_team ≤ ⌊supply / 10⌋; t_pool = ⌊t_presale · poolBps / 10000⌋ with 1 ≤ poolBps ≤ 9500 (so a protocol may take
+up to 94.99% of what is used: a page shows it); without a protocol, t_protocol = 0 and both modes 0. With a protocol,
+its program is checked as at Finalize: the upgradeable loader's, no upgrade authority, the SHA-256 of its bytes the
+pinned one (17, 18). The mint: SPL Token or Token-2022 (extensions: metadata pointer and token metadata only), no freeze
 authority, no mint authority (mintMode 0) or the launch's authority as mint authority (mintMode 1), initialized. The
 vault (and USDC quote vault): a token account of the authority, of that mint, 165 bytes (or 170 with the
 immutable-owner extension alone: a Token-2022 ATA), empty, not frozen, no delegate, no close authority. The
@@ -214,8 +221,8 @@ Then the venue's accounts:
 - **Meteora DAMM v2 (9)**: position NFT mint (S, W; a fresh keypair), NFT account (W), pool authority, pool (W),
   position (W), vault A (W), vault B (W), Token-2022 (*dup ok* with #5), event authority.
 
-Then, **only if the launch pins a protocol** (6): protocol program, its program-data account (upgradeable loader:
-the address in the program account at [4..36]; loader v2: any account), destination (W), destination's token account
+Then, **only if the launch pins a protocol** (6): protocol program, its program-data account (the address in the
+program account at [4..36]), destination (W), destination's token account
 for the mint (W), destination's USDC account (W; SOL launches: any unused account), destination's LP account (W; when
 lpMode = 1: Lean AMM, a token account of the LP mint owned by the destination, made beforehand; CPMM, ATA(destination,
 SPL Token, lpMint), made by the program; otherwise any unused account). Every account distinct.
@@ -240,7 +247,7 @@ What a finalizer sends:
    SOL; what is not spent, and the wSOL account's rent, come back in the same instruction); then Finalize. DAMM v2's
    `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`).
    **Send it as a v0 transaction with the cluster's address lookup table** (`ALTS`, its contents `altAddresses(net)`:
-   the token programs, System, ATA, Rent, the native mint, USDC, the four fee destinations, the three venues and their
+   the token programs, System, ATA, Rent, the native mint, USDC, the fee destinations (each address once), the three venues and their
    fixed accounts). Without it a Finalize with a protocol is over 1,232 bytes on CPMM and DAMM v2; with it the largest
    is 1,170 bytes (DAMM v2 with a protocol, USDC), checked for every Finalize of the fixtures.
 
@@ -261,11 +268,11 @@ Custom codes (`InstructionError::Custom(n)`):
 | 2 | badReceipt | the receipt is another contributor's, or not open |
 | 3 | badParams | Announce: times, caps, poolBps or modes out of the rules; DAMM: LP handover refused |
 | 4 | badMint | a mint authority, a freeze authority, or an extension that is not metadata |
-| 5 | badVault | a token account the authority must hold is not plain, empty, or its own (also the wSOL account) |
+| 5 | badVault | a token account the authority must hold is not plain, empty, or its own (also the wSOL account); after the calls, a vault has a delegate or a close authority, or is not the authority's |
 | 6 | authSigned | the authority signed |
 | 7 | notNow | not open at this time or in this state |
 | 8 | tooSmall | a contribution under the minimum |
-| 9 | wrongQuote | a SOL instruction on a USDC launch, or the reverse; another quote mint |
+| 9 | wrongQuote | a SOL instruction on a USDC launch, or the reverse; another quote mint; AnnounceUsdc on a mainnet build |
 | 10 | wrongDest | a payment to (or a transfer from) a token account that is not the payee's (payer's) |
 | 11 | venue | a venue account or fee destination is not the build's, or the pool is not fresh |
 | 12 | remainder | the venue took less than offered, beyond the dust (1 part in 100,000) |
@@ -273,7 +280,7 @@ Custom codes (`InstructionError::Custom(n)`):
 | 14 | supply | the vault does not hold the whole supply after Announce |
 | 15 | moved | a call did not move exactly what was asked |
 | 16 | badTable | the allocation table: an unknown kind, not the whole supply, team > 10%, no presale or pool tokens |
-| 17 | notFrozen | the protocol program can be upgraded, or is not the pinned one |
+| 17 | notFrozen | (Announce, Finalize) the protocol program is not the upgradeable loader's, can be upgraded, or is not the pinned one |
 | 18 | wrongHash | the protocol program's bytes are not the pinned ones |
 | 19 | badDest | a protocol account is not its destination's |
 | 20 | counters | the launch's counters would pay back more than it holds |

@@ -18,8 +18,10 @@ SOLANA ?= $(HOME)/.local/share/solana/install/releases/4.3.0/solana-release/bin/
 RPC ?= https://solana-rpc.publicnode.com
 VENUES = amm cpmm damm
 BUILDS = $(addprefix build/lean_launch_,$(addsuffix .so,$(VENUES) $(addsuffix _devnet,$(VENUES))))
+# the test builds (LiteSVM only, never deployed): the mainnet builds with USDC launches on
+TESTS = $(addprefix build/lean_launch_,$(addsuffix _test.so,$(VENUES)))
 
-all: $(BUILDS)
+all: $(BUILDS) $(TESTS)
 
 build/lean_launch_%.so: LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain
 	$(RUN) $(LAKE) build LeanLaunch.Program
@@ -33,6 +35,9 @@ entry_damm = entrypointDamm
 entry_amm_devnet = entrypointAmmDevnet
 entry_cpmm_devnet = entrypointCpmmDevnet
 entry_damm_devnet = entrypointDammDevnet
+entry_amm_test = entrypointAmmTest
+entry_cpmm_test = entrypointCpmmTest
+entry_damm_test = entrypointDammTest
 
 venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so
 tests/fixtures/raydium_cpmm.so:

@@ -20,6 +20,7 @@ use {
 
 mod chain;
 mod venues;
+mod redteam;
 use chain::*;
 use venues::*;
 
@@ -175,6 +176,8 @@ pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
     d.extend_from_slice(&seeds);
     let mut a = vec![ws(l.key), rs(l.launcher.pubkey()), w(l.launcher_tok), w(l.vault), ro(l.mint), ro(l.auth), ro(l.tprog), ro(l.team.pubkey())];
     if l.quote == 1 { a.push(w(l.qvault)); a.push(ro(USDC)); }
+    // with a protocol, its program and program-data accounts (Announce checks it is frozen and of the pinned bytes)
+    if let Some(x) = &x { a.push(ro(x.prog)); a.push(ro(x.pdata)); }
     Instruction { program_id: c.prog, accounts: a, data: d }
 }
 pub fn announce(c: &mut Chain, l: &Launch) -> Result<(), String> {
@@ -270,9 +273,13 @@ fn main() {
         b
     };
     let mut r = Report { passed: 0, failed: 0 };
-    let builds = [(Venue::Amm, read("amm")), (Venue::Cpmm, read("cpmm")), (Venue::Damm, read("damm"))];
-    for (v, so) in &builds { println!("lean_launch_{v:?}.so: {} bytes", so.len()); }
+    // the suite runs on the test builds (the mainnet builds with USDC launches on); the mainnet builds themselves
+    // run every SOL path below, and refuse USDC launches
+    let builds = [(Venue::Amm, read("amm_test")), (Venue::Cpmm, read("cpmm_test")), (Venue::Damm, read("damm_test"))];
+    let mains = [(Venue::Amm, read("amm")), (Venue::Cpmm, read("cpmm")), (Venue::Damm, read("damm"))];
+    for (v, so) in &mains { println!("lean_launch_{v:?}.so: {} bytes", so.len()); }
     let only = std::env::var("ONLY").unwrap_or_default();
+    if only.is_empty() || only == "redteam" { redteam::run(&mut r, &root, &builds); }
     let mut c = Chain::new(&builds[1].1, Venue::Cpmm, &root);
     if only.is_empty() || only == "announce" { announce_tests(&mut r, &mut c); table_tests(&mut r, &mut c); devnet_notice(&mut r, &read("cpmm_devnet"), &root); }
     if only.is_empty() || only == "cost" { hash_cost(&mut r, &builds[0].1, &root); }
@@ -289,6 +296,19 @@ fn main() {
         for q in [0u8, 1] {
             let mut c = Chain::new(so, *v, &root);
             protocol_tests(&mut r, &mut c, q);
+        }
+    }
+    // the mainnet builds: a whole SOL launch and a SOL launch handing over to a protocol on each venue; no USDC
+    if only.is_empty() || only == "mainnet" {
+        for (v, so) in &mains {
+            let mut c = Chain::new(so, *v, &root);
+            venue_flow(&mut r, &mut c, 0);
+            let mut c = Chain::new(so, *v, &root);
+            protocol_tests(&mut r, &mut c, 0);
+            let mut c = Chain::new(so, *v, &root);
+            let p = params(&c, 100 * 1_000_000, 200 * 1_000_000, 1_000_000_000, 0);
+            let l = prepare(&mut c, 1, Tok::Spl, p);
+            r.refused(&format!("{v:?} mainnet build: a USDC launch is refused (the treasury has no USDC account it can spend)"), announce(&mut c, &l), &custom(WRONG_QUOTE));
         }
     }
     // the devnet builds (what is deployed first): a whole SOL launch with the devnet addresses (CPMM's devnet
@@ -986,21 +1006,25 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     for u in &us { r.ok(&format!("{name}: a contributor claims after the handover"), claim(c, &l, u)); }
     let _ = &mut us;
     // a protocol that is not frozen: Finalize never goes through, nothing is handed over, refunds open at the deadline
+    // a protocol that can still be upgraded, or whose bytes are not the pinned ones, is refused at Announce already
+    let mut p = params(c, 50 * unit, 100 * unit, 400_000_000_000_000, 0);
+    p.bps = 6000; p.tpool = (p.tp as u128 * 6000 / 10000) as u64;
     let mut y = make_protocol(c, 10_000, Some(Address::new_unique()));
     y.tokens = 1_000_000_000;
-    let l = proto_launch(c, q, y.clone(), 6000, unit);
-    c.set_time(l.p.start);
-    let mut u = contributor(c, &l);
-    contribute(c, &l, &mut u, 60 * unit).unwrap();
-    c.set_time(l.p.end + 1);
-    r.refused(&format!("{name}: an upgradeable protocol: Finalize is refused"), finalize(c, &l, &FinOpts::default()), &custom(17));
-    r.eq(&format!("{name}: nothing reached the protocol's destination before Finalize"), (proto_tok_balance(c, &l), c.lamports(&y.dest)), (0, 0));
-    c.set_time(l.p.end + 172_800);
-    let b = qbal(c, &l, &u);
-    r.ok(&format!("{name}: after the deadline the contributor is refunded"), refund(c, &l, &u));
-    r.eq(&format!("{name}: the whole amount back"), qbal(c, &l, &u) - b, 60 * unit + if q == 0 { rent(RECEIPT_SIZE) } else { 0 });
-    r.ok(&format!("{name}: the launcher reclaims the supply, the protocol's allocation with it"), reclaim(c, &l));
-    r.eq(&format!("{name}: the whole supply is back with the launcher"), c.balance(&l.launcher_tok), l.supply());
+    let l = prepare_with(c, q, Tok::Spl, p, Some(y.clone()));
+    r.refused(&format!("{name}: Announce refuses an upgradeable protocol"), announce(c, &l), &custom(17));
+    let mut y = make_protocol(c, 10_000, None);
+    y.tokens = 1_000_000_000;
+    y.hash[0] ^= 1;
+    let l = prepare_with(c, q, Tok::Spl, p, Some(y.clone()));
+    r.refused(&format!("{name}: Announce refuses a protocol whose bytes are not the pinned ones"), announce(c, &l), &custom(18));
+    let y = make_protocol(c, 10_000, None);
+    let mut l = prepare_with(c, q, Tok::Spl, p, Some(y.clone()));
+    let mut ix = announce_ix(c, &l);
+    let n = ix.accounts.len();
+    ix.accounts.truncate(n - 2);
+    l.proto = None;
+    r.refused(&format!("{name}: Announce of a launch pinning a protocol refuses to go without the protocol's accounts"), send_announce(c, &l, ix), "NotEnoughAccountKeys");
 }
 
 /// What the destination's quote token account holds (USDC launches).

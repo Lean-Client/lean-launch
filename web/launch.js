@@ -13,6 +13,7 @@ export const ATA = P('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 export const NATIVE_MINT = P('So11111111111111111111111111111111111111112');
 export const RENT_SYSVAR = P('SysvarRent111111111111111111111111111111111');
 export const COMPUTE_BUDGET = P('ComputeBudget111111111111111111111111111111');
+export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
 
 export const LAUNCH_SIZE = 600, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
 export const ANNOUNCED = 1, FINALIZED = 2, RECLAIMED = 3;
@@ -25,8 +26,10 @@ export const LEND = 1000000000n;
 export const NETS = {
   mainnet: {
     notice: 86400n, window: 172800n, usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-    treasury: '8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A', buyback: '2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4',
-    treasuryUsdc: 'zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k', buybackUsdc: 'APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf',
+    // the fee: two configs of the frozen lean-proofs treasury program; no USDC launches (usdcLaunches false: the
+    // treasury has no USDC account it can spend), so no USDC fee accounts
+    treasury: 'Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M', buyback: 'Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi',
+    treasuryUsdc: '11111111111111111111111111111111', buybackUsdc: '11111111111111111111111111111111', usdcLaunches: false,
     amm: 'BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', cpmm: 'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C',
     cpmmConfig: 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', cpmmAuth: 'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',
     cpmmFee: 'DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
@@ -34,8 +37,8 @@ export const NETS = {
   },
   devnet: {
     notice: 60n, window: 600n, usdc: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
-    treasury: '9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', buyback: 'G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65',
-    treasuryUsdc: 'GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', buybackUsdc: '93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC',
+    treasury: '9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', buyback: 'Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG',
+    treasuryUsdc: 'GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', buybackUsdc: 'AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD', usdcLaunches: true,
     amm: 'HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', cpmm: 'DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb',
     cpmmConfig: '5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy', cpmmAuth: 'CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq',
     cpmmFee: '3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
@@ -54,12 +57,12 @@ export const ALTS = { mainnet: null, devnet: null };
 export const ERRORS = {
   1: 'an account is not this launch\'s', 2: 'the receipt is another contributor\'s, or not open',
   3: 'the terms are out of the rules', 4: 'the mint has a mint or freeze authority, or an extension other than metadata',
-  5: 'a token account the launch must hold is not plain, empty or its own', 6: 'the launch\'s authority signed',
+  5: 'a token account the launch must hold is not plain, empty or its own, or (after the calls) a vault has a delegate or close authority', 6: 'the launch\'s authority signed',
   7: 'not open at this time or in this state', 8: 'under the minimum contribution (0.01 SOL, 1 USDC)',
-  9: 'the other quote currency', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
+  9: 'the other quote currency, or a USDC launch on a build that takes none (mainnet)', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
   12: 'the venue took less than offered', 13: 'the LP is not burned or the position not locked', 14: 'the vault does not hold the whole supply',
   15: 'a call did not move exactly what was asked', 16: 'the allocation table is not the whole supply, or the team gets over 10%',
-  17: 'the protocol program is upgradeable or not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
+  17: 'the protocol program is not the upgradeable loader\'s, can still be upgraded, or is not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
   19: 'a protocol account is not its destination\'s', 20: 'the counters would pay back more than the launch holds',
 };
 
@@ -184,7 +187,9 @@ export const createAccount = ({ from, account, space, program, lamports }) =>
 export const computeBudget = (units = 1400000, heap = 262144) => [ix(COMPUTE_BUDGET, [], u8(1), uN(heap, 4)), ix(COMPUTE_BUDGET, [], u8(2), uN(units, 4))];
 
 /** Announce. `table`: up to six [kind, amount]; `protocol`: { program, hash (32 bytes), seed (≤ 32 bytes), bump,
- * mintMode, lpMode } or null. The vault and the USDC quote vault default to the authority's associated accounts. */
+ * mintMode, lpMode, programData? } or null (the program must be the upgradeable loader's, frozen, of those bytes:
+ * Announce checks it). The vault and the USDC quote vault default to the authority's associated accounts. A launch
+ * with no team share may name the launcher as `team`. */
 export function announce(a) {
   const [auth, bump] = authority(a.launch, a.program);
   const tp = P(a.tokenProgram ?? TOKEN), x = a.protocol;
@@ -197,8 +202,11 @@ export function announce(a) {
     ...table.map(([k, n]) => concat(u8(k), u64(n))), x ? P(x.program).toBytes() : new Uint8Array(32), x ? Uint8Array.from(x.hash) : new Uint8Array(32), seed);
   const keys = [[a.launch, 1, 1], [a.launcher, 1, 0], [a.launcherToken, 0, 1], [vault, 0, 1], [a.mint, 0, 0], [auth, 0, 0], [tp, 0, 0], [a.team, 0, 0]];
   if (a.quote) keys.push([a.quoteVault ?? ata(auth, a.usdc), 0, 1], [a.usdc, 0, 0]);
+  if (x) keys.push([x.program, 0, 0], [x.programData ?? programData(x.program), 0, 0]);
   return ix(a.program, keys, data);
 }
+/** The program-data account of an upgradeable program. */
+export const programData = (program) => pda([program], LOADER_UPG);
 const authOf = (L, program) => PublicKey.createProgramAddressSync([enc.encode('auth'), L.key.toBytes(), Uint8Array.of(L.bump)], P(program));
 /** Contribute `amount` (SOL: lamports; USDC: base units from `contributorUsdc`). A new receipt signs. */
 export const contribute = ({ program, L, receipt, contributor, amount, newReceipt = false, contributorUsdc, usdc }) =>
@@ -302,8 +310,8 @@ export function ammPrepare({ program, net, L, payer, pool, lpMint, rent, tokenPr
 
 /** The fixed addresses of the cluster's builds, which a Finalize names: with them in a lookup table, every venue's
  * Finalize (with a protocol, its prelude and the compute budget) fits a transaction. */
-export const altAddresses = (net) => [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, net.usdc, net.treasury, net.buyback,
-  net.treasuryUsdc, net.buybackUsdc, net.amm, net.cpmm, net.cpmmConfig, net.cpmmAuth, net.cpmmFee, net.damm, net.dammAuth, net.dammEvent].map(P);
+export const altAddresses = (net) => [...new Set([TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, net.usdc, net.treasury, net.buyback,
+  net.treasuryUsdc, net.buybackUsdc, net.amm, net.cpmm, net.cpmmConfig, net.cpmmAuth, net.cpmmFee, net.damm, net.dammAuth, net.dammEvent].map(String))].map(P);
 /** Make, fill and freeze the lookup table (three transactions: create, extend, freeze one slot later). Anyone may
  * make one; a page uses the cluster's (`ALTS`) after checking it holds exactly `altAddresses(net)` and is frozen.
  * A table only shortens the message: the accounts are the same, and the program checks each of them. */

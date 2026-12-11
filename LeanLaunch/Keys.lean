@@ -1,6 +1,5 @@
 /-! The addresses the builds pin, as the four little-endian words a key is compared by (written by
-`node scripts/keys.mjs`; do not edit). PLACEHOLDER entries are sha256 of a label: they must be replaced before a
-build is deployed (README, "Before devnet"). -/
+`node scripts/keys.mjs`; do not edit). -/
 
 namespace LeanLaunch.Keys
 
@@ -47,21 +46,25 @@ abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1
 abbrev ammMain : W := (0x05bb8dd593beb19e, 0x0cddb5bbe239ce53, 0xb79462a9838ae9fe, 0x6f379c4287b212af)
 /-- the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
 abbrev ammDev : W := (0xc7f3dd76b6595df6, 0x853f75368635bb81, 0xe6042fb9679438d7, 0xed0607919f5c430c)
-/-- PLACEHOLDER: the treasury share of SOL fees, mainnet: `8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A` -/
-abbrev treasuryMain : W := (0xd76f362f4584a26e, 0xc940a7eea92ea4e9, 0x0940411e58a2c486, 0x51e2850c622d1892)
-/-- PLACEHOLDER: the treasury config (fee vault its Buyback spends), mainnet: `2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4` -/
-abbrev buybackMain : W := (0xcd1d927f24584716, 0xea1a0e52a572a038, 0xe485e2e9ea63703f, 0x5f6dd4a0a8c153d1)
-/-- PLACEHOLDER: the treasury share of USDC fees (token account), mainnet: `zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k` -/
-abbrev treasuryUsdcMain : W := (0xa9c047e5a67bd80e, 0x10a03fe9a7b050d7, 0x5a50eae0dee71f8d, 0x653d8223c133a25e)
-/-- PLACEHOLDER: the buyback share of USDC fees (token account), mainnet: `APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf` -/
-abbrev buybackUsdcMain : W := (0x8908fbb135ef748b, 0xdefb39c33554216b, 0xe450f403ba1ea9bc, 0xf4e6c6023d4df07f)
+/-- the treasury share of SOL fees, mainnet: the lean-proofs treasury program's "treasury" config (its fee vault; keypair ~/.config/lean-launch/mainnet/treasury-config.json; DEPLOY.md): `Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M` -/
+abbrev treasuryMain : W := (0xeab264ec906c59dd, 0x3c98eda4b91dcfd6, 0x9d9e8d148b2f1e6c, 0x12eebe45f57fe0ff)
+/-- the buyback share of SOL fees, mainnet: the treasury program's "buyback" config (its fee vault; keypair ~/.config/lean-launch/mainnet/buyback-config.json): `Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi` -/
+abbrev buybackMain : W := (0x071f96a0f2c1aed9, 0xc359ecc797541fd7, 0x9a38cd04cb6d387d, 0x0bf0a763eac44bcb)
+/-- none: the mainnet builds take no USDC launch (the treasury program has no USDC account it can spend): `11111111111111111111111111111111` -/
+abbrev treasuryUsdcMain : W := (0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000)
+/-- none: the mainnet builds take no USDC launch: `11111111111111111111111111111111` -/
+abbrev buybackUsdcMain : W := (0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000)
+/-- the test builds' (LiteSVM only) treasury share of USDC fees: `zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k` -/
+abbrev treasuryUsdcTest : W := (0xa9c047e5a67bd80e, 0x10a03fe9a7b050d7, 0x5a50eae0dee71f8d, 0x653d8223c133a25e)
+/-- the test builds' buyback share of USDC fees: `APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf` -/
+abbrev buybackUsdcTest : W := (0x8908fbb135ef748b, 0xdefb39c33554216b, 0xe450f403ba1ea9bc, 0xf4e6c6023d4df07f)
 /-- the treasury admin, devnet (lean-proofs devnet.json): `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4` -/
 abbrev treasuryDev : W := (0xc7a4da86490e6a80, 0x2e3358f241901d12, 0x34eb8a9550c8e970, 0xa18c7d8b57c1a828)
-/-- the treasury config (fee vault), devnet: `G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65` -/
-abbrev buybackDev : W := (0x5456b9fbe660dc03, 0xa3dc9b69e8826e62, 0x84a97781fc71ac39, 0xca3e0eaafed648c0)
+/-- the treasury config (fee vault), devnet (the lean-proofs devnet treasury CBGzvsv8…): `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` -/
+abbrev buybackDev : W := (0xb192dcc91bdaa3e9, 0x5faa7a2354d2a5c4, 0xd467703fc073f44a, 0xed714d6bfb7ee1c8)
 /-- the treasury share of USDC fees, devnet: the treasury admin's associated USDC account: `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL` -/
 abbrev treasuryUsdcDev : W := (0x20eb1b0aad9d4cec, 0x63a16f081295bd2d, 0xa22c0d191a17daca, 0xbb07a0c5702aaf29)
-/-- the buyback share of USDC fees, devnet: the treasury authority's (8aAhqKyf…) associated USDC account: `93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC` -/
-abbrev buybackUsdcDev : W := (0x0632e31b0bbb9977, 0xbee04614ac4c7f88, 0x1f96f5e02e9755d1, 0xb987b7cce1d36269)
+/-- the buyback share of USDC fees, devnet: the treasury authority's (Fx5djnXx…) associated USDC account: `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` -/
+abbrev buybackUsdcDev : W := (0x3e761e5410291488, 0x0ecb2f64b433c3ad, 0x2c5b9c35abdcd976, 0xf0a237883d78c500)
 
 end LeanLaunch.Keys

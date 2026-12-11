@@ -1,6 +1,7 @@
 .lake/
 build/*
 !build/*.so
+build/*_test.so
 !build/SHA256SUMS
 !build/test.log
 tests/target/

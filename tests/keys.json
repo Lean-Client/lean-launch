@@ -19,12 +19,14 @@
  "dammEvent": "3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet",
  "ammMain": "BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN",
  "ammDev": "HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ",
- "treasuryMain": "8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A",
- "buybackMain": "2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4",
- "treasuryUsdcMain": "zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k",
- "buybackUsdcMain": "APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf",
+ "treasuryMain": "Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M",
+ "buybackMain": "Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi",
+ "treasuryUsdcMain": "11111111111111111111111111111111",
+ "buybackUsdcMain": "11111111111111111111111111111111",
+ "treasuryUsdcTest": "zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k",
+ "buybackUsdcTest": "APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf",
  "treasuryDev": "9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4",
- "buybackDev": "G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65",
+ "buybackDev": "Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG",
  "treasuryUsdcDev": "GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL",
- "buybackUsdcDev": "93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC"
+ "buybackUsdcDev": "AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD"
 }

@@ -1,7 +1,6 @@
 // node scripts/keys.mjs: writes LeanLaunch/Keys.lean, the addresses the builds pin, as the four little-endian
-// words lean-svm compares. Placeholders (fee destinations not yet made, the frozen Lean AMM not yet deployed) are
-// sha256 of a label: nobody holds a key for them, so they must be replaced before a build is deployed.
-import { createHash } from 'node:crypto';
+// words lean-svm compares. Every entry is a real address (or, for the mainnet USDC fee accounts, which no build
+// uses, the zero key): there are no placeholders.
 import { writeFileSync } from 'node:fs';
 const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(s) {
@@ -11,7 +10,6 @@ function b58(s) {
   if (out.length !== 32) throw new Error(`${s}: ${out.length} bytes`); return Buffer.from(out);
 }
 const enc = (b) => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let s = ''; while (n > 0n) { s = A[Number(n % 58n)] + s; n /= 58n; } for (const x of b) { if (x === 0) s = '1' + s; else break; } return s; };
-const ph = (label) => createHash('sha256').update('lean-launch placeholder: ' + label).digest();
 const K = {
   // [name, address or Buffer, comment]
   nativeMint: ['So11111111111111111111111111111111111111112', 'the native mint (wrapped SOL)'],
@@ -34,18 +32,19 @@ const K = {
   dammEvent: ['3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet', 'DAMM v2 event authority ["__event_authority"]'],
   ammMain: ['BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', 'the frozen Lean AMM, mainnet (its program keypair: ~/.config/lean-launch/mainnet/lean_amm.json; DEPLOY.md)'],
   ammDev: ['HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', 'the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md)'],
-  treasuryMain: [ph('treasury sol, mainnet'), 'PLACEHOLDER: the treasury share of SOL fees, mainnet'],
-  buybackMain: [ph('buyback pot, mainnet'), 'PLACEHOLDER: the treasury config (fee vault its Buyback spends), mainnet'],
-  treasuryUsdcMain: [ph('treasury usdc, mainnet'), 'PLACEHOLDER: the treasury share of USDC fees (token account), mainnet'],
-  buybackUsdcMain: [ph('buyback usdc, mainnet'), 'PLACEHOLDER: the buyback share of USDC fees (token account), mainnet'],
+  treasuryMain: ['Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M', 'the treasury share of SOL fees, mainnet: the lean-proofs treasury program\'s "treasury" config (its fee vault; keypair ~/.config/lean-launch/mainnet/treasury-config.json; DEPLOY.md)'],
+  buybackMain: ['Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi', 'the buyback share of SOL fees, mainnet: the treasury program\'s "buyback" config (its fee vault; keypair ~/.config/lean-launch/mainnet/buyback-config.json)'],
+  treasuryUsdcMain: ['11111111111111111111111111111111', 'none: the mainnet builds take no USDC launch (the treasury program has no USDC account it can spend)'],
+  buybackUsdcMain: ['11111111111111111111111111111111', 'none: the mainnet builds take no USDC launch'],
+  treasuryUsdcTest: ['zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k', 'the test builds\' (LiteSVM only) treasury share of USDC fees'],
+  buybackUsdcTest: ['APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf', 'the test builds\' buyback share of USDC fees'],
   treasuryDev: ['9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', 'the treasury admin, devnet (lean-proofs devnet.json)'],
-  buybackDev: ['G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65', 'the treasury config (fee vault), devnet'],
+  buybackDev: ['Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG', 'the treasury config (fee vault), devnet (the lean-proofs devnet treasury CBGzvsv8…)'],
   treasuryUsdcDev: ['GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', 'the treasury share of USDC fees, devnet: the treasury admin\'s associated USDC account'],
-  buybackUsdcDev: ['93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC', 'the buyback share of USDC fees, devnet: the treasury authority\'s (8aAhqKyf…) associated USDC account'],
+  buybackUsdcDev: ['AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD', 'the buyback share of USDC fees, devnet: the treasury authority\'s (Fx5djnXx…) associated USDC account'],
 };
 let out = `/-! The addresses the builds pin, as the four little-endian words a key is compared by (written by
-\`node scripts/keys.mjs\`; do not edit). PLACEHOLDER entries are sha256 of a label: they must be replaced before a
-build is deployed (README, "Before devnet"). -/
+\`node scripts/keys.mjs\`; do not edit). -/
 
 namespace LeanLaunch.Keys
 

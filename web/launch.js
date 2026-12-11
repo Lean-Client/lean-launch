@@ -59,7 +59,7 @@ export const PROGRAM_IDS = {
   devnet: { amm: '9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J', cpmm: '6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP', damm: 'EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg' },
 };
 /** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
-export const ALTS = { mainnet: null, devnet: '9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU' };
+export const ALTS = { mainnet: 'AJEm4911Hhezf2i7rL9jGZp4gGdG8nP2QdyWmhbfVXzX', devnet: '9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU' };
 
 /** The program's custom errors. */
 export const ERRORS = {

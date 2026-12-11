@@ -172,8 +172,7 @@ tried here.
 ## 4. Mainnet
 
 **Not before:** (a) counsel's review of the product (DESIGN.md §10.1); (b) devnet §3 done (done: devnet.json, the
-fourth deployment); (c) the owner's approval of the builds below. Nothing in this section has been run: no mainnet
-transaction has been sent.
+fourth deployment); (c) the owner's approval of the builds below. Done 2026-12-11 on the owner's approval: see §4.8.
 
 **4.0 The fee addresses and the builds (done 2026-12-11).** The owner's two addresses, compiled into the mainnet
 builds (`scripts/keys.mjs` `MAINNET`, `LeanLaunch/Keys.lean`, `tests/keys.json`, `web/launch.js` `NETS.mainnet`):
@@ -307,6 +306,27 @@ for `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`: at least 0.001 SOL each (0.0
 **4.6 Publish:** put `T` in `web/launch.js` `ALTS.mainnet` (the page checks it with `altOk`), commit, recopy
 `web/launch.js` into the site with the values of §4.7, and only then open mainnet launches on the page.
 
+### 4.8 Done (2026-12-11, from `owner-deployer.json`, through Helius)
+
+| Program | Id | Deploy signature | Check |
+|---|---|---|---|
+| Lean AMM copy | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` | `64kNCfNfTogodyrboX62qsAHr65CBe9dJmrLWGvVxQvNjoBw1ybyfuYYjq88JJk9FVztusTNKr5rCLYupyBzBNrP` | Authority none, 22,408 bytes, dump = build (c4f6e7e8…) |
+| cpmm | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `2fMi1mmKnrFXofwedvp2xbjAzyLpK8o8Ez6wYHa5ZJ1ccDuYTauc7BVyB6yomDPpQzbjpChPyHy5XNcfA7T9Gimu` | Authority none, 60,160 bytes, dump = build (de5d2581…) |
+| damm | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` | `5yaB9u9DmXk9uCtpXcu1mBiP7UiEJFyKmPeJxb1ZXjALgH95cjcoGJNLuKFm3cip7y1SR713Sk3cYzsQ8q6tHxNz` | Authority none, 58,680 bytes, dump = build (bc7c0a4f…) |
+| amm | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `2mmGJKzY5tSZbqHAMmrmfjiTApXYypFkviDEHExJMpzdCif7RM7AgkwxQt7zjkYKXshQvi3U6K2L7BdMTYnQ3erK` | Authority none, 58,152 bytes, dump = build (7ac18294…) |
+
+Lookup table `AJEm4911Hhezf2i7rL9jGZp4gGdG8nP2QdyWmhbfVXzX`: created (`5MuY267N…`), extended with the 17 addresses
+(`NkNq56Xa…`), frozen (`r79ffyMb…`); authority none; `altOk` true against mainnet.
+
+Two things that differ from §4.2–4.4 as written:
+- `program deploy --use-rpc` lost buffer writes once on mainnet (the first cpmm buffer differed from the build in
+  24,768 bytes and the deploy failed; the buffer was closed, its rent back). The launch programs were then each written
+  with `program write-buffer --buffer <a keypair kept in mainnet/buffers/>`, the buffer dumped and compared with the
+  build byte for byte (rewritten until equal), and only then `program deploy --final --buffer <it>`.
+- `address-lookup-table create` from the CLI fails under Alpenglow: processed, confirmed and finalized are the same
+  slot, which the SlotHashes sysvar does not list yet ("is not a recent slot"). The table was made with web3.js and a
+  slot read from SlotHashes itself.
+
 ### 4.7 Site config (for the site agent)
 
 `web/config.js` `launches["mainnet-beta"]` (proofs.leanclient.app), to set once §4.2–4.4 pass; `alt` is the table
@@ -316,7 +336,7 @@ for `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`: at least 0.001 SOL each (0.0
     "mainnet-beta": { amm: { program: "3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG", build: "7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449", size: 58152 },
       cpmm: { program: "AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt", build: "de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75", size: 60160 },
       damm: { program: "3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx", build: "bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344", size: 58680 },
-      alt: "<T: the frozen mainnet lookup table, §4.4>" },
+      alt: "AJEm4911Hhezf2i7rL9jGZp4gGdG8nP2QdyWmhbfVXzX" },
 ```
 
 With it, the frozen Lean AMM copy the AMM build pins: `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` (sha256

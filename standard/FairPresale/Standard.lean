@@ -480,7 +480,9 @@ accounts of the destination the launch recorded (derived from that program, F5):
 account the destination holds; exactly its share of the raise (`used − fee − pool's share`: SOL to the destination's
 lamports, USDC to a token account it holds); the mint authority, if the launch held it (mode 1); and the LP, if
 the launch hands it over (mode 1), into a token account the destination holds of the LP mint that the pool the launch
-records (the venue's, `venue`) names at `lpOff`, which then holds the mint's whole supply: every LP token there is. -/
+records (the venue's, `venue`) names at `lpOff`, which then holds more than before (than nothing, if it was not yet a
+token account: the step may make it, and the runtime does not let a program read past an account's data) and the
+mint's whole supply: every LP token there is. -/
 def H1.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l → Declared A s l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
@@ -496,7 +498,8 @@ def H1.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : L
     (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = dest ∧ tokenAmount s' q = tokenAmount s q + pq) ∧
     (byte s l A.mintModeAt ≠ 0 → ∃ m ∈ as, keyOf s m = keyAt s l A.mintAt ∧ MintAuthority s' m (some dest)) ∧
     (byte s l A.lpModeAt ≠ 0 → ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = dest ∧ tokenMint s' t = keyOf s m ∧
-      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
+      82 ≤ dataLen s' m ∧ (if 72 ≤ dataLen s t then tokenAmount s t else 0) < tokenAmount s' t ∧
+      tokenAmount s' t = supplyOf s' m ∧
       ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧ keyAt s' pl lpOff = keyOf s m)
 
 def H1 (venue : Key) (lpOff : UInt64) : Prop :=

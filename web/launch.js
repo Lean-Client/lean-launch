@@ -56,7 +56,7 @@ export const NETS = {
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
 export const PROGRAM_IDS = {
   mainnet: { amm: '3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG', cpmm: 'AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt', damm: '3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx' },
-  devnet: { amm: '314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ', cpmm: 'BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT', damm: '7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s' },
+  devnet: { amm: '2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg', cpmm: 'BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD', damm: 'GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd' },
 };
 /** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
 export const ALTS = { mainnet: null, devnet: '9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU' };

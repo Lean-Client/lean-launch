@@ -2,8 +2,9 @@
 // Lean Launch end to end on devnet through web/launch.js, with test tokens and fresh test wallets the devnet deployer
 // funds. Scenarios: amm, cpmm, damm (a SOL launch over its hard cap, finalized by a third party: the fee, the pool at
 // the presale price, the LP burned or the position locked, claims with the excess back, a team claim during the vest;
-// `team=0` for no team share), refund-<venue> (soft cap missed: refunds, then Reclaim), proto-amm (a protocol pinned:
-// a frozen devnet program gets its tokens, quote, the mint authority and the LP), usdc-<venue> (AnnounceUsdc, then
+// `team=0` for no team share), refund-<venue> (soft cap missed: refunds, then Reclaim), proto-amm, proto-cpmm (a
+// protocol pinned: a frozen devnet program gets its tokens, quote, the mint authority and the LP; on CPMM the LP account
+// is made inside the Finalize), usdc-<venue> (AnnounceUsdc, then
 // Reclaim before the window), usdcfull-<venue> (a USDC launch over its hard cap), bounds (Announce refuses t_presale <
 // 10^6, t_pool < 10^4, a window opening or lasting over 30 days, on each build; at the bounds it passes, simulated).
 // The RPC is HELIUS_DEVNET_RPC_URL (it holds a key: never printed or logged; every line written is scrubbed of it).
@@ -55,7 +56,7 @@ async function send(label, ixs, signers = [], payer = deployer) {
     try { res = await retry(() => c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed')); }
     catch (e) { if (attempt < 3 && /expired|block height/i.test(String(e))) { log(`[${label}] ${sig} expired, resending`); continue; } throw e; }
     if (res.value.err) {
-      const t = await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }));
+      const t = await txOf(sig);
       log(`[${label}] ${sig} FAILED ${JSON.stringify(res.value.err)}`); log((t?.meta?.logMessages ?? []).map((x) => '    ' + x).join('\n'));
       throw new Error(`${label} failed: ${sig}`);
     }
@@ -65,6 +66,8 @@ async function send(label, ixs, signers = [], payer = deployer) {
 }
 
 // ---------------------------------------------------------------- chain reads
+/** A landed transaction (the RPC may answer null for a moment after confirming it). */
+const txOf = async (sig) => { for (let i = 0; ; i++) { const t = await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' })); if (t || i >= 20) return t; await sleep(1500); } };
 const info = (k) => retry(() => c.getAccountInfo(new PublicKey(k), 'confirmed'));
 const lamports = async (k) => B((await info(k))?.lamports ?? 0);
 const tokenAmount = async (k) => { const a = await info(k); return a ? Buffer.from(a.data).readBigUInt64LE(64) : 0n; };
@@ -189,7 +192,7 @@ async function finalize(S, { lend = 0n } = {}) {
   // rent and pool fee (the lamports the venue's accounts and its fee receiver gained); it gained nothing, the dust
   // included; the authority and the wSOL account are left with nothing
   {
-    const t = await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }));
+    const t = await txOf(sig);
     const keys = t.transaction.message.getAccountKeys({ accountKeysFromLookups: t.meta.loadedAddresses }).keySegments().flat().map(String);
     const delta = (k) => { const i = keys.indexOf(String(k)); return i < 0 ? 0n : B(t.meta.postBalances[i]) - B(t.meta.preBalances[i]); };
     const known = new Set([deployer.publicKey, S.launch, tk, bk, S.auth, wsol.publicKey, ...(Lr.protocol ? [Lr.protocol.destination] : [])].map(String));
@@ -251,7 +254,7 @@ async function teamClaim(S, wait = 20n) {
   await waitUntil(Lr.opened + wait, `${S.tag} part of the vest`);
   const tt = L.ata(S.teamW.publicKey, Lr.mint);
   const sig = await send(`${S.tag} TeamClaim`, [ataIx(S.teamW.publicKey, Lr.mint), L.teamClaim({ program: S.program, L: Lr, teamToken: tt })]);
-  const bt = B((await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }))).blockTime);
+  const bt = B((await txOf(sig)).blockTime);
   Lr = await launchOf(S.launch);
   const got = await tokenAmount(tt);
   // what vests at the transaction's time, give or take the gap between its block time and the Clock sysvar
@@ -404,7 +407,7 @@ async function protoCase(venue, programKey, file) {
   await closeLauncherAta(S);
   await send(`${tag} the destination's token account`, [ataIx(dest, S.mint)]);
   const cs = await contribute(S, [SOLx(0.01), SOLx(0.01)]);
-  await finalize(S);
+  await finalize(S, { lend: venue === 'cpmm' ? SOLx(0.25) : 0n });
   await claims(S, cs);
   await sweep(cs.map((x) => x.w));
 }
@@ -432,7 +435,7 @@ for (const s of process.argv.slice(2)) {
   else if (name === 'swap') { const [pool, n] = arg.split(':'); await swapForUsdc(pool, B(n)); }
   else if (name.startsWith('refund-')) await refundCase(name.slice(7));
   else if (name === 'bounds') await bounds();
-  else if (name === 'proto-amm') await protoCase('amm', ids.damm, new URL('../build/lean_launch_damm_devnet.so', import.meta.url));
+  else if (name === 'proto-amm' || name === 'proto-cpmm') await protoCase(name.slice(6), ids.damm, new URL('../build/lean_launch_damm_devnet.so', import.meta.url));
   else if (name.startsWith('usdc-')) await usdcCase(name.slice(5));
   else if (name === 'teamclaim') { const [launch, venue, team] = arg.split(':'); await teamClaim({ tag: `${venue}-a`, launch: new PublicKey(launch), program: ids[venue], teamW: { publicKey: new PublicKey(team) } }); }
   else if (name === 'sweep') await sweep(readdirSync(WDIR).filter((f) => f.endsWith('.json')).map((f) => load(`${WDIR}/${f}`)));

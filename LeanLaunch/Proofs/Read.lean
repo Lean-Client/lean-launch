@@ -184,6 +184,10 @@ theorem requireDistinct_keyOf {a b : AccountView} {err : UInt64} {s s' : SvmStat
 @[simp] theorem dataLen_apply (acc : UInt64) (s : SvmState) :
     AccountView.dataLen acc s = .ok (s.readU64 (acc + 80)) s := rfl
 
+theorem heldOr0_apply (acc : UInt64) (s : SvmState) :
+    heldOr0 acc s = .ok (if 72 ≤ s.readU64 (acc + 80) then s.readU64 (acc + 88 + 64) else 0) s := by
+  unfold heldOr0; simp only [bind_apply, dataLen_apply, ge_iff_le]; split <;> simp_all [pure_apply]
+
 /-- The fields as the standard reads them. -/
 theorem readDataU64_word {acc o : UInt64} {s s' : SvmState} {v : UInt64} (h : AccountView.readDataU64 acc o s = .ok v s') :
     s' = s ∧ v.toNat = word s acc o := by

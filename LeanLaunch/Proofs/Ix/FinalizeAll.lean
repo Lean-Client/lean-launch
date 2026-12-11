@@ -140,11 +140,12 @@ def F7lockAt (venue : Key) (s s' : SvmState) (as : List AccountView) (L : Accoun
       tokenOwner s' v = FairPresale.keyOf s au) ∧
     ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue
 
-/-- H1's last part (the LP handed over), of the launch `L`. -/
+/-- H1's last part (the LP handed over), of the launch `L`: the protocol's LP account holds more than before (than
+nothing, if it was not yet a token account) and the whole supply. -/
 def LpAt (venue : Key) (lpOff : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
   Declared adapter s L → byte s L adapter.lpModeAt ≠ 0 →
     ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = keyAt s L adapter.destAt ∧ tokenMint s' t = FairPresale.keyOf s m ∧
-      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
+      82 ≤ dataLen s' m ∧ (if 72 ≤ dataLen s t then tokenAmount s t else 0) < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
       ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
         keyAt s' pl lpOff = FairPresale.keyOf s m
 

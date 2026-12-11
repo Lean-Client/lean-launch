@@ -216,7 +216,7 @@ macro "fstepA" : tactic => `(tactic| first
       | (guard_hyp h1 : SolanaM.require _ _ _ = _; obtain ⟨hr, e⟩ := require_ok h1; replace e := e.symm; subst e;
           clear h1)
       | (simp only [load8_apply, load64_apply, readDataU64_apply, readDataU32_apply, lamports_apply,
-          dataLen_apply, isSigner_apply, SvmStep.ok.injEq] at h1; obtain ⟨rfl, e⟩ := h1; subst e)
+          dataLen_apply, isSigner_apply, heldOr0_apply, SvmStep.ok.injEq] at h1; obtain ⟨rfl, e⟩ := h1; subst e)
       | (guard_hyp h1 : (pure _ : SolanaM _) _ = _; obtain ⟨rfl, e⟩ := pure_ok h1; replace e := e.symm; subst e)
       | (guard_hyp h1 : requireKey _ _ _ _ = _; obtain ⟨e, hr⟩ := requireKey_keyOf h1; replace e := e.symm;
           subst e; clear h1)
@@ -321,7 +321,7 @@ structure BeginOut (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoA
   optok : o.ptok0 = s.readU64 (p.tok + 88 + 64)
   opq : o.pquote0 = if (s.readU8 (a.launch.dataPtr + lQuote) == 0) = true then s.readU64 (p.dest + 72)
     else s.readU64 (p.quote + 88 + 64)
-  oplp : o.plp0 = s.readU64 (p.lp + 88 + 64)
+  oplp : o.plp0 = if 72 ≤ s.readU64 (p.lp + 80) then s.readU64 (p.lp + 88 + 64) else 0
   cvault : tokenOwner s a.vault = keyOf s a.auth ∧ Custodial s a.vault
   cquote : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = false →
     tokenOwner s a.quoteSrc = keyOf s a.auth ∧ Custodial s a.quoteSrc

@@ -1,12 +1,12 @@
-build/lean_launch_amm_test.so sha256 1971fb1c5c15f0dce992ee3fa780e1243d8e745c9839ca3219b6c586a58cac1f
-build/lean_launch_cpmm_test.so sha256 e005199c6f24db27cf2bcf5bdd798f3fc2353f2fe26a47671cc4e114fc751889
-build/lean_launch_damm_test.so sha256 a0a733133bbda7005f4317d6771d14f7004221e986db839a505e03b96b56f227
-build/lean_launch_amm_main_test.so sha256 54dd15b0e011283e3297bffdbf76cdf7e4550a8eff7f676103356776c2c38a45
-build/lean_launch_cpmm_main_test.so sha256 dbf973d70be396322800c72b0972da3273154867b638c98af51bf34541e15c7c
-build/lean_launch_damm_main_test.so sha256 d113398e110e2d5504ba7fcb8d504098315e71ae8e19b79356ff097e71ce64c1
-lean_launch_Amm.so: 58064 bytes
-lean_launch_Cpmm.so: 60096 bytes
-lean_launch_Damm.so: 58512 bytes
+build/lean_launch_amm_test.so sha256 4a774dfc35e74abc6576e194d7fc9a175647e7a13997e802efda28b2fc74ba98
+build/lean_launch_cpmm_test.so sha256 fe9498f82f49e9f8d18c098774a7a93dbb0677dddc7df0ea567561ed9828593d
+build/lean_launch_damm_test.so sha256 bb99bb39df735dba0ed4f71fede92cdcb17204c9d05fe0932aed790a939887fc
+build/lean_launch_amm_main_test.so sha256 66be82828f2b5484e28310196a57396b3fb2fb6dbbd2dd16df7921623d98263e
+build/lean_launch_cpmm_main_test.so sha256 bdc2a2015d70e3f6936b91bcaf384cb146fb093e8b19acb1bb5b17a2d2b7325d
+build/lean_launch_damm_main_test.so sha256 c0515520bfdf595b2c20e11e4c501055ecee6d0c535f0f78f7796ee26c10667e
+lean_launch_Amm.so: 57888 bytes
+lean_launch_Cpmm.so: 59944 bytes
+lean_launch_Damm.so: 58424 bytes
 
 == RED TEAM: DAMM v2 pool squatted single-sided before Finalize
      squat: Some("InstructionError(2, Custom(1))")
@@ -124,7 +124,7 @@ ok    Announce refuses an empty entry with an amount
 ok    Announce accepts the same supply split over entries in any order (two presale entries add up)
 ok    the record holds the table as given, and the totals by kind
 ok    Announce refuses a pool share under 95% with no protocol
-build/lean_launch_cpmm_devnet.so sha256 ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be
+build/lean_launch_cpmm_devnet.so sha256 5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915
 
 == The devnet build: the same program with a minute's notice
 ok    devnet: Announce with sixty seconds of notice
@@ -133,14 +133,14 @@ ok    devnet: fifty-nine seconds are refused
 ok    mainnet: sixty seconds of notice are refused
 
 == What checking a protocol's bytes costs (Finalize, SOL; the largest protocol a launch pins, 1 MiB, on every venue)
-ok    Amm: Finalize with a protocol of 0 KB: 17920 compute units (0 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 50 KB: 44898 compute units (26978 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 100 KB: 69898 compute units (51978 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 200 KB: 119898 compute units (101978 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 300 KB: 169898 compute units (151978 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 1048 KB: 544186 compute units (526266 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Cpmm: Finalize with a protocol of 1048 KB: 624675 compute units (606755 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Damm: Finalize with a protocol of 1048 KB: 636603 compute units (618683 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 0 KB: 17903 compute units (0 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 50 KB: 44882 compute units (26979 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 100 KB: 69882 compute units (51979 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 200 KB: 119882 compute units (101979 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 300 KB: 169882 compute units (151979 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 1048 KB: 544170 compute units (526267 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 627659 compute units (609756 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Damm: Finalize with a protocol of 1048 KB: 644093 compute units (626190 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
 ok    SOL: a contribution before the window opens
@@ -993,7 +993,7 @@ ok    Damm SOL protocol: Announce refuses an upgradeable protocol
 ok    Damm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Damm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
 ok    Damm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
-build/lean_launch_amm_devnet.so sha256 ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf
+build/lean_launch_amm_devnet.so sha256 b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85
 
 == A launch on Amm devnet SOL
 ok    Amm devnet SOL: Finalize before the window closes
@@ -1049,7 +1049,7 @@ ok    Amm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len�
 ok    Amm devnet SOL: team claim at +30000000 s
 ok    Amm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm devnet SOL: the team got exactly t_team
-build/lean_launch_damm_devnet.so sha256 cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229
+build/lean_launch_damm_devnet.so sha256 1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5
 
 == A launch on Damm devnet SOL
 ok    Damm devnet SOL: Finalize before the window closes

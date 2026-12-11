@@ -32,22 +32,22 @@ fn fee_destinations(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     r.check("mainnet: Finalize pays the treasury address (empty before) and the buyback address exactly their parts, as System accounts",
         res.is_ok() && t.owner == SYSTEM && t.lamports == tre(50 * SOL) && b.owner == SYSTEM && b.lamports == 1_000_000 + bb(50 * SOL),
         format!("{res:?}; treasury {} lamports, buyback {}", t.lamports, b.lamports));
-    // a small raise: 0.02 SOL used, 250,000 lamports to each, under what an empty account needs (890,880 on mainnet,
-    // rent(0) here)
+    // a small raise: 0.01 SOL used, 250,000 lamports to each, under what an empty account needs (rent(0): 329,600 on
+    // devnet and mainnet)
     for funded in [false, true] {
         let mut c = Chain::new(so, Venue::Cpmm, root);
         if !funded { c.svm.set_account(TREASURY, Account::default()).unwrap(); }
-        let p = params(&c, 2 * MIN_SOL, 100 * SOL, 1_000_000_000_000, 0);
+        let p = params(&c, MIN_SOL, 100 * SOL, 1_000_000_000_000, 0);
         let l = launch(&mut c, 0, p);
         c.set_time(p.start);
         let mut u = contributor(&mut c, &l);
-        contribute(&mut c, &l, &mut u, 2 * MIN_SOL).unwrap();
-        assert!(tre(2 * MIN_SOL) < rent(0));
+        contribute(&mut c, &l, &mut u, MIN_SOL).unwrap();
+        assert!(tre(MIN_SOL) < rent(0));
         c.set_time(p.end + 1);
         let res = finalize(&mut c, &l, &FinOpts::default());
         if funded {
             r.check("mainnet: with both addresses funded (0.001 SOL), a Finalize whose parts are under the rent-exempt minimum goes through, exactly",
-                res.is_ok() && c.lamports(&TREASURY) == PREFUND + tre(2 * MIN_SOL), format!("{res:?}"));
+                res.is_ok() && c.lamports(&TREASURY) == PREFUND + tre(MIN_SOL), format!("{res:?}"));
         } else {
             r.check("mainnet: an empty treasury address and a part under the rent-exempt minimum: Finalize fails (why DEPLOY.md funds both)",
                 res.as_ref().is_err_and(|e| e.contains("Rent")), format!("{res:?}"));

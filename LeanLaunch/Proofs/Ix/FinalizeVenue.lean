@@ -217,25 +217,32 @@ theorem poolGot_ok {a : FinAccs} {pool qv : AccountView} {off want : UInt64} {t 
   obtain ⟨e, kq⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
   obtain ⟨q, t1, h1, h⟩ := bind_ok h
   rw [load8_apply] at h1; cases h1
-  obtain ⟨nb, t1, h1, h⟩ := bind_ok h
-  obtain ⟨e, hnb⟩ := keyIs_ok h1; replace e := e.symm; subst e
-  obtain ⟨sb, t1, h1, h⟩ := bind_ok h
-  rw [pubkeyEq_eq] at h1; cases h1
-  obtain ⟨g, t1, h1, h⟩ := bind_ok h
-  rw [readDataU64_apply] at h1; cases h1
-  obtain ⟨_, t2, h2, h⟩ := bind_ok h
-  obtain ⟨cb, e⟩ := require_ok h2; replace e := e.symm; subst e
-  obtain ⟨cs, e⟩ := require_ok h; replace e := e.symm; subst e
-  refine ⟨rfl, ko, kq, fun hs => ?_, fun hs => ?_⟩
+  obtain ⟨b, t1, h1, h⟩ := bind_ok h
+  by_cases hs : t.readU8 (a.launch.dataPtr + lQuote) = 0
   · have hs' : (t.readU8 (a.launch.dataPtr + lQuote) == 0) = true := beq_iff_eq.mpr hs
-    simp only [hs', ↓reduceIte] at cb cs
-    refine ⟨?_, by have := slack_ok cs; simpa [solDust, tokenAmount, word] using this⟩
+    rw [if_pos hs'] at h1
+    obtain ⟨e, hnb⟩ := keyIs_ok h1; replace e := e.symm; subst e
+    obtain ⟨g, t1, h1, h⟩ := bind_ok h
+    rw [readDataU64_apply] at h1; cases h1
+    obtain ⟨_, t2, h2, h⟩ := bind_ok h
+    obtain ⟨cb, e⟩ := require_ok h2; replace e := e.symm; subst e
+    obtain ⟨cs, e⟩ := require_ok h; replace e := e.symm; subst e
+    simp only [hs', ↓reduceIte] at cs
+    refine ⟨rfl, ko, kq, fun _ => ⟨?_, by have := slack_ok cs; simpa [solDust, tokenAmount, word] using this⟩,
+      fun h => absurd hs h⟩
     have := key_eq_bytes (hnb.mp cb)
     show bytesAt _ (qv + 88 + 0) 32 = _; rw [UInt64.add_zero]; exact this
   · have hs' : (t.readU8 (a.launch.dataPtr + lQuote) == 0) = false := by simpa using hs
-    rw [hs'] at cb cs
-    simp only [Bool.false_eq_true, ite_false] at cb cs
-    refine ⟨?_, by have := slack_ok cs; simpa [dust, UInt64.toNat_div, tokenAmount, word] using this⟩
+    rw [hs', if_neg Bool.false_ne_true, pubkeyEq_eq] at h1; cases h1
+    obtain ⟨g, t1, h1, h⟩ := bind_ok h
+    rw [readDataU64_apply] at h1; cases h1
+    obtain ⟨_, t2, h2, h⟩ := bind_ok h
+    obtain ⟨cb, e⟩ := require_ok h2; replace e := e.symm; subst e
+    obtain ⟨cs, e⟩ := require_ok h; replace e := e.symm; subst e
+    rw [hs'] at cs
+    simp only [Bool.false_eq_true, ite_false] at cs
+    refine ⟨rfl, ko, kq, fun h => absurd h hs, fun _ =>
+      ⟨?_, by have := slack_ok cs; simpa [dust, UInt64.toNat_div, tokenAmount, word] using this⟩⟩
     show bytesAt _ (qv + 88 + 0) 32 = bytesAt _ (a.quoteSrc + 88 + 0) 32
     rw [UInt64.add_zero, UInt64.add_zero]; exact key_eq_iff.mp (of_decide_eq_true cb)
 

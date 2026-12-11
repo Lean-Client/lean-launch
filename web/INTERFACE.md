@@ -19,7 +19,7 @@ Program ids (`PROGRAM_IDS` in launch.js; their keypairs are generated, the progr
 | | Lean AMM build | CPMM build | DAMM v2 build |
 |---|---|---|---|
 | mainnet | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
-| devnet | `314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ` | `BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT` | `7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s` |
+| devnet | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` |
 
 A page lists launches per program id (`getProgramAccounts`, §3).
 

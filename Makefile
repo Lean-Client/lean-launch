@@ -11,6 +11,8 @@
 # make check-built  the .so files are build/SHA256SUMS, rebuilt from the proven source byte for byte, and the ones
 #                 the last make test ran (build/test.log)
 # make venues     dump the two venue programs from mainnet (RPC: $HELIUS_RPC_URL) into tests/fixtures/ (not committed)
+# make features   tests/features.txt: the runtime features active on both devnet and mainnet, which LiteSVM runs with
+#                 (RPC: $HELIUS_DEVNET_RPC_URL, $HELIUS_RPC_URL)
 #
 # The box is shared with a live validator: every Lean build runs through scripts/run.sh (nice, 4 threads, a hard
 # memory cap).
@@ -62,6 +64,12 @@ tests/fixtures/damm_v2.so:
 	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
 	$(SOLANA) program dump -u $(RPC) cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG $@
 
+features:
+	@test -n "$(RPC)" -a -n "$(HELIUS_DEVNET_RPC_URL)" || { echo "set HELIUS_RPC_URL and HELIUS_DEVNET_RPC_URL"; exit 1; }
+	@$(SOLANA) feature status -u "$(HELIUS_DEVNET_RPC_URL)" --display-all --output json > build/features-devnet.json
+	@$(SOLANA) feature status -u "$(RPC)" --display-all --output json > build/features-mainnet.json
+	node scripts/features.mjs build/features-devnet.json build/features-mainnet.json > tests/features.txt
+
 test: all venues
 	nice cargo run --release --manifest-path tests/Cargo.toml | tee build/test.log | tail -1
 
@@ -95,4 +103,4 @@ web-fixtures: all venues
 web-test:
 	node web/test/launch.mjs
 
-.PHONY: all mainnet mainnet-keys test proofs venues web-fixtures web-test check-built sums print-entry
+.PHONY: all mainnet mainnet-keys features test proofs venues web-fixtures web-test check-built sums print-entry

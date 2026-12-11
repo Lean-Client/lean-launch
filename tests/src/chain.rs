@@ -51,7 +51,7 @@ pub const LAUNCH_SIZE: usize = 600;
 pub const RECEIPT_SIZE: usize = 80;
 
 /// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).
-pub fn rent(len: usize) -> u64 { (128 + len as u64) * 5080 }
+pub fn rent(len: usize) -> u64 { (128 + len as u64) * 2575 }
 pub fn w(k: Address) -> AccountMeta { AccountMeta::new(k, false) }
 pub fn ro(k: Address) -> AccountMeta { AccountMeta::new_readonly(k, false) }
 pub fn ws(k: Address) -> AccountMeta { AccountMeta::new(k, true) }
@@ -98,7 +98,14 @@ impl Chain {
     pub fn new(so: &[u8], venue: Venue, root: &std::path::Path) -> Chain { Chain::new_on(so, venue, root, false) }
     /// A chain for a devnet build (`dev`): the Lean AMM at its devnet id, the devnet SOL fee destinations.
     pub fn new_on(so: &[u8], venue: Venue, root: &std::path::Path, dev: bool) -> Chain {
-        let mut svm = LiteSVM::new();
+        // the runtime features active on devnet and mainnet (tests/features.txt, `make features`), not LiteSVM's own
+        // list, which lags the clusters (it lacked SIMD-0219's account data regions sized to the data)
+        let mut fs = agave_feature_set::FeatureSet::default();
+        for id in std::fs::read_to_string(root.join("tests/features.txt")).expect("tests/features.txt (make features)").lines() {
+            fs.activate(&id.parse().unwrap(), 0);
+        }
+        let mut svm = LiteSVM::default().with_feature_set(fs).with_builtins().with_lamports(1_000_000 * SOL).with_sysvars()
+            .with_feature_accounts().with_default_programs().with_sigverify(true).with_blockhash_check(true);
         let payer = Keypair::new();
         let prog = Address::new_unique();
         svm.add_program(prog, so).expect("the build does not load");

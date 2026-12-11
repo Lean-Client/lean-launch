@@ -299,6 +299,11 @@ authority, 165 bytes, initialized, no delegate, no close authority, empty. -/
   SolanaM.require ((← AccountView.dataLen acc) >= 165) err
   SolanaM.require (← pubkeyEq (acc.dataPtr + 32) owner) err
 
+/-- What the token account `acc` holds; 0 if it is not one yet (under 72 bytes), as the protocol's LP account a
+Finalize itself makes (CPMM): a read past an account's data faults. -/
+@[noinline] def heldOr0 (acc : AccountView) : SolanaM UInt64 := do
+  if (← AccountView.dataLen acc) >= 72 then AccountView.readDataU64 acc 64 else pure 0
+
 /-- A writable, announced launch of this program. -/
 @[noinline] def checkLaunch (launch : AccountView) (progId : Ptr) : SolanaM Unit := do
   requireWritable launch
@@ -885,7 +890,7 @@ and its accounts are its destination's. Then (SOL) the pool's share is wrapped i
   let buyback0 ← if q == 0 then AccountView.lamports a.buyback else AccountView.readDataU64 a.buyback 64
   let ptok0 ← AccountView.readDataU64 p.tok 64
   let pquote0 ← if q == 0 then AccountView.lamports p.dest else AccountView.readDataU64 p.quote 64
-  let plp0 ← AccountView.readDataU64 p.lp 64
+  let plp0 ← heldOr0 p.lp
   let tokens ← loadU64 d lPool
   storeU8 d lState FINALIZED
   storeU64 d lUsed used
@@ -972,15 +977,15 @@ authority is the protocol's destination. -/
 
 /-- After the calls: the pool is the venue's, its record names `qv` (at `off`) as its vault, a token account of the
 quote mint (SOL: the native mint; USDC: the quote vault's), and `qv` holds the pool's share of the raise (`want`) but
-for at most `solDust` (SOL) or the dust (USDC): the raise reached the pool. -/
+for at most `solDust` (SOL) or the dust (USDC): the raise reached the pool. (SOL: the wSOL quote source is closed by
+now, its data gone; it is not read.) -/
 @[inline] def poolGot (a : FinAccs) (pool qv : AccountView) (off want : UInt64) : SolanaM Unit := do
   requireOwner pool a.venueProg.keyPtr E.venue
   requireKey qv (pool.dataPtr + off) E.venue
   let q ← loadU8 a.launch.dataPtr lQuote
-  let native ← keyIs qv.dataPtr Keys.nativeMint
-  let same ← pubkeyEq qv.dataPtr a.quoteSrc.dataPtr
+  let mintOk ← (if q == 0 then keyIs qv.dataPtr Keys.nativeMint else pubkeyEq qv.dataPtr a.quoteSrc.dataPtr)
   let got ← AccountView.readDataU64 qv 64
-  SolanaM.require (if q == 0 then native else same) E.venue
+  SolanaM.require mintOk E.venue
   SolanaM.require (want <= got || want - got <= (if q == 0 then solDust else dust want)) E.remainder
 
 /-- Does the launch hand its LP to its protocol (rather than burn or lock it)? -/

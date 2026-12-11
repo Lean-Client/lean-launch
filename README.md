@@ -65,8 +65,8 @@ argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
 
 ## Tests
 
-`tests/` (Rust, LiteSVM 0.18 = Agave 4.3) runs the builds against the real SPL Token, Token-2022 and associated
-token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
+`tests/` (Rust, LiteSVM 0.18 = Agave 4.3, with the runtime features active on devnet and mainnet: `tests/features.txt`,
+`make features`) runs the builds against the real SPL Token, Token-2022 and associated token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
 **Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1008 checks, among them:
 
 - every instruction and its refusals, for SOL and USDC (a USDC mint with a freeze authority: a frozen contributor
@@ -187,9 +187,9 @@ Nothing of this branch is deployed. Mainnet builds are made once the owner's fee
 
 | File | sha256 |
 |---|---|
-| `build/lean_launch_amm_devnet.so` | `ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf` |
-| `build/lean_launch_cpmm_devnet.so` | `ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be` |
-| `build/lean_launch_damm_devnet.so` | `cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229` |
+| `build/lean_launch_amm_devnet.so` | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` |
+| `build/lean_launch_cpmm_devnet.so` | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` |
+| `build/lean_launch_damm_devnet.so` | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` |
 
 `make check-built` checks that these are the source's, the ones in `build/SHA256SUMS`, and the ones the last `make test`
 ran.

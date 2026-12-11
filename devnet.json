@@ -1,12 +1,13 @@
 {
   "cluster": "devnet",
   "deployedAt": "2026-12-11",
-  "source": "the merge of fix2 (787980a)",
+  "source": "v3: the fix of the reads SIMD-0219 faults (poolGot no longer reads the closed wSOL account; plp0 reads the protocol's LP account only once it holds a token account), on main after e476411",
   "deployer": "GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8",
   "fundedFrom": {
     "address": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B",
-    "sol": "1.31",
-    "signature": "61AdADNT91ATJ4BxwYesycnTqRgLzxygP6oTGgQmr3BchWurbtupK7izg49CkV9cpTV1VJf5REu19qesqZx47QQ"
+    "sol": "0.5",
+    "signature": "5uwtSUmz12chogbAPrtPq7QXWUDv8Dwa9U4U2guAFBZDA2oMCcqtH3aDh7hzcciutNcCwSi1HXGfeTgGGJWWb2NZ",
+    "note": "top-up; the rest was left from v2 (1.576 SOL)"
   },
   "programs": {
     "leanAmm": {
@@ -17,37 +18,37 @@
       "sha256": "c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a",
       "authority": null,
       "deploySignature": "355hp8jMWhmn1aXcVQXNq5CZfF6omdsyCNQ1LD9UMad6NvBXMq1ZTK9rrNYL8NTHYZW6GV5EfE1dRoaDvg8ameFK",
-      "note": "reused: the build is unchanged (c4f6e7e8…)"
+      "note": "reused: the build is unchanged (c4f6e7e8…), its dump equal to it"
     },
     "launchCpmm": {
-      "id": "BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT",
-      "programData": "9z8q9YpMvAu4C7XAa569YfAa7tCUd2uzKRDkuQ2nk3FM",
+      "id": "BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD",
+      "programData": "9c2YC6EB7VcfUJi2aXu2rvYMKrRTt6JVE4h6AhGw2ueS",
       "file": "build/lean_launch_cpmm_devnet.so",
-      "bytes": 66528,
-      "sha256": "ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be",
+      "bytes": 66376,
+      "sha256": "5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915",
       "authority": null,
-      "deploySignature": "xAeTJrJ9GZe3orSbxMrRKBqcx7YUDf5ymR4Hy6e259bnZtrVky8vtcL138CBBsuPDa1rqfhP8uyADqhQ7epckws",
-      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_cpmm.json"
+      "deploySignature": "2XuPvQF4ptYJ43hyndYRtSbtwHjADDFcQ8bgvK3Rcct2XHfJyPPijNNv6CK5ZRszYCrFFJwuofGN1RjEYkArMUrE",
+      "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_cpmm.json"
     },
     "launchDamm": {
-      "id": "7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s",
-      "programData": "DpWSuRNruL8DPwr4V4pSWJTErNZYUFtVLiTbgiwAPDJp",
+      "id": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
+      "programData": "BZqoBvLFEwUttwhjvYbBF3ewmiED2ZiquVMGCg7hjjdb",
       "file": "build/lean_launch_damm_devnet.so",
-      "bytes": 64976,
-      "sha256": "cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229",
+      "bytes": 64888,
+      "sha256": "1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5",
       "authority": null,
-      "deploySignature": "2S4jXbu4yWQBopAdmcxhHfVUU3Grk6VLbTqWT784YL3b6aUJd6FDvAz4enPiVwosdfbJuD7HJd7cVd9cw72fzLNv",
-      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_damm.json"
+      "deploySignature": "2Kwpr9cT12cTjQwSE5gqwaKufsS4HHEqnccP2bqkKrDb4qbsnXnsP6DBuj8rYDzE6hcfmwVGzt6pejUxVZAEGSjs",
+      "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_damm.json"
     },
     "launchAmm": {
-      "id": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
-      "programData": "8qx9uLrygf8ymiGenM1dtBjGCpN6NxavtW41R2B248Lu",
+      "id": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+      "programData": "CDioinqyFNrWRY7rhXJE1q17A2RdHWgojeCWeuZF8n6L",
       "file": "build/lean_launch_amm_devnet.so",
-      "bytes": 64496,
-      "sha256": "ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf",
+      "bytes": 64320,
+      "sha256": "b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85",
       "authority": null,
-      "deploySignature": "4AeKDe1cDTAGN8uE4eDS7hmpuBbob9zQ5PLWEABVVJcDUxAG3CDv4ZPCwtdPLjsCvC7FJgcknNhC9DHkPzdRGTu8",
-      "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_amm.json"
+      "deploySignature": "2RZBrquzUFvt1rudVZU3LtuT7xHHJBhp7Qe5NtgHf9zmdKtmaLsnDyHZ2fX8aSG3itckQrG7pwrVaxzTVztAckpv",
+      "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_amm.json"
     }
   },
   "lookupTable": {
@@ -58,7 +59,8 @@
       "create": "4bPJnSQ3KiMP14PHwhxCPEA8GaeD9ujdaY5HMQXk1v6GbKWfd1GG6jektyghr7u8S2d7KvojEb9QdzZTKzjTbyy4",
       "extend": "akQRUcxYaCuaM3BmG3SxqKCxMAto5SmRCHNFg9TfCnrzKUYGFEMhxg36WrJp8NSwBwXZPyeSpBgXUKqMn72Ydh8",
       "freeze": "3pbdC9U5XddzsSUQRY6ywfyzUhSv8Xqy3nufwnzmFS2b5j5HqegkNNa7F9waRiZB2f8EqaUmS3w9sHmCb3EeBLXL"
-    }
+    },
+    "note": "reused: altOk(table, NETS.devnet) holds (the table names no launch program)"
   },
   "fees": {
     "sol": {
@@ -96,16 +98,164 @@
   "e2e": {
     "log": "devnet-e2e.log",
     "script": "scripts/e2e-devnet.mjs",
-    "status": "STOPPED: every SOL Finalize fails on the cluster (AccountDataTooSmall): poolGot reads the wSOL quote source after finalizeEnd closed it",
-    "bounds": "passed on all three builds (24 checks: 12 refusals landed, 12 passes simulated)",
-    "failedFinalize": {
-      "launch": "AYA2qhN4Rd8uM4sx19LyLvzE2koBUbrcQGo4MJX43SPi",
-      "program": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
-      "signature": "2ELQKWwFUw3jJQ2GMtr21hYtg8Y43mb6aQ1AEnpsxTXNdovngQXNZ7BC8o7nYXnS6y5HkgdBZEDawV2Vrw8fxQeG",
-      "error": "InstructionError [4, AccountDataTooSmall]",
-      "cleanup": {
-        "refunds": 3,
-        "reclaim": "2YC4vGXaxbC8dvQ9TfyCdFcRRHDUan6iXBaHTp9LAt9k4bVTJd5gZ7AUm4xSo1a9RcqgakPt4T71fVw2baA3yFwQ"
+    "status": "passed: 182 checks, 0 failed (bounds on all three builds; SOL over the hard cap with team + vest and with no team on all three venues; refunds and Reclaim on all three; USDC over the hard cap on the Lean AMM and AnnounceUsdc then Reclaim; protocol handover on the Lean AMM and on CPMM, whose LP account the Finalize makes); test wallets swept (95 wallets, 0 lamports left)",
+    "newRules": "Announce's bounds: 12 refusals landed, 12 passes simulated; every SOL Finalize: the venue left 0 lamports (at most 16 allowed), the buyback got exactly its cut plus that, the finalizer gained nothing beyond the return of its lend",
+    "usdcSwap": {
+      "pool": "CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm",
+      "signature": "2iZduV53vEDa4J2PhSqsg2q1d6oXeucdPLGqPdKTwoocnQiXbthwkqkVstC4HoL6B5JpHYrtk8jx3qKg55JbgEng"
+    },
+    "protocol": {
+      "program": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
+      "seed": "lean-launch-e2e"
+    },
+    "launches": {
+      "amm-a": {
+        "launch": "8R9F3KVPD13t4Vr551umf3vNLTELzZzneKzDD4ZDDSA8",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "3gDw44SKjwEX4iXjLAw64TxZaYkb9EHiFhdyNMDAdc3Q",
+        "pool": "HEL1AjaqiiK67GB7FC5Xy3DNSCnRtY4YTJxwcvGhKPCA",
+        "finalize": "UdjvPBeWX83kUrcubFCPZayCFeNp5qwgk4pHf2cBo79sUT1jZu2q7FBwN181zDZokxDbhfqd2hM4SCMbsaRF58K",
+        "teamclaim": "3dMcJzW1sgQATttTosMzpcJuhehJ9Xcm3aBNmyB24ZKLqKznxPQyzdDuzvpmT1AeiwikMqNwfoKni3zjJtWfyPsa"
+      },
+      "amm-a-team0": {
+        "launch": "AgYteq1FqpWzSM1yCo5oNmUL7L6xNYn3jHcUmu8TB1v7",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "JCo9CP2wsbdxXTY85PkU9zpBbKPwqXkcS33sijrtMroB",
+        "pool": "7Fozez3yF94FjZTPp7Cmc8etDkFb16oSBR8CdwZJQC1A",
+        "finalize": "5MZXCF12CJpkRHniFdyZEHPEisRVDeBLdbJUHhbf9f5HoWgXyEJTnkXpGMzUoJzJRKUQnQMy5X3QDAZ4nPcRU9nY"
+      },
+      "cpmm-a": {
+        "launch": "3aVTUh1Lu3L14Pgt67vYoGSqSZXexLo7QfooN8BaVmen",
+        "program": "BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD",
+        "mint": "7ZKeFXpHVQ7KWw5n9sUbmHCTaX36pgnMdGrPFzMZm59E",
+        "finalize": "QvgL7Zz5DDYSJKpUJqyhQjosHnqivPqAGybj3dn7T3R8vXmayP7VPxv5HAb1A66pd4dREvPoYhL6XTWz31YXtnD",
+        "teamclaim": "41qu7pJnW1ziHYZA3cgEP5iK66vTAdCMJj7DpizFPaTrwFPntiTMkrBcFXB8SfvVpFUMK9pHGb5nTNHFmDfTNuPL",
+        "pool": "2BMU362qZoMg71eJm4seKqo7gj4VcNEyYHwBWUQ58s7p"
+      },
+      "cpmm-a-team0": {
+        "launch": "ENDqj6eKDiNG33Kkz8V38ZYh3B4WaESe17nsRtcCkg9R",
+        "program": "BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD",
+        "mint": "Bk4c21oCtdBETNg1gt41kePbXLZpPuBC5fQoopd18YSR",
+        "finalize": "556bogNkbhE2PEN4aGJzJBTAb71XukZMcDouYDosgJ68B8JKTeZBpocFoKojrWQ2QFnMTTdzrb7FPjDfJr2RigwB",
+        "pool": "CKYRqvxAXYi54TVWEXJhffw4TppFNEaoXyhfyWKarsYB"
+      },
+      "damm-a": {
+        "launch": "NCW8qtxaBakTDBdJpxMtteb88pyA3Sq5nutMhz6adyS",
+        "program": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
+        "mint": "82GNbDb4KK6qHZmN8fVVnCKhRsRa4QMHuZRpS5Q5Wyr2",
+        "finalize": "5XSD6fiszKhaBu5SWd4rGdgNqjJXBd9yoaDtxx6PWcKVFAwbynR17GkyfivEFVf17GYS82GGvVkLqhpxjZFdV1WG",
+        "teamclaim": "5imBWPDsjfMTEUC7huDNroYNYNjWAyonziuFuQdMyh4eUVq5pSdpQVAA8njobEwXSjG4goBBEStkYBSQtLiqgffV",
+        "pool": "4saHGBrhmq17RaRt18cJBYyRiPaQ1seHYvKLdGqJhwQm"
+      },
+      "damm-a-team0": {
+        "launch": "6iCnHz2FppQyBwPvyMrtN5mUXyfNsq67einrWseULU2y",
+        "program": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
+        "mint": "EJdaJJscBkJYwe2PdxP5XyX28o4rysD8g2bA6N6G5Mv4",
+        "finalize": "2RoCUFynpzx3CFBpuEpN6fVHbWZkbh8rUwjD7P2MzqVGVAKRPNxgAANTBZ8X3rpb1GD33DLrGNECwH8dLhF9PwKf",
+        "pool": "46KPfAjhHyBYpheKByaSYfcgrQcnakFEti7RVmCg8Srk"
+      },
+      "amm-refund": {
+        "launch": "8NobWbnzczsdBJ39ApyX1b7ynK3eC9TjpJweyA7HAHoW",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "6o832jDN3GqPVXFsXHU6MTp2LwGQpJRU4t3CBxWA7if9",
+        "reclaim": "2sFEryspkezpFyhpXQMuLPFpgfx8uuYftnxCeijoBTTkKJC2ampVB16vi7LF67oY3F8Qno9hJdBNPng6MwGE7o9U"
+      },
+      "amm-proto": {
+        "launch": "5kFc1fx6tg613YZHQQHx6JoLqEFw3UaZYyXbQhJfwVxf",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "9zRh8g613FRXcfhFer2GgCPQ7VJat37eGUAuUBDfjAer",
+        "pool": "6vXgAW69MidwmYtbDv4XjSd5vzepJ7wgekNMvD8v9wJd",
+        "finalize": "61jR6XHB4JJEN6azY4vRaNmDm41yva41P9qGG3wrc3cFiE3BNwP8Nz1qUrZhGtDDWjdirZDzA9SH8HBUrmJ7YSPw"
+      },
+      "cpmm-proto": {
+        "launch": "2fJ2KWJdRtsJnnGDnqmm7iWB9wimC6RX2DAFdny9AnhA",
+        "program": "BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD",
+        "mint": "3wMMHuawwKMKBptfsY68Gu61hxLTo9U1oqa8cGjTFDJB",
+        "finalize": "Bb3nrK7rzFN5ArGQAqmn2CtFNZDrEhq2YWcvpEhKb3LeA3hqZgeJCnLBWhSx81UgShUXKXvH3i441hRQHtSpRiW",
+        "pool": "3sdxdbN7D9Uj15U3oBRhkqccykjhFhodY9k8i31A7sCB"
+      },
+      "amm-a-usdc": {
+        "launch": "6Whe1phoUf5B7XECCr5PZ3Bemi2UwNsgzmrfsyiXtVAc",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "6bvfy5bLkc9w1FoPMxbWNMLnYb4yD6EGnUjMfQYYJEA3",
+        "pool": "949Pg6HUsT4zzGkiT3hp8J1Jm8hJ1JJRimAHTEJkhLz7",
+        "finalize": "4gK365Nt8JvJuMccZ8Kz6B3TKgBXXkoxJYCkuLv1ERmdJcuj5VmSrC1fbRepYVe1ikS6KFqqRB6WDGy7Gqpxaqfv",
+        "teamclaim": "4ijR3bsXneovujDA4wWricp1bNSJNDaqfgUSbKKVrTUfn2jsR3SLRC7r1JTkUUrmV1RCQNTc4dWqkKvoooFfG6BH"
+      },
+      "amm-usdc": {
+        "launch": "uSASXEoApSFCbT4CQEDKdac89W2sq5zJp3H9cCSu6D3",
+        "program": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
+        "mint": "BFawpNXRVhj5jzXAoxzTjhtCEpTiHwTAysBjuzyrHrwo",
+        "reclaim": "4xY6MRJghAEBTb8zecEDH32nwWP8StNhYtXM9MjBx7norArBHxAsy4AtaUmtDuGGYE7nvD397NBgeA9a4ufdTqWk"
+      },
+      "cpmm-refund": {
+        "launch": "EZwW5s2sCFTCkrquj9WoheyyQvPTKwc3bpTtbKnSfnG2",
+        "program": "BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD",
+        "mint": "97xWx6n7v3WzZZHUJKcprN3Goy7FGtKJJGFofPk2s2xZ",
+        "reclaim": "2u1DuPFu3rdrEevT64hCKQrWJD3E6x5UqxwbB3j3xHT8drjaBwDdSkDedonzLcHd88kXzQWyQ6ddFDhtMjSw9bit"
+      },
+      "damm-refund": {
+        "launch": "A39Szfu43fTybfS4d5RSMiQWqqRGdeDtqJrC4UEvusEk",
+        "program": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
+        "mint": "H5j11Bsx9HZYhB5VhLo4NSrLZeRrCw3ekjzKXQuLuEMT",
+        "reclaim": "5vWDtCn1ADzk4ByFeKpGdqZiBUgLq5ycWBtsYUzBNxHDkdPpAAe3bdSXVesepAUvGm9sZq1AQmc3tBPW6AZBx5j2"
+      }
+    }
+  },
+  "superseded_v2": {
+    "note": "the second devnet deployment (builds of the merge of fix2, 787980a): frozen; every SOL Finalize fails on the cluster (AccountDataTooSmall: poolGot read the closed wSOL account under SIMD-0219), superseded by v3",
+    "deployedAt": "2026-12-11",
+    "fundedFrom": {
+      "address": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B",
+      "sol": "1.31",
+      "signature": "61AdADNT91ATJ4BxwYesycnTqRgLzxygP6oTGgQmr3BchWurbtupK7izg49CkV9cpTV1VJf5REu19qesqZx47QQ"
+    },
+    "programs": {
+      "launchCpmm": {
+        "id": "BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT",
+        "programData": "9z8q9YpMvAu4C7XAa569YfAa7tCUd2uzKRDkuQ2nk3FM",
+        "file": "build/lean_launch_cpmm_devnet.so",
+        "bytes": 66528,
+        "sha256": "ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be",
+        "authority": null,
+        "deploySignature": "xAeTJrJ9GZe3orSbxMrRKBqcx7YUDf5ymR4Hy6e259bnZtrVky8vtcL138CBBsuPDa1rqfhP8uyADqhQ7epckws",
+        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_cpmm.json"
+      },
+      "launchDamm": {
+        "id": "7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s",
+        "programData": "DpWSuRNruL8DPwr4V4pSWJTErNZYUFtVLiTbgiwAPDJp",
+        "file": "build/lean_launch_damm_devnet.so",
+        "bytes": 64976,
+        "sha256": "cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229",
+        "authority": null,
+        "deploySignature": "2S4jXbu4yWQBopAdmcxhHfVUU3Grk6VLbTqWT784YL3b6aUJd6FDvAz4enPiVwosdfbJuD7HJd7cVd9cw72fzLNv",
+        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_damm.json"
+      },
+      "launchAmm": {
+        "id": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
+        "programData": "8qx9uLrygf8ymiGenM1dtBjGCpN6NxavtW41R2B248Lu",
+        "file": "build/lean_launch_amm_devnet.so",
+        "bytes": 64496,
+        "sha256": "ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf",
+        "authority": null,
+        "deploySignature": "4AeKDe1cDTAGN8uE4eDS7hmpuBbob9zQ5PLWEABVVJcDUxAG3CDv4ZPCwtdPLjsCvC7FJgcknNhC9DHkPzdRGTu8",
+        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_amm.json"
+      }
+    },
+    "e2e": {
+      "log": "devnet-e2e.log",
+      "script": "scripts/e2e-devnet.mjs",
+      "status": "STOPPED: every SOL Finalize fails on the cluster (AccountDataTooSmall): poolGot reads the wSOL quote source after finalizeEnd closed it",
+      "bounds": "passed on all three builds (24 checks: 12 refusals landed, 12 passes simulated)",
+      "failedFinalize": {
+        "launch": "AYA2qhN4Rd8uM4sx19LyLvzE2koBUbrcQGo4MJX43SPi",
+        "program": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
+        "signature": "2ELQKWwFUw3jJQ2GMtr21hYtg8Y43mb6aQ1AEnpsxTXNdovngQXNZ7BC8o7nYXnS6y5HkgdBZEDawV2Vrw8fxQeG",
+        "error": "InstructionError [4, AccountDataTooSmall]",
+        "cleanup": {
+          "refunds": 3,
+          "reclaim": "2YC4vGXaxbC8dvQ9TfyCdFcRRHDUan6iXBaHTp9LAt9k4bVTJd5gZ7AUm4xSo1a9RcqgakPt4T71fVw2baA3yFwQ"
+        }
       }
     }
   },

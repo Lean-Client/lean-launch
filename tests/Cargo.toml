@@ -9,6 +9,7 @@ publish = false
 # `cargo run --release --manifest-path tests/Cargo.toml`.
 [dependencies]
 litesvm = "0.18.2"
+agave-feature-set = "=4.3.2"
 solana-account = "4"
 solana-address = { version = "~2.7.0", features = ["curve25519"] }
 solana-clock = { version = "~3.2.0" }

@@ -106,7 +106,12 @@ theorem lp_parts (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool fee
   refine ⟨p.lp, hP, lpMint, hm, e1.trans (D.kdL.keyAt (o := 536) (fun k hk => by nwt) (by decide)),
     e3.trans (D.keyOf hm), k4, ?_, e4, PT⟩
   rw [B.oplp] at e2
-  exact e2
+  show (if 72 ≤ (s.readU64 (p.lp + 80)).toNat then (s.readU64 (p.lp + 88 + 64)).toNat else 0) <
+    (s'.readU64 (p.lp + 88 + 64)).toNat
+  have hc : 72 ≤ s.readU64 (p.lp + 80) ↔ 72 ≤ (s.readU64 (p.lp + 80)).toNat := UInt64.le_iff_toNat_le
+  by_cases hl : 72 ≤ s.readU64 (p.lp + 80)
+  · rw [if_pos hl] at e2; rw [if_pos (hc.mp hl)]; exact e2
+  · rw [if_neg hl] at e2; rw [if_neg (mt hc.mpr hl)]; simpa using e2
 
 /-- F6's last part: the raise reached the pool's vault on the quote side. -/
 theorem pool_part {net : Net} (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool feeKind pidp s o t)

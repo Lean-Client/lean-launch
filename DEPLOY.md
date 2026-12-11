@@ -20,14 +20,16 @@ make check-built      # the recorded .so (build/SHA256SUMS: the devnet builds, a
                       # rebuilt byte for byte from the proven source, and the ones the last `make test` ran
 make proofs           # every slot rests on propext, Classical.choice, Quot.sound only
 make web-test         # web/launch.js against the LiteSVM fixtures
+make features test    # first, so that LiteSVM runs with the features both clusters have active now (tests/features.txt):
+                      # its own list lags them (it lacked SIMD-0219, under which a read past an account's data faults)
 ```
 
 | File | Bytes | sha256 |
 |---|---|---|
-| `build/lean_launch_amm_devnet.so` | 64,496 | `ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf` |
-| `build/lean_launch_cpmm_devnet.so` | 66,528 | `ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be` |
-| `build/lean_launch_damm_devnet.so` | 64,976 | `cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229` |
-| `build/lean_launch_{amm,cpmm,damm}.so` (mainnet) | about 58,064 / 60,096 / 58,512 | made by `make mainnet` once the owner's fee addresses are in (§4.0) |
+| `build/lean_launch_amm_devnet.so` | 64,320 | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` |
+| `build/lean_launch_cpmm_devnet.so` | 66,376 | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` |
+| `build/lean_launch_damm_devnet.so` | 64,888 | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` |
+| `build/lean_launch_{amm,cpmm,damm}.so` (mainnet) | about 57,888 / 59,944 / 58,424 | made by `make mainnet` once the owner's fee addresses are in (§4.0) |
 | `tests/programs/lean_amm.so` (the Lean AMM build to deploy frozen; = `/home/ubuntu/lean-amm/build/lean_amm.so`) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` |
 
 Check a file before deploying it: `sha256sum <file>` must print the hash above.
@@ -42,9 +44,9 @@ destinations are compiled into the builds (`LeanLaunch/Keys.lean`, written by `s
 |---|---|---|
 | `deployer.json` (fee payer) | `GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8` | not used (the owner's wallet pays) |
 | `lean_amm.json` (the frozen Lean AMM copy) | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
-| `lean_launch_amm.json` (devnet: `v2/lean_launch_amm.json`) | `314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
-| `lean_launch_cpmm.json` (devnet: `v2/lean_launch_cpmm.json`) | `BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
-| `lean_launch_damm.json` (devnet: `v2/lean_launch_damm.json`) | `7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| `lean_launch_amm.json` (devnet: `v3/lean_launch_amm.json`) | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
+| `lean_launch_cpmm.json` (devnet: `v3/lean_launch_cpmm.json`) | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
+| `lean_launch_damm.json` (devnet: `v3/lean_launch_damm.json`) | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
 
 The mainnet fee destinations are not keys of this project: two addresses the owner controls (§4.0).
 
@@ -53,23 +55,23 @@ The mainnet fee destinations are not keys of this project: two addresses the own
 
 ## 2. What each program costs
 
-Rent is `(128 + bytes) × 6,960` lamports. A `--final` deploy writes the ELF into a buffer account (ELF + 37 bytes),
+Rent is `(128 + bytes) × 2,575` lamports (devnet and mainnet since SIMD-0437's third step; `solana rent`). A `--final` deploy writes the ELF into a buffer account (ELF + 37 bytes),
 then makes the program-data account (ELF + 45 bytes) and the program account (36 bytes, 0.0011 SOL) and gives the
 buffer's rent back: while it runs it needs the buffer's rent too. Fees: about 5,000 lamports per write transaction,
 one per kilobyte or so.
 
 | Program | ELF bytes | Program data | Buffer (returned) | **Stays** | **Needed while it deploys** |
 |---|---|---|---|---|---|
-| frozen Lean AMM copy (each cluster) | 22,408 | 0.1572 | 0.1571 | **0.1583** | **0.3155** |
-| `lean_launch_cpmm_devnet` | 66,528 | 0.4642 | 0.4642 | **0.4654** | **0.9296** |
-| `lean_launch_damm_devnet` | 64,976 | 0.4534 | 0.4534 | **0.4546** | **0.9080** |
-| `lean_launch_amm_devnet` | 64,496 | 0.4501 | 0.4500 | **0.4512** | **0.9013** |
-| `lean_launch_cpmm` (mainnet, about) | 60,096 | 0.4195 | 0.4194 | **0.4206** | **0.8400** |
-| `lean_launch_damm` (mainnet, about) | 58,512 | 0.4084 | 0.4084 | **0.4096** | **0.8180** |
-| `lean_launch_amm` (mainnet, about) | 58,064 | 0.4053 | 0.4053 | **0.4065** | **0.8117** |
+| frozen Lean AMM copy (each cluster) | 22,408 | 0.0581 | 0.0581 | **0.0586** | **0.1167** |
+| `lean_launch_cpmm_devnet` | 66,376 | 0.1714 | 0.1713 | **0.1718** | **0.3431** |
+| `lean_launch_damm_devnet` | 64,888 | 0.1675 | 0.1675 | **0.1680** | **0.3355** |
+| `lean_launch_amm_devnet` | 64,320 | 0.1661 | 0.1660 | **0.1665** | **0.3325** |
+| `lean_launch_cpmm` (mainnet, about) | 59,944 | 0.1548 | 0.1548 | **0.1552** | **0.3100** |
+| `lean_launch_damm` (mainnet, about) | 58,424 | 0.1509 | 0.1509 | **0.1513** | **0.3022** |
+| `lean_launch_amm` (mainnet, about) | 57,888 | 0.1495 | 0.1495 | **0.1499** | **0.2994** |
 
-Also: the lookup table 0.0055 SOL (devnet, 19 addresses) / 0.0051 SOL (mainnet, 17); an associated SPL
-token account 0.0020 SOL; a Token-2022 associated account with the immutable-owner extension 0.0021 SOL.
+Also: the lookup table 0.0020 SOL (devnet, 19 addresses) / 0.0019 SOL (mainnet, 17); an associated SPL
+token account 0.00075 SOL; a Token-2022 associated account with the immutable-owner extension 0.00077 SOL.
 
 ## 3. Devnet
 
@@ -80,11 +82,11 @@ spends); USDC fees to the associated USDC accounts of the treasury admin
 (`GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`) and of that treasury's authority `Fx5djnXx…`
 (`AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD`). Notice 60 s, finalize window 10 minutes.
 
-**SOL needed:** the programs leave 1.5295 SOL of rent and need **1.9796 SOL** at the worst moment (the last launch
+**SOL needed:** the programs leave 0.5648 SOL of rent and need **0.7309 SOL** at the worst moment (the last launch
 build's buffer on top of everything deployed before it, in the order below); the table and the two USDC accounts
-add 0.0096. **Transfer 2.0200 SOL** to the devnet deployer (a 0.03 SOL margin for fees and retries). (These builds
-differ from the ones of 7111bef: a devnet deployment of those is of the older code, and the new builds need new
-program ids, since a `--final` program cannot be replaced.)
+add 0.0035. **Transfer 0.7600 SOL** to the devnet deployer (a 0.025 SOL margin for fees and retries), and about
+0.8 SOL more for the end-to-end runs (§3.6: each CPMM pool costs its 0.15 SOL fee). (A `--final` program cannot be
+replaced: new builds get new program ids; the devnet deployments of older builds are in devnet.json.)
 
 ```sh
 K=/home/ubuntu/.config/lean-launch/devnet
@@ -120,12 +122,12 @@ check "$RPC" HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ tests/programs/lean_am
 **3.3 The launch programs**, each `--final`, largest first so that the smallest buffer comes last:
 
 ```sh
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v2/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
-check "$RPC" BFyMVQn36bGYAhTytk9n3f2pESxKvwCZxuvQ6Jzyx6xT build/lean_launch_cpmm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v2/lean_launch_damm.json build/lean_launch_damm_devnet.so
-check "$RPC" 7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s build/lean_launch_damm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v2/lean_launch_amm.json build/lean_launch_amm_devnet.so
-check "$RPC" 314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ build/lean_launch_amm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
+check "$RPC" BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD build/lean_launch_cpmm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_damm.json build/lean_launch_damm_devnet.so
+check "$RPC" GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd build/lean_launch_damm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_amm.json build/lean_launch_amm_devnet.so
+check "$RPC" 2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg build/lean_launch_amm_devnet.so
 ```
 
 If a deploy stops part way: `$SOL program show -u "$RPC" --buffers --keypair $D` lists the buffer; resume with
@@ -185,8 +187,8 @@ launch**; to turn USDC on later, create the two addresses' associated USDC accou
 (new program ids).
 
 **Fund each fee address with 0.001 SOL before the first Finalize.** The fee arrives as a System transfer; an empty
-address that receives less than its rent-exempt minimum (890,880 lamports for a wallet) makes the Finalize fail, and
-a launch using less than 0.0357 SOL pays each address less than that. Funded, nothing can fail on that account (if
+address that receives less than its rent-exempt minimum (329,600 lamports for a wallet) makes the Finalize fail, and
+a launch using less than 0.0132 SOL pays each address less than that. Funded, nothing can fail on that account (if
 the owner ever empties one, any finalizer can fund it again in the Finalize transaction). From the owner's wallet
 (`$U`, `$O` as set below):
 
@@ -197,9 +199,9 @@ $SOL transfer $U --keypair $O --allow-unfunded-recipient <buyback address> 0.001
 
 (A Squads vault is a plain System address: it receives the transfer as any wallet does.)
 
-**SOL needed** (the owner's wallet pays everything): the four programs leave about 1.3950 SOL and need **about
-1.8002 SOL** at the worst moment; the table 0.0051; the two fee addresses 0.002. **In all about 1.4021 SOL stays,
-1.8002 SOL at the worst moment**, against 4.93 SOL in the wallet (2026-12-11). With
+**SOL needed** (the owner's wallet pays everything): the four programs leave about 0.5150 SOL and need **about
+0.6645 SOL** at the worst moment; the table 0.0019; the two fee addresses 0.002. **In all about 0.5189 SOL stays,
+0.6645 SOL at the worst moment**, against 4.93 SOL in the wallet (2026-12-11). With
 `--with-compute-unit-price 20000 --use-rpc` (as for the farm deploy) add well under 0.01 SOL.
 
 ```sh

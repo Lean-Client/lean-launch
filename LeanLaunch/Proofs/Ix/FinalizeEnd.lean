@@ -55,6 +55,8 @@ def EndFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (t t' : SvmState) : Prop 
   let v1 := t'.readU64 (a.vault + 88 + 64)
   let p1 := if q0 = true then t'.readU64 (a.launch + 72) else t'.readU64 (a.quoteSrc + 88 + 64)
   let cap : UInt64 := if q0 = true then 0 else dust o.quote
+  ((tokenOwner t' a.vault = keyOf t' a.auth ∧ Custodial t' a.vault) ∧
+    (q0 = false → tokenOwner t' a.quoteSrc = keyOf t' a.auth ∧ Custodial t' a.quoteSrc)) ∧
   (v1.toNat ≤ o.vault0.toNat ∧ pt.toNat ≤ o.vault0.toNat - v1.toNat ∧
     o.vault0.toNat - v1.toNat - pt.toNat ≤ o.tokens.toNat ∧
     o.tokens.toNat - (o.vault0.toNat - v1.toNat - pt.toNat) ≤ o.tokens.toNat / 100000) ∧
@@ -86,7 +88,7 @@ theorem finalizeEnd_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {t0 t t' : SvmS
     simp only [hq, hd, bne, Bool.not_false, Bool.not_true, ite_true, ite_false, Bool.false_eq_true, jp_unit,
       jp_val] at h ⊢ <;>
     (repeat (any_goals fstep))
-  all_goals refine ⟨Inv.weaken (by omega) hI, m_vault ‹_› ‹_› ‹_› ‹_›, m_purse ‹_› ‹_› ‹_›, (m_rose2 ‹_›).1,
+  all_goals refine ⟨Inv.weaken (by omega) hI, ⟨by assumption, fun hx => by first | exact absurd hx (by decide) | assumption⟩, m_vault ‹_› ‹_› ‹_› ‹_›, m_purse ‹_› ‹_› ‹_›, (m_rose2 ‹_›).1,
     (m_rose2 ‹_›).2, ?_⟩
   all_goals first
     | exact fun h => h.elim

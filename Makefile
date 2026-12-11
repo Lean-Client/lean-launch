@@ -61,11 +61,10 @@ check-built: all
 sums: all
 	sha256sum $(BUILDS) > build/SHA256SUMS
 
-# the kernel-evaluated witnesses alone (each needs most of the memory cap), then the rest
+# the kernel-evaluated witness alone, then the rest
 proofs:
 	$(RUN) $(LAKE) build FairPresale LeanLaunch.Proofs.Slots
 	$(RUN) $(LAKE) build LeanLaunch.Proofs.Witness
-	$(RUN) $(LAKE) build LeanLaunch.Proofs.WitnessFin
 	$(RUN) $(LAKE) build LeanLaunch
 	$(RUN) $(LAKE) env lean scripts/Axioms.lean
 

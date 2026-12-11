@@ -430,6 +430,31 @@ theorem Done.h2 (hd : Done pid as s s' L R tok back outL)
       kd.word (fun k hk => by kdt) (by decide)
     rw [es, ec, et] at hch; simp at hch
 
+
+/-! ## C1 -/
+
+/-- C1's body, given that the run leaves a vault of `L` it changes (an account not the program's: `L`'s vault, or a
+USDC launch's quote vault) custodial and with the same holder. -/
+theorem Done.c1 (hd : Done pid as s s' L R tok back outL)
+    (hc : ∀ v ∈ as, ownerOf s v ≠ pid → (FairPresale.keyOf s v = FairPresale.keyAt s L lVault ∨
+      (byte s L lQuote ≠ 0 ∧ FairPresale.keyOf s v = FairPresale.keyAt s L lQVault)) → Changed 165 s s' v →
+      Custodial s' v ∧ tokenOwner s' v = tokenOwner s v) : C1.Body adapter pid s s' as := by
+  intro l hl v hv hk
+  refine ⟨fun h1 h2 => absurd (hd.launch_of hl h2) h1, fun h1 _ ho hch hcv => ?_⟩
+  by_cases hL : l = L
+  · rw [hL] at hk
+    have ev : FairPresale.keyAt s' L lVault = FairPresale.keyAt s L lVault := hd.dataL.keyAt (fun k hk => by kdt) (by decide)
+    have eq : FairPresale.keyAt s' L lQVault = FairPresale.keyAt s L lQVault :=
+      hd.dataL.keyAt (fun k hk => by kdt) (by decide)
+    have eb : byte s' L lQuote = byte s L lQuote := hd.dataL.byte (by kdt)
+    refine hc v hv ho ?_ hcv
+    rcases hk with k | ⟨q, k⟩
+    · exact Or.inl (k.trans ev)
+    · exact Or.inr ⟨fun e => q (eb.trans e), k.trans eq⟩
+  · obtain ⟨i, hi, hne⟩ := hch
+    have hi' : i < 600 := hi
+    exact absurd ((hd.other hl h1 hL).2.2.1.byte (o := i.toUInt64) (by simp; omega)) hne
+
 end
 
 end LeanLaunch.Proofs.Claims

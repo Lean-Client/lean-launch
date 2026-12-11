@@ -248,7 +248,7 @@ abbrev Prog := List AccountView → Ptr → UInt64 → Ptr → SolanaM Unit
 /-- A machine the runtime could have set up for a run on the parsed accounts `as`: the stack where the loader puts
 it; each account's entry in the input region, the entries apart, each with its data and the 10 KiB the runtime
 leaves after it; two different entries hold two different accounts; the instruction data and the program id after
-the accounts. -/
+the accounts; as many accounts as a u64 counts. -/
 structure Laid (s : SvmState) (pid : Key) (as : List AccountView) (ix len pidp : UInt64) : Prop where
   stack : s.stackSp = 0x200001000
   region : ∀ a ∈ as, 0x400000000 ≤ a.toNat ∧ dataLen s a ≤ 10485760 ∧ a.toNat + 88 + dataLen s a + 10240 ≤ ix.toNat
@@ -257,6 +257,8 @@ structure Laid (s : SvmState) (pid : Key) (as : List AccountView) (ix len pidp :
   distinct : ∀ a ∈ as, ∀ b ∈ as, keyOf s a = keyOf s b → a = b
   data : ix.toNat + len.toNat ≤ pidp.toNat ∧ pidp.toNat + 32 + 2 ^ 24 < 2 ^ 64
   program : bytesAt s.mem pidp 32 = pid
+  /-- The number of accounts is the input's u64 count. -/
+  count : as.length < 2 ^ 64
 
 /-- What a successful call leaves in memory, as lean-svm commits it: the callee's proposal on the regions of the
 accounts it was given writable, the caller's memory elsewhere. -/

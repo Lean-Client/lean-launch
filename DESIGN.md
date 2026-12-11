@@ -1,6 +1,6 @@
 # Fair presale launchpad in Lean: design (draft 2, 2026-12-10)
 
-**Status: built and tested in LiteSVM (README.md); every slot proven at source level (standard axioms only); nothing deployed (DEPLOY.md).** Draft 1
+**Status: built and tested in LiteSVM (README.md), the red team's findings fixed (§A.7); slots at source level as README.md says; nothing deployed (DEPLOY.md).** Draft 1
 was design only; §A below records the owner's decisions and every place the build differs from draft 1, and wins
 where they disagree. Names are placeholders (§10): the launchpad is called "the launchpad", its program "the presale
 program", and its standard the **Fair Presale Standard v1**.
@@ -91,10 +91,11 @@ Draft 1's venue notes were written from memory. From `raydium-io/raydium-cp-swap
   `create_program_address` computes, without its off-curve test (which only refuses some addresses; nobody holds a key
   for either kind). Mint mode 1: the launcher sets the mint authority to the launch's authority before Announce
   (instead of revoking it); Announce checks it is exactly that.
-- **The check (Finalize), before anything moves.** The pinned program is of the upgradeable loader with no upgrade
-  authority (its data account's option byte 0), or of the non-upgradeable loader v2; and the SHA-256 of its bytes (the
-  data account after its 45-byte header, or the v2 program's data) is the pinned one. Otherwise Finalize fails, and
-  refunds open at the deadline (tested). Cost: about 0.5 CU a byte (measured in LiteSVM: +27k CU for 50 KB, +52k for
+- **The check (Announce and Finalize), before anything moves.** The pinned program is of the upgradeable loader with
+  no upgrade authority (its data account's option byte 0), and the SHA-256 of its bytes (the data account after its
+  45-byte header) is the pinned one. Announce refuses a launch whose protocol fails it (so a launcher cannot pin a
+  program it can still change and use it as a cancel option); Finalize checks it again. Loader v2 is refused (an
+  account of it need not be a program: the red team pinned 64 zero bytes). Cost: about 0.5 CU a byte (measured in LiteSVM: +27k CU for 50 KB, +52k for
   100 KB, +102k for 200 KB, +152k for 300 KB; Finalize without a protocol: 14k CU on the Lean AMM build).
 - **The handover**, all measured: the protocol's tokens to a token account the destination holds; its share of the
   raise (SOL to the destination's lamports, USDC to a token account it holds); the mint authority (mode 1) by
@@ -128,13 +129,37 @@ What such proofs **do not** cover: oracle manipulation (moving the pool's price 
 in the same block), and economic soundness (whether the rebase converges, whether the target is sensible, reflexive
 runs). They are statements about what the code can do, not about what the market will do. The page says so.
 
-### A.6 Treasury: a proposal (the lean-proofs repository is unchanged)
+### A.6 Treasury (the owner's decision, 2026-12-11; the lean-proofs repository is unchanged)
 
-The existing treasury (`Treasury/Program.lean` there) has one SOL account, its config, whose lamports above `base`
-only its capped `Buyback` spends. So in this build the **buyback pot is the treasury config** (devnet:
-`G58N9r1a…`), which the existing Buyback spends as it is; the **treasury share** goes to a build constant address
-(devnet: the treasury admin `9eGyw8gb…`). The mainnet builds carry placeholders (DEPLOY.md §4: the owner decides them; lean-proofs has no mainnet treasury yet).
-Two gaps want a treasury change, proposed here and not built:
+The treasury program (lean-proofs `Treasury/Program.lean`, build `build/treasury.so` sha256 `d8630269…f29ac` at
+c1cdd87) has one SOL account per config, the config itself, whose lamports above `base` (its lamports at `Init`)
+only its capped `Buyback` spends, by swapping into $LEAN through a pinned Lean AMM pool into the config's $LEAN
+account; that $LEAN leaves only through `Fund` (admin-signed, into an open $LEAN bounty of the official market config
+whose refund comes back to the treasury). It cannot tell a "treasury" share from a "buyback" share, and holds no
+account from which it could spend USDC.
+
+- **Mainnet, as built:** the program deployed frozen with two configs of its own, both made by `Init`: the
+  **treasury config** `Fu4BvWbZ…` (the 2.5% treasury share) and the **buyback config** `Fek2ZbB6…` (the 2.5% buyback
+  share). Each is a fee vault only its own `Buyback` spends, into its own $LEAN account. This needs no new instruction
+  and sends exactly 2.5% + 2.5% to accounts the treasury program alone controls. **The mainnet builds take no USDC
+  launch** (AnnounceUsdc fails with 9): a USDC fee could only reach an account no instruction can spend.
+- **Devnet:** the buyback pot is the current devnet treasury config `Gj2uVn22…` (program `CBGzvsv8…`), the treasury
+  share the treasury admin `9eGyw8gb…`; USDC fees to the admin's and the treasury authority's (`Fx5djnXx…`) associated
+  USDC accounts.
+- **Keys.** `Init`'s signer becomes the config's `admin`. The admin's `Set` replaces the admin, the buyback
+  authority, `max_in` and `interval`, with no delay; `Fund` moves the config's $LEAN into bounties as above. Neither
+  can take the fee lamports out: they leave only by `Buyback`, which the buyback authority signs, at most `max_in` per
+  `interval`, with a `min_out` it chooses (a low `min_out` on a shallow pool lets the holder of that key, or whoever
+  sandwiches the swap, take part of its value). So with no team keys: deploy it `--final` and, after `Init`, `Set` the
+  admin to an address nobody can sign for (the config's own authority PDA): `max_in` and `interval` are then fixed for
+  ever and `Fund` can never run (the $LEAN bought stays in the configs' accounts for ever). `Buyback` still needs a
+  live buyback authority to sign; making that key-free needs a treasury change (below).
+- **Before `Init` on mainnet:** it requires the official market config (owned by the lean-proofs market program, magic
+  `LPMCONF3`, the same $LEAN mint) and the Lean AMM's SOL/$LEAN pool, both on mainnet; the market is not deployed
+  there yet. Fees sent to a config before its `Init` would become part of its `base` and could never be spent, so
+  both configs must be initialized before any launch is announced (DEPLOY.md §4).
+
+Gaps that want a treasury change, proposed here and not built:
 
 - **`ReserveInit`/`Reserve`**: a second SOL account of the treasury, not spent by Buyback, whose lamports leave only
   into an open bounty of the official market (as `Fund` does for $LEAN). Then the treasury share goes there instead
@@ -142,7 +167,34 @@ Two gaps want a treasury change, proposed here and not built:
 - **`BuybackToken`**: USDC launches pay their fee in USDC; the treasury cannot spend USDC today. Proposed: a USDC
   account of the treasury's authority and a `BuybackToken` with the same caps (`max_in`, `interval`, `min_out`) that
   swaps USDC → SOL → $LEAN (or USDC/$LEAN) through pinned pools, the program checking `min_out` itself. Until then
-  the USDC shares go to two token accounts fixed in the build.
+  the USDC shares go to two token accounts fixed in the build (devnet), and mainnet takes no USDC launch.
+- **A key-free buyback**: `Buyback` callable by anyone, with `min_out` computed by the program from the pool's
+  reserves and a fixed slippage bound, so that no key is left once the admin is frozen.
+
+### A.7 The red team's findings (2026-12-11) and what changed
+
+- **Critical, fixed:** RefundUsdc and ClaimUsdc took any account as SPL Token and as the USDC mint; a fake token
+  program, invoked with the authority signing, approved the quote vault to the attacker. Now every instruction
+  requires its token program to be SPL Token or Token-2022 and the mint's owner, its SPL Token slot to be SPL Token,
+  and the USDC mint to be the build's; every instruction that signs for the authority checks, before and after its
+  calls, that the vault and the quote vault are held by the authority with no delegate and no close authority; an
+  instruction that names no vault requires each of its other accounts not to be one. New slot **C1** (custody).
+- **Proof statements:** F7burn (the LP mint's supply is 0 after the burn, the LP account held by the vault's
+  holder), F7lock (the position NFT held by the vault's holder), H1 (the upgradeable loader only; the LP handed over
+  is the LP mint's whole supply, in the destination's account).
+- **Medium, fixed:** the protocol is checked frozen and of the pinned bytes at Announce too; loader v2 dropped.
+- **Mainnet fee destinations:** no placeholders left (§A.6).
+- **Low:** Announce accepts the launcher as the team recipient (a launch with no team share; the site names the
+  System program's address instead, which works too); a 0% team is paid nothing. DAMM v2: the finalizer chooses
+  liquidity and price, but the program requires the venue to take the whole offer but for one part in 100,000, so the
+  leftover (to the finalizer, with the wSOL account's rent) is at most that dust. Small amounts to fresh accounts: a
+  SOL fee share or protocol share below the rent-exempt minimum (0.00089 SOL) fails when its destination has no
+  lamports yet; the treasury configs and a protocol's destination should exist first (DEPLOY.md). Leftover base unit
+  (the site's rule): when the supply does not split exactly between contributors and the pool, the leftover unit goes
+  to the protocol's allocation, or, without a protocol, the Announce transaction first burns it so the table equals
+  the supply; the program only requires the table to equal the supply. Rounding dust of claims stays in the vault.
+- **Owner's decision:** no cap on the protocol's share (poolBps ≥ 1: up to 94.99% of what is used can go to the
+  protocol); the site discloses it in full.
 
 
 

@@ -11,17 +11,19 @@ open LeanLaunch.Proofs.Ann
 section
 variable {net : Net} {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
 
-/-- Announce, of either quote (`q`, with the quote vault and mint the USDC Announce takes as accounts 8 and 9). -/
+/-- Announce, of either quote (`q`, with the quote vault and mint the USDC Announce takes as accounts 8 and 9), and
+the pinned protocol's program and data accounts `pp pd` (the launch's account when it pins none). The team recipient
+(account 7) may be the launcher (account 1). -/
 theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
-    (qv qm : AccountView) (hq : qv ∈ as ∧ qm ∈ as) (q : UInt8)
-    (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm q
+    (qv qm pp pd : AccountView) (hq : qv ∈ as ∧ qm ∈ as) (hp : pp ∈ as ∧ pd ∈ as) (q : UInt8)
+    (h : announce (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) qv qm pp pd q
       net.notice net.window net.venue pidp ix s = .ok () s') :
     AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hV := acc_mem' (as := as) (i := 3) (by omega)
   have hM := acc_mem' (as := as) (i := 4) (by omega)
   have hA := acc_mem' (as := as) (i := 5) (by omega)
-  obtain ⟨hL0, hLs', F1L, F5L, hK⟩ := announce_eff hl hk hL hM hV hA h
+  obtain ⟨hL0, hLs', hQb, hQV, F1L, F5L, hK⟩ := announce_eff hl hk hL hM hV hA hq.1 hp.1 hp.2 h
   generalize acc as 0 = L at *
   have hnL : ¬ IsLaunch adapter pid s L := fun h' => by
     have := h'.2.2; rw [hL0] at this; exact absurd this (by decide)
@@ -48,7 +50,8 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
   refine ⟨⟨fun l hl hn hy => ?_, fun l hl hL => ?_⟩, fun _ _ r hr _ _ hro hn => ?_, fun l hl hL hn hf => ?_,
     fun l hl hn hy => ?_, fun l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_, fun _ l hl hL hn hf => ?_,
     fun l hl hL _ => ?_, fun l hl hL _ _ rs hnd hrs _ => ?_, ⟨fun l _ r hr h1 _ => ?_, fun l hl hL ha hr => ?_⟩,
-    fun l hl hL _ hne => ?_, fun l hl hL hn hf => ?_, fun l hl hL hn hf => ?_, fun l hl hL _ _ hch => ?_⟩
+    fun l hl hL _ hne => ?_, fun l hl hL hn hf => ?_, fun l hl hL hn hf => ?_, fun l hl hL _ _ hch => ?_,
+    fun l hlm v hv hkv => ⟨fun hn hy => ?_, fun hy _ _ hch _ => ?_⟩⟩
   -- F1
   · by_cases e : l = L
     · subst e; exact F1L
@@ -87,35 +90,83 @@ theorem announce_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     · exact c (st l hl hL)
     · exact c (wd l hl hL lClaimed (by decide))
     · exact c (wd l hl hL lTeamClaimed (by decide))
+  -- C1: the new launch's vaults, by their keys
+  · by_cases e : l = L
+    · rw [e] at hkv
+      have hKA : keyOf s' (acc as 5) = keyOf s (acc as 5) := (hK _ hA).keyOf
+      rcases hkv with k | ⟨nq, k⟩
+      · rw [hl.distinct v hv _ hV (k.trans F5L.2.1.symm)]
+        exact ⟨⟨F5L.2.2.2.2.2.2.2.1, F5L.2.2.2.2.2.2.2.2.1⟩, _, hA, F5L.2.2.2.2.2.1, F5L.2.2.2.2.2.2.1⟩
+      · obtain ⟨k', o', c'⟩ := hQV (fun h0 => nq (hQb.trans h0))
+        rw [hl.distinct v hv qv hq.1 (k.trans k'.symm)]
+        exact ⟨c', _, hA, o'.trans hKA, F5L.2.2.2.2.2.2.1⟩
+    · exact absurd ((kp l hlm e).launch_back (fun _ _ h => h) hy) hn
+  · obtain ⟨i, hi, hne⟩ := hch
+    have e6 : adapter.launchLen.toNat = 600 := rfl
+    exact absurd ((kp l hlm (nl l hlm hy)).byteL hy (o := i.toUInt64) (by rw [tnu i (by omega)]; omega) id) hne
 
-theorem contributeSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 4 ≤ as.length)
+/-- C1 of a step on the existing launch `acc as 0`: every account of the run that is not the program's is the named
+vault (custodial before and after, its holder's key kept) or not a vault of the launch (`notVault`). -/
+theorem vaults_of {s s' : SvmState} {as : List AccountView} {k : Nat} (hn : as.length = k)
+    (hv : ∀ i < k, ownerOf s (acc as i) ≠ pid → VaultKey s (acc as 0) (acc as i) →
+      Custodial s' (acc as i) ∧ tokenOwner s' (acc as i) = tokenOwner s (acc as i)) :
+    ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s (acc as 0) v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v :=
+  fun v hv' => by obtain ⟨i, hi, rfl⟩ := acc_of_mem hv'; exact hv i (hn ▸ hi)
+
+theorem contributeSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 4)
     (amount : UInt64) (h : contributeSol (acc as 0) (acc as 1) (acc as 2) (acc as 3) pidp amount s = .ok () s') :
     AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hR := acc_mem' (as := as) (i := 1) (by omega)
-  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hlam, hK⟩ :=
-    contributeSol_eff hl hk hL hR h
+  have hC := acc_mem' (as := as) (i := 2) (by omega)
+  have hS := acc_mem' (as := as) (i := 3) (by omega)
+  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hlam, nC, nS, hK⟩ :=
+    contributeSol_eff hl hk hL hR hC hS h
   exact contribute_slots net hl.distinct hL hR hLl hst hpb amp hRo hRn hold hw htag hkey hra
-    ⟨fun _ => hlam, fun hs => absurd hq hs⟩ hK
+    ⟨fun _ => hlam, fun hs => absurd hq hs⟩ hK (vaults_of hn fun i hi ho hv => by
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl
+      · exact absurd hLl.1 ho
+      · exact absurd hRo ho
+      · exact (nC.not hv).elim
+      · exact (nS.not hv).elim)
 
 theorem contributeUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
-    (hn : 7 ≤ as.length) (amount : UInt64)
+    (hn : as.length = 7) (amount : UInt64)
     (h : contributeUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) pidp amount s =
       .ok () s') : AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hR := acc_mem' (as := as) (i := 1) (by omega)
   have hQ := acc_mem' (as := as) (i := 4) (by omega)
-  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hkq, htq, hK⟩ :=
-    contributeUsdc_eff hl hk hL hR hQ h
+  obtain ⟨hLl, hst, hq, hpb, amp, hRo, hRn, -, ⟨old, hold, hw⟩, htag, hkey, hra, hkq, htq, hown, hcus, nSr, nC, nU, nP,
+    hK⟩ := contributeUsdc_eff hl hk hL hR hQ (acc_mem' (by omega)) (acc_mem' (by omega)) (acc_mem' (by omega))
+      (acc_mem' (by omega)) h
   exact contribute_slots net hl.distinct hL hR hLl hst hpb amp hRo hRn hold hw htag hkey hra
-    ⟨fun hs => absurd (hq.symm.trans hs) (by decide), fun _ => ⟨_, hQ, hkq, htq⟩⟩ hK
+    ⟨fun hs => absurd (hq.symm.trans hs) (by decide), fun _ => ⟨_, hQ, hkq, htq⟩⟩ hK (vaults_of hn fun i hi ho hv => by
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6) with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · exact absurd hLl.1 ho
+      · exact absurd hRo ho
+      · exact (nC.not hv).elim
+      · exact (nSr.not hv).elim
+      · exact ⟨hcus, hown ho⟩
+      · exact (nU.not hv).elim
+      · exact (nP.not hv).elim)
 
-theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 7 ≤ as.length)
+theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 7)
     (h : reclaim (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) pidp s = .ok () s') :
     AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hKm := acc_mem' (as := as) (i := 1) (by omega)
-  obtain ⟨hLl, hst, hsg, hkk, htime, b7, hK⟩ := reclaim_eff hl hk hL h
+  have hA := acc_mem' (as := as) (i := 5) (by omega)
+  obtain ⟨hLl, hst, hsg, hkk, htime, b7, -, hcv0, hcv1, hcc1, nKT, nK, nM, nA, nP, hK⟩ := reclaim_eff hl hk hL h
+  have hv := vaults_of (pid := pid) (s := s) (s' := s') hn fun i hi ho hv => by
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6) with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd hLl.1 ho
+    · exact (nK.not hv).elim
+    · exact (nKT.not hv).elim
+    · exact ⟨hcc1, by rw [hcv1, hcv0, (hK _ hA).keyOf]⟩
+    · exact (nM.not hv).elim
+    · exact (nA.not hv).elim
+    · exact (nP.not hv).elim
   generalize acc as 0 = L at *
   have h8 : ∀ a, ∀ i < 8, ¬ (a = L ∧ i = 11) := fun _ _ _ h => by omega
   have st : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L → byte s' l lState = byte s l lState := fun l hl hL e =>
@@ -163,14 +214,26 @@ theorem reclaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandle
       · exact c (st l hlm hla e)
       · exact c (wd l hlm hla lClaimed (by decide) (by decide))
       · exact c (wd l hlm hla lTeamClaimed (by decide) (by decide))
+  · obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => Or.inl h.2)
+    exact c1_of (fun l hl hy => (hK l hl).launch_back (h8 l) hy)
+      (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e h.1)) kv kq kb hv
 
-theorem teamClaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 6 ≤ as.length)
+theorem teamClaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 6)
     (h : teamClaim (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) pidp s = .ok () s') :
     AllSlots net pid s s' as := by
   have hL := acc_mem' (as := as) (i := 0) (by omega)
   have hT := acc_mem' (as := as) (i := 1) (by omega)
   have hV := acc_mem' (as := as) (i := 2) (by omega)
-  obtain ⟨hLl, hst, hkv, hto, hle, hw, hV', hT', hK⟩ := teamClaim_eff hl hk hL hT hV h
+  have hA := acc_mem' (as := as) (i := 4) (by omega)
+  obtain ⟨hLl, hst, hkv, hto, hle, hw, hV', hT', hcv0, hcv1, hcc1, nT, nM, nA, nP, hK⟩ := teamClaim_eff hl hk hL hT hV h
+  have hv := vaults_of (pid := pid) (s := s) (s' := s') hn fun i hi ho hv => by
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5) with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd hLl.1 ho
+    · exact (nT.not hv).elim
+    · exact ⟨hcc1, by rw [hcv1, hcv0, (hK _ hA).keyOf]⟩
+    · exact (nM.not hv).elim
+    · exact (nA.not hv).elim
+    · exact (nP.not hv).elim
   generalize acc as 0 = L at *
   have hX : ∀ a i, (a = L ∧ 304 ≤ i ∧ i < 312) → 304 ≤ i ∧ i < 312 := fun _ _ h => h.2
   have h8 : ∀ a, ∀ i < 8, ¬ (a = L ∧ 304 ≤ i ∧ i < 312) := fun _ _ _ h => by omega
@@ -227,6 +290,9 @@ theorem teamClaim_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHand
       · exact c (st l hlm hla)
       · exact c (wd l hlm hla lClaimed (by decide))
       · exact c (tc l hlm hla e)
+  · obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => Or.inr (by omega))
+    exact c1_of (fun l hl hy => (hK l hl).launch_back (h8 l) hy)
+      (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e h.1)) kv kq kb hv
 
 end
 

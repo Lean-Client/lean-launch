@@ -75,6 +75,18 @@ theorem Only.entry {s s1 : SvmState} {pid : Key} {as : List AccountView} {ix len
     · have fb := hl.annFits hb
       rcases hl.apart a ha b hb (Ne.symm hab) with h4 | h4 <;> omega
 
+/-- The 32 bytes at data offset `o` of an account none of whose data the instruction may write. -/
+theorem Only.key32 {s t : SvmState} {pid : Key} {as : List AccountView} {ix len pidp : UInt64}
+    {X : AccountView → Nat → Prop} (hl : Laid s pid as ix len pidp) (h : Only (Allowed s as X) s t)
+    {a : AccountView} (ha : a ∈ as) (hX : ∀ i, ¬ X a i) {o : UInt64} (ho : o.toNat + 32 ≤ 10240) :
+    bytesAt t.mem (a + 88 + o) 32 = bytesAt s.mem (a + 88 + o) 32 :=
+  bytesAt_congr fun i hi => by
+    rw [show a + 88 + o + i.toUInt64 = a + (88 + o + i.toUInt64) by simp only [UInt64.add_assoc]]
+    have e : (88 + o + i.toUInt64).toNat = 88 + o.toNat + i := by
+      rw [UInt64.toNat_add, UInt64.toNat_add]
+      simp [Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega)]; omega
+    exact h.entry hl ha (by rw [e]; omega) (fun _ => hX _)
+
 /-! ## How an instruction leaves an account -/
 
 /-- How an instruction leaves the account `a`: as a call would (`KeptOwned`), but for the data bytes at the
@@ -518,5 +530,26 @@ theorem tokenKind_same {p : Ptr} {s s1 : SvmState} {k : UInt64} (h : tokenKind p
   split at h
   · exact (pure_ok h).2
   · split at h <;> exact (pure_ok h).2
+
+/-- `x` is neither of the launch `L`'s vaults (what `notVault` checks). -/
+def NotVault (s : SvmState) (L x : AccountView) : Prop :=
+  keyOf s x ≠ keyAt s L lVault ∧ (byte s L lQuote ≠ 0 → keyOf s x ≠ keyAt s L lQVault)
+
+/-- `v`'s key is the launch `L`'s vault's, or (a USDC launch) its quote vault's. -/
+def VaultKey (s : SvmState) (L v : AccountView) : Prop :=
+  keyOf s v = keyAt s L lVault ∨ (byte s L lQuote ≠ 0 ∧ keyOf s v = keyAt s L lQVault)
+
+theorem NotVault.not {s : SvmState} {L x : AccountView} (n : NotVault s L x) (h : VaultKey s L x) : False := by
+  rcases h with k | ⟨q, k⟩
+  · exact n.1 k
+  · exact n.2 q k
+
+theorem notVault_nv {x L : AccountView} {s s' : SvmState} {u : Unit} (h : notVault x L.dataPtr s = .ok u s') :
+    s' = s ∧ NotVault s L x := let ⟨e, a, b⟩ := notVault_ok h; ⟨e, a, b⟩
+
+/-- An account of the run is one of its first `as.length` entries. -/
+theorem acc_of_mem {as : List AccountView} {v : AccountView} (h : v ∈ as) : ∃ i < as.length, v = acc as i := by
+  obtain ⟨i, hi, e⟩ := List.mem_iff_getElem.mp h
+  exact ⟨i, hi, by unfold acc; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; exact e.symm⟩
 
 end LeanLaunch.Proofs.Ann

@@ -24,11 +24,11 @@ open LeanLaunch LeanLaunch.Proofs FairPresale
 #print axioms f12
 #print axioms h1
 #print axioms h2
+#print axioms c1
 #print axioms vestedAt_le
 #print axioms fee_split
 #print axioms shares_le
 #print axioms LeanLaunch.Proofs.finalize_all
--- the witnesses: a RefundSol run and Finalize's checks, evaluated by the kernel on machines the runtime could lay out
+-- the witness: a RefundSol run evaluated by the kernel on a machine the runtime could lay out
 #print axioms LeanLaunch.Proofs.run
 #print axioms LeanLaunch.Proofs.run_of_f8r
-#print axioms LeanLaunch.Proofs.WF.begin

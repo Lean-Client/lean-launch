@@ -23,7 +23,8 @@ theorem allSlots_of (net : Net)
     (hF1 : ∀ l ∈ as, IsLaunch adapter pid s l → IsLaunch adapter pid s' l ∧
       ∀ r ∈ adapter.params, ∀ i : UInt64, i < r.2 → byte s' l (r.1 + i) = byte s l (r.1 + i))
     (hF8a : F8a.Body adapter pid s s' as) (hF8b : F8b.Body adapter pid s s' as) (hF10 : F10.Body adapter pid s s' as)
-    (hF12 : F12.Body adapter pid s s' as) (hH2 : H2.Body adapter pid s s' as) : AllSlots net pid s s' as :=
+    (hF12 : F12.Body adapter pid s s' as) (hH2 : H2.Body adapter pid s s' as) (hC1 : C1.Body adapter pid s s' as) :
+    AllSlots net pid s s' as :=
   ⟨⟨fun l hl hn hy => absurd (h1 l hl hy) hn, hF1⟩,
    fun _ _ r hr _ _ hro hn => absurd (h3 r hr hro.1) hn,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
@@ -34,7 +35,30 @@ theorem allSlots_of (net : Net)
    hF8a, hF8b, hF10, hF12,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
    fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   hH2⟩
+   hH2, hC1⟩
+
+/-- C1 of a step on the existing launch `L` that makes no launch and changes no other launch's record: a vault of
+`L` that is not the program's, wherever it is among the accounts, kept its holder and stayed custodial. -/
+theorem c1_of {L : AccountView}
+    (h1 : ∀ l ∈ as, IsLaunch adapter pid s' l → IsLaunch adapter pid s l)
+    (hq : ∀ l ∈ as, IsLaunch adapter pid s l → l ≠ L → ∀ o : UInt64, o.toNat < 600 → byte s' l o = byte s l o)
+    (hkv : keyAt s' L lVault = keyAt s L lVault) (hkq : keyAt s' L lQVault = keyAt s L lQVault)
+    (hqb : byte s' L lQuote = byte s L lQuote)
+    (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v) :
+    C1.Body adapter pid s s' as := by
+  intro l hl v hv' hk
+  refine ⟨fun hn hy => absurd (h1 l hl hy) hn, fun hy _ ho hch _ => ?_⟩
+  by_cases e : l = L
+  · subst e
+    refine hv v hv' ho ?_
+    rcases hk with k | ⟨q, k⟩
+    · exact Or.inl (k.trans hkv)
+    · exact Or.inr ⟨fun h0 => q (hqb.trans h0), k.trans hkq⟩
+  · obtain ⟨i, hi, hne⟩ := hch
+    have e6 : adapter.launchLen.toNat = 600 := rfl
+    have ei : i.toUInt64.toNat = i := by
+      simp only [Nat.toUInt64, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega)]
+    exact absurd (hq l hl hy e _ (by rw [ei]; omega)) hne
 
 /-- A launch whose key, state and counters of the receipts (raised, used, paid back) the step left. -/
 structure Quiet (s s' : SvmState) (l : AccountView) : Prop where
@@ -112,6 +136,15 @@ theorem KeptX.byteL (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) {o 
     (hX : ¬ X o.toNat) : FairPresale.byte s' a o = FairPresale.byte s a o :=
   h.byte hl.1 (by rw [hl.2.1]; exact ho) hX
 
+/-- A launch's vault keys and quote, when the instruction wrote none of the first 112 bytes but the state. -/
+theorem KeptX.recordKeys (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a) (hX : ∀ i, X i → i = 11 ∨ 112 ≤ i) :
+    FairPresale.keyAt s' a lVault = FairPresale.keyAt s a lVault ∧
+      FairPresale.keyAt s' a lQVault = FairPresale.keyAt s a lQVault ∧
+      FairPresale.byte s' a lQuote = FairPresale.byte s a lQuote :=
+  ⟨h.keyAt hl.1 (by rw [hl.2.1]; decide) (fun j hj hx => by have := hX _ hx; have e : lVault.toNat = 48 := rfl; omega),
+   h.keyAt hl.1 (by rw [hl.2.1]; decide) (fun j hj hx => by have := hX _ hx; have e : lQVault.toNat = 80 := rfl; omega),
+   h.byteL hl (by decide) (fun hx => by have := hX _ hx; have e : lQuote.toNat = 9 := rfl; omega)⟩
+
 /-- A launch none of whose counters of the receipts were written, and finalized after exactly when before. -/
 theorem KeptX.quiet' (h : KeptX pid s s' a X) (hl : IsLaunch adapter pid s a)
     (hfin : Finalized adapter s' a ↔ Finalized adapter s a)
@@ -175,7 +208,9 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     (hkey : keyAt s' R rLaunch = keyOf s L) (hra : word s' L lRaised = word s L lRaised + amount)
     (hpurse : (isSol adapter s L → lamports s' L = lamports s L + amount) ∧
       (¬ isSol adapter s L → ∃ q ∈ as, keyOf s q = keyAt s L lQVault ∧ tokenAmount s' q = tokenAmount s q + amount))
-    (hK : ∀ a ∈ as, KeptX pid s s' a (CX L R a)) : AllSlots net pid s s' as := by
+    (hK : ∀ a ∈ as, KeptX pid s s' a (CX L R a))
+    (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v) :
+    AllSlots net pid s s' as := by
   have hKR := hK R hR
   have notL : ∀ t : SvmState, t.readU64 (R + 80) = receiptSize → ¬ IsLaunch adapter pid t R := fun t e hl => by
     have := hl.2.1; rw [e] at this; exact absurd this (by decide)
@@ -230,11 +265,13 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
       · have := h.1.2.2; rw [t0] at this; exact absurd this (by decide)
       · exact e (hdist l hl L hL (h.2.symm.trans k1.symm))
     · exact e (hdist l hl L hL (((hK l hl).keyOf).symm.trans (h.2.symm.trans hkey)))
-  apply allSlots_of net
-  · intro l hl hy
+  have h1 : ∀ l ∈ as, IsLaunch adapter pid s' l → IsLaunch adapter pid s l := by
+    intro l hl hy
     by_cases e : l = R
     · subst e; exact absurd hy hRl'
     · exact (hK l hl).launch_back (h8 l e) hy
+  obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => by have := xl L hLl i h; omega)
+  apply allSlots_of net h1
   · exact fun l hl hL hf => (nf l hl hL).mp hf
   · intro r hr hR'
     by_cases e : r = R
@@ -296,5 +333,6 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     · exact c (st l hl hL)
     · exact c (wd l hl hL lClaimed (Or.inr (by decide)) (by decide))
     · exact c (wd l hl hL lTeamClaimed (Or.inr (by decide)) (by decide))
+  · exact c1_of h1 (fun l hl hL e o ho => (hK l hl).byteL hL ho (fun h => e (xl l hL _ h).1)) kv kq kb hv
 
 end LeanLaunch.Proofs.Ann

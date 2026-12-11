@@ -246,6 +246,7 @@ theorem laid : Laid s0 pid [l, r, o] ix 1 pidp where
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) a ha b hb hne this
   data := by decide +kernel
   program := by decide +kernel
+  count := by decide
 
 /-! ## A run
 

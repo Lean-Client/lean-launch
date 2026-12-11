@@ -28,6 +28,8 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
     word s' L lTeamClaimed = vestedAt (word s L lTeamAmt) (word s L lOpened) (word s L lVest) s.unixTimestamp.toNat ∧
     tokenAmount s' V + (word s' L lTeamClaimed - word s L lTeamClaimed) = tokenAmount s V ∧
     tokenAmount s' T = tokenAmount s T + (word s' L lTeamClaimed - word s L lTeamClaimed) ∧
+    tokenOwner s V = keyOf s A ∧ tokenOwner s' V = keyOf s' A ∧ Custodial s' V ∧
+    NotVault s L T ∧ NotVault s L M ∧ NotVault s L A ∧ NotVault s L P ∧
     ∀ a ∈ as, KeptX pid s s' a (fun i => a = L ∧ 304 ≤ i ∧ i < 312) := by
   have sp0 := stack0 hl.stack
   have fL := hl.annFit hL; have fV := hl.annFit hV; have fT := hl.annFit hT
@@ -37,7 +39,13 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hst⟩ := requireState_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hkv⟩ := requireKeyAt_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireKeyAt_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := checkTokProg_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hcv0, -⟩ := checkCustody_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -, hto⟩ := checkOwnedBy_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nT⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nM⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nA⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nP⟩ := notVault_nv h1; rw [e] at h
   obtain ⟨now, s2, h2, h⟩ := bind_ok h
   obtain ⟨hnow, hm2, hc2, ht2, hsp2, hsp2'⟩ := clockNow_ok ⟨by omega, by omega⟩ h2
   have hsp2a := UInt64.le_iff_toNat_le.mp hsp2
@@ -60,7 +68,8 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
   obtain ⟨ko, hc7, -, -, -⟩ := keeps_tokenTransferCheckedSigned pid as _ _ _ _ _ _ _ _ _ _ _ _ _ (Laid.placed hl)
     (by simp only [cpiHandler_writeU64]; rw [hc3, hc2]; exact hk) ⟨by simp; omega, by simp; omega⟩ h7
   obtain ⟨_, s8, h8, h⟩ := bind_ok h; obtain ⟨e, hb1⟩ := requireBalance_ok h8; rw [e] at h
-  obtain ⟨e, hb2⟩ := requireBalance_ok h; subst e
+  obtain ⟨_, s9, h9, h⟩ := bind_ok h; obtain ⟨e, hb2⟩ := requireBalance_ok h9; rw [e] at h
+  obtain ⟨e, hcv1, hcc1⟩ := checkCustody_ok h; subst e
   -- what the writes before the call changed
   have dl : dataLen s L = 600 := by unfold dataLen; rw [hLl.2.1]; rfl
   have hO : Only (Allowed s as fun a i => a = L ∧ 304 ≤ i ∧ i < 312) s
@@ -100,7 +109,7 @@ theorem teamClaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix 
   rw [eTC] at hle' hdue'
   rw [eV] at hvw' hvle'
   rw [eT] at htw'
-  refine ⟨hLl, hst, hkv, hto, hv ▸ hle', wL.trans hv, ?_, ?_, hKX⟩
+  refine ⟨hLl, hst, hkv, hto, hv ▸ hle', wL.trans hv, ?_, ?_, hcv0, hcv1, hcc1, nT, nM, nA, nP, hKX⟩
   · rw [hb1', hvw', wL]; omega
   · rw [hb2', htw', wL]; omega
 
@@ -112,7 +121,9 @@ theorem reclaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix le
     (s.unixTimestamp.toNat < word s L lStart ∨
       (word s L lEnd ≤ s.unixTimestamp.toNat ∧ word s L lRaised < word s L lSoft) ∨
       word s L lDeadline ≤ s.unixTimestamp.toNat) ∧
-    byte s' L lState = RECLAIMED ∧
+    byte s' L lState = RECLAIMED ∧ keyOf s V = keyAt s L lVault ∧
+    tokenOwner s V = keyOf s A ∧ tokenOwner s' V = keyOf s' A ∧ Custodial s' V ∧
+    NotVault s L KT ∧ NotVault s L K ∧ NotVault s L M ∧ NotVault s L A ∧ NotVault s L P ∧
     ∀ a ∈ as, KeptX pid s s' a (fun i => a = L ∧ i = 11) := by
   have sp0 := stack0 hl.stack
   have fL := hl.annFit hL
@@ -122,9 +133,16 @@ theorem reclaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix le
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hst⟩ := requireState_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨hsg, e⟩ := requireSigner_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hkk⟩ := requireKeyAt_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hkv⟩ := requireKeyAt_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireKeyAt_ok h1; rw [e] at h
-  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireKeyAt_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := checkTokProg_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hcv0, -⟩ := checkCustody_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -, -⟩ := checkOwnedBy_ok h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nKT⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nK⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nM⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nA⟩ := notVault_nv h1; rw [e] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, nP⟩ := notVault_nv h1; rw [e] at h
   obtain ⟨now, s2, h2, h⟩ := bind_ok h
   obtain ⟨hnow, hm2, hc2, ht2, hsp2, hsp2'⟩ := clockNow_ok ⟨by omega, by omega⟩ h2
   have hsp2a := UInt64.le_iff_toNat_le.mp hsp2
@@ -143,7 +161,8 @@ theorem reclaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix le
   obtain ⟨ko, hc7, -, -, -⟩ := keeps_tokenTransferCheckedSigned pid as _ _ _ _ _ _ _ _ _ _ _ _ _ (Laid.placed hl)
     (by simp only [cpiHandler_writeU8]; rw [hc2]; exact hk) ⟨by simp; omega, by simp; omega⟩ h7
   obtain ⟨_, s8, h8, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireBalance_ok h8; rw [e] at h
-  obtain ⟨e, -⟩ := requireBalance_ok h; subst e
+  obtain ⟨_, s9, h9, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireBalance_ok h9; rw [e] at h
+  obtain ⟨e, hcv1, hcc1⟩ := checkCustody_ok h; subst e
   have dl : dataLen s L = 600 := by unfold dataLen; rw [hLl.2.1]; rfl
   have hO : Only (Allowed s as fun a i => a = L ∧ i = 11) s (s2.writeU8 (L + 88 + 11) RECLAIMED) :=
     (Above.annOnly H2).trans (Only.store8 hl hL (o := 11) (by rw [dl]; decide) ⟨rfl, rfl⟩)
@@ -164,7 +183,7 @@ theorem reclaim_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix le
   have eDe : word s2 L lDeadline = word s L lDeadline := H2.annWord fL.1 fL.2 (by decide)
   have hc' : now < s2.readU64 (L.dataPtr + lStart) ∨ b = true := by simpa using hc
   rw [hnow] at hc' hb
-  refine ⟨hLl, hst, hsg, hkk, ?_, b7, hKX⟩
+  refine ⟨hLl, hst, hsg, hkk, ?_, b7, hkv, hcv0, hcv1, hcc1, nKT, nK, nM, nA, nP, hKX⟩
   rcases hc' with c | c
   · left; rw [← eSt]; exact UInt64.lt_iff_toNat_lt.mp c
   · right; have := (hb c).2; rw [eEn, eRa, eSo, eDe] at this; exact this
@@ -369,6 +388,26 @@ theorem _root_.LeanLaunch.Proofs.High.annIsLaunch {pid : Key} {s t : SvmState} (
   · rw [h.annRead64 (by rw [toNat_add_small] <;> simp <;> omega) (by rw [toNat_add_small] <;> simp <;> omega)]; exact hl.2.1
   · rw [h.annRead64 (by rw [toNat_add_small] <;> simp <;> omega) (by rw [toNat_add_small] <;> simp <;> omega)]; exact hl.2.2
 
+theorem _root_.LeanLaunch.Proofs.Ann.NotVault.of_high {s t : SvmState} {L x : AccountView} (h : High s t)
+    (fL : 0x400000000 ≤ L.toNat ∧ L.toNat + 2 ^ 24 < 2 ^ 64) (fx : 0x400000000 ≤ x.toNat ∧ x.toNat + 2 ^ 24 < 2 ^ 64)
+    (hn : NotVault t L x) : NotVault s L x := by
+  have : lVault.toNat = 48 := rfl
+  have : lQVault.toNat = 80 := rfl
+  have : lQuote.toNat = 9 := rfl
+  have k : keyOf t x = keyOf s x := by
+    unfold keyOf; exact h.annBytes (by rw [toNat_add_small] <;> simp <;> omega) (by rw [toNat_add_small] <;> simp <;> omega)
+  have kv : keyAt t L lVault = keyAt s L lVault := by
+    unfold keyAt
+    exact h.annBytes (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+      (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+  have kq : keyAt t L lQVault = keyAt s L lQVault := by
+    unfold keyAt
+    exact h.annBytes (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+      (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+  have b : byte t L lQuote = byte s L lQuote := h _ (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
+  unfold NotVault at hn ⊢
+  rw [k, kv, kq, b] at hn; exact hn
+
 /-- What a contribution writes: the record. -/
 abbrev CX (L R : AccountView) (a : AccountView) (i : Nat) : Prop := (a = L ∧ 256 ≤ i ∧ i < 272) ∨ (a = R ∧ i < 80)
 
@@ -447,7 +486,7 @@ theorem contrib_after {pid : Key} {s t s' : SvmState} {as : List AccountView} {i
 /-- ContributeSol. -/
 theorem contributeSol_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
     {L R C S : AccountView} {amount : UInt64} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
-    (hL : L ∈ as) (hR : R ∈ as) (h : contributeSol L R C S pidp amount s = .ok () s') :
+    (hL : L ∈ as) (hR : R ∈ as) (hC : C ∈ as) (hS : S ∈ as) (h : contributeSol L R C S pidp amount s = .ok () s') :
     IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 0 ∧ word s L lPaidBack = 0 ∧
     0 < amount.toNat ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((s.readU64 (R + 88) = 0 ∧ old = 0) ∨
@@ -455,13 +494,15 @@ theorem contributeSol_eff {pid : Key} {s s' : SvmState} {as : List AccountView} 
       word s' R rAmount = old + amount.toNat) ∧
     s'.readU64 (R + 88) = receiptMagic ∧ keyAt s' R rLaunch = keyOf s L ∧
     word s' L lRaised = word s L lRaised + amount.toNat ∧
-    lamports s' L = lamports s L + amount.toNat ∧
+    lamports s' L = lamports s L + amount.toNat ∧ NotVault s L C ∧ NotVault s L S ∧
     ∀ a ∈ as, KeptX pid s s' a (CX L R a) := by
   unfold contributeSol at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [checkSystemProg_same h2] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nC⟩ := notVault_nv h2; rw [e] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nS⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, t, h3, h⟩ := bind_ok h
-  obtain ⟨hLl, hst, hq, hpb, hmin, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, -, hct, -, hsp, hsp'⟩ :=
+  obtain ⟨hLl, hst, hq, hpb, hmin, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
     contrib_core hl hL hR h1 h3
   obtain ⟨b, t1, h4, h⟩ := bind_ok h; rw [lamports_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
   obtain ⟨_, t2, h5, h⟩ := bind_ok h
@@ -474,14 +515,15 @@ theorem contributeSol_eff {pid : Key} {s s' : SvmState} {as : List AccountView} 
   have hb : t.readU64 (L + 72) = s.readU64 (L + 72) := hO.read64h hl hL (o := 72) (by decide)
   have c' : x = y := by simpa using c
   refine ⟨hLl, hst, hq, hpb, by have : minSol.toNat = 10000000 := rfl; omega, hRo, hRn, hLR,
-    ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra, ?_, hK⟩
+    ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra, ?_,
+    nC.of_high H1 (hl.annFit hL) (hl.annFit hC), nS.of_high H1 (hl.annFit hL) (hl.annFit hS), hK⟩
   unfold FairPresale.lamports; rw [hx, c', hy, hb]
 
 /-- ContributeUsdc. -/
 theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
     {L R C Src Q U P : AccountView} {amount : UInt64} (hl : Laid s pid as ix len pidp)
-    (hk : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as) (hQ : Q ∈ as)
-    (h : contributeUsdc L R C Src Q U P pidp amount s = .ok () s') :
+    (hk : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as) (hQ : Q ∈ as) (hC : C ∈ as) (hSr : Src ∈ as)
+    (hU : U ∈ as) (hP : P ∈ as) (h : contributeUsdc L R C Src Q U P pidp amount s = .ok () s') :
     IsLaunch adapter pid s L ∧ byte s L lState = ANNOUNCED ∧ byte s L lQuote = 1 ∧ word s L lPaidBack = 0 ∧
     0 < amount.toNat ∧ ownerOf s R = pid ∧ s.readU64 (R + 80) = receiptSize ∧ L ≠ R ∧
     (∃ old : Nat, ((s.readU64 (R + 88) = 0 ∧ old = 0) ∨
@@ -490,6 +532,8 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
     s'.readU64 (R + 88) = receiptMagic ∧ keyAt s' R rLaunch = keyOf s L ∧
     word s' L lRaised = word s L lRaised + amount.toNat ∧
     keyOf s Q = keyAt s L lQVault ∧ tokenAmount s' Q = tokenAmount s Q + amount.toNat ∧
+    (ownerOf s Q ≠ pid → tokenOwner s' Q = tokenOwner s Q) ∧ Custodial s' Q ∧
+    NotVault s L Src ∧ NotVault s L C ∧ NotVault s L U ∧ NotVault s L P ∧
     ∀ a ∈ as, KeptX pid s s' a (CX L R a) := by
   have fL := hl.annFit hL; have fQ := hl.annFit hQ
   unfold contributeUsdc take at h
@@ -499,11 +543,21 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [tokenKind_same h2] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [(require_ok h2).2] at h
   obtain ⟨_, s2, h2, h⟩ := bind_ok h; rw [(checkOwnedBy_ok h2).1] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nSr⟩ := notVault_nv h2; rw [e] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nC⟩ := notVault_nv h2; rw [e] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nU⟩ := notVault_nv h2; rw [e] at h
+  obtain ⟨_, s2, h2, h⟩ := bind_ok h; obtain ⟨e, nP⟩ := notVault_nv h2; rw [e] at h
   obtain ⟨_, t, h3, h⟩ := bind_ok h
   obtain ⟨hLl, hst, hq, hpb, hmin, hRo, hRn, hLR, ⟨old, hold, hw⟩, htag, hkey, hra, hO, H1, hct, -, hsp, hsp'⟩ :=
     contrib_core hl hL hR h1 h3
+  obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
+  obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
+  obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
+  obtain ⟨_, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
   simp only [loadU8] at h
   have h := load8_ok h
+  obtain ⟨_, t5, h5', hr⟩ := bind_ok h
+  have h := h5'
   obtain ⟨x, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨rfl, rfl⟩ := ok_inj h4
   obtain ⟨sw, t1, h4, h⟩ := bind_ok h; obtain ⟨-, -, e⟩ := checkedSub64_ok h4; rw [e] at h
   obtain ⟨y, t1, h4, h⟩ := bind_ok h; rw [readDataU64_apply] at h4; obtain ⟨hy, e4⟩ := ok_inj h4; rw [← e4] at h
@@ -513,6 +567,11 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
     (by rw [hct]; exact hk) ⟨by omega, hsp'⟩ h5
   obtain ⟨_, t3, h6, h⟩ := bind_ok h; obtain ⟨e, -⟩ := requireBalance_ok h6; rw [e] at h
   obtain ⟨e, hb⟩ := requireBalance_ok h; subst e
+  obtain ⟨b, t6, h6, hr⟩ := bind_ok hr; obtain ⟨e, hb6⟩ := keyIs_ok h6; rw [e] at hr
+  obtain ⟨_, t6, h6, hr⟩ := bind_ok hr; obtain ⟨c6, e⟩ := require_ok h6; rw [e] at hr
+  obtain ⟨x7, t6, h6, hr⟩ := bind_ok hr; obtain ⟨e, hx7⟩ := readDataU32_word32 h6; rw [e] at hr
+  obtain ⟨x8, t6, h6, hr⟩ := bind_ok hr; obtain ⟨e, hx8⟩ := readDataU32_word32 h6; rw [e] at hr
+  obtain ⟨c8, e⟩ := require_ok hr; subst e
   obtain ⟨a1, a2, a3, a4, hK⟩ := contrib_after hl hL hR hLl hRo hRn hO ko
   have amp : 0 < amount.toNat := by have : minUsdc.toNat = 1000000 := rfl; omega
   -- the quote vault is not the receipt: the receipt's bytes the call kept
@@ -537,8 +596,22 @@ theorem contributeUsdc_eff {pid : Key} {s s' : SvmState} {as : List AccountView}
       exact H1.annBytes (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
         (by rw [toNat_add_small, toNat_add_small] <;> (try simp) <;> omega)
     rw [← e1, ← e2]; exact hkq
+  -- the quote vault's holder: as the record left it, and the record did not touch it
+  have hown : ownerOf s Q ≠ pid → tokenOwner s' Q = tokenOwner s Q := fun ho => by
+    have hQL : Q ≠ L := fun e => ho (e ▸ hLl.1)
+    have kk : Kit.key s' (Q.dataPtr + 32) = Kit.key t (Q.dataPtr + 32) := by
+      rw [hb6.mp c6]; simp only [Kit.key, AccountView.dataPtr, ABI.accDataOffset, UInt64.add_assoc, UInt64.reduceAdd]
+    have e1 := key_eq_iff₂.mp kk
+    have e2 := hO.key32 hl hQ (o := 32) (fun i hx => by
+      rcases hx with ⟨e, -⟩ | ⟨e, -⟩
+      · exact hQL e
+      · exact hQR e) (by decide)
+    exact e1.trans e2
+  have c8' : x7 = 0 ∧ x8 = 0 := by simpa using c8
   refine ⟨hLl, hst, hq, hpb, amp, hRo, hRn, hLR, ⟨old, hold, a3.trans hw⟩, a1.trans htag, a2.trans hkey, a4.trans hra,
-    hkq', ?_, hK⟩
+    hkq', ?_, hown, ⟨by rw [← hx7, c8'.1]; rfl, by rw [← hx8, c8'.2]; rfl⟩,
+    nSr.of_high H1 fL (hl.annFit hSr), nC.of_high H1 fL (hl.annFit hC), nU.of_high H1 fL (hl.annFit hU),
+    nP.of_high H1 fL (hl.annFit hP), hK⟩
   unfold tokenAmount FairPresale.word; rw [hb, hdw, ← hy, hy']
 
 end LeanLaunch.Proofs.Ann

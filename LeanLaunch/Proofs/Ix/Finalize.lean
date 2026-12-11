@@ -81,17 +81,23 @@ theorem lp_none {as : List AccountView} {s' : SvmState} (nh : ¬ HandedAt s a.la
   fun hd hm => (nh ⟨declared_key hd, hm⟩).elim
 
 /-- The LP's part, on the Lean AMM and CPMM: burned (F7), or handed over (H1). -/
-theorem lp_parts (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool feeKind pidp s o t) {lp : AccountView}
-    (hlp : lp ∈ as) (hA : a.auth ∈ as) (hP : p.lp ∈ as) (F : LpFacts a p o lp s') :
+theorem lp_parts (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool feeKind pidp s o t)
+    {lp lpMint : AccountView} (hlp : lp ∈ as) (hA : a.auth ∈ as) (hP : p.lp ∈ as) (hm : lpMint ∈ as)
+    (hV : a.vault ∈ as) (cv : tokenOwner s' a.vault = FairPresale.keyOf s a.auth) (F : LpFacts a p o lp lpMint s') :
     F7burnAt s s' as a.launch ∧ LpAt s s' as a.launch := by
-  obtain ⟨k1, k2, k3⟩ := F
-  refine ⟨fun _ => ⟨lp, hlp, a.auth, hA, k1.symm.trans (D.keyOf hA), notSigned B, by simp [tokenAmount, word, k2]⟩,
-    fun hd hm => ?_⟩
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := F
   have hk : Kit.key s' (a.launch.dataPtr + lProto) = Kit.key s (a.launch.dataPtr + lProto) :=
     key_eq_iff₂.mpr (D.kdL.keyAt (o := 472) (fun k hk => by nwt) (by decide))
   have hb : s'.readU8 (a.launch.dataPtr + lLpMode) = s.readU8 (a.launch.dataPtr + lLpMode) := D.kdL.byte (o := 465) (by nwt)
-  obtain ⟨e1, e2⟩ := k3 ⟨by rw [hk]; exact declared_key hd, by rw [hb]; exact hm⟩
-  refine ⟨p.lp, hP, e1.trans (D.kdL.keyAt (o := 536) (fun k hk => by nwt) (by decide)), ?_⟩
+  refine ⟨fun hn => ⟨lp, hlp, a.auth, hA, lpMint, hm, a.vault, hV, k1.symm.trans (D.keyOf hA), notSigned B,
+    by simp [tokenAmount, word, k2], B.vault, cv, k3.trans (D.keyOf hm), k4, k6 fun ⟨h1, h2⟩ => ?_⟩, fun hd hm' => ?_⟩
+  · rw [hk] at h1; rw [hb] at h2
+    rcases hn with nd | z
+    · exact nd (declared_iff.mp (by simpa using h1))
+    · exact h2 z
+  obtain ⟨e1, e2, e3, e4⟩ := k5 ⟨by rw [hk]; exact declared_key hd, by rw [hb]; exact hm'⟩
+  refine ⟨p.lp, hP, lpMint, hm, e1.trans (D.kdL.keyAt (o := 536) (fun k hk => by nwt) (by decide)),
+    e3.trans (D.keyOf hm), k4, ?_, e4⟩
   rw [B.oplp] at e2
   exact e2
 
@@ -133,8 +139,9 @@ theorem finalize_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     obtain ⟨k, s2, h2, h⟩ := bind_ok h
     obtain ⟨e, kv, k0, k1⟩ := finalizeKeys_ok h2; replace e := e.symm; subst e
     exact (fun H => match finalizeAmm_ok H h with
-      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V _ =>
-        have L := lp_parts D B (acc_in (by omega)) (acc_in (by omega)) (H.mem _ (by fmem)) V
+      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V _ cv =>
+        have L := lp_parts D B (acc_in (by omega)) (acc_in (by omega)) (H.mem _ (by fmem)) (acc_in (by omega))
+          (acc_in (by omega)) cv V
         ⟨fun h3 => absurd (v1 ▸ h3) (by decide), fun _ => L.1, L.2⟩)
       ⟨LeanLaunch.Proofs.Fin.Laid.ctx hl, stack_ok hl, hk, fun x hx => by
         simp only [fa, List.mem_cons, List.mem_nil_iff, or_false] at hx
@@ -148,11 +155,12 @@ theorem finalize_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     obtain ⟨k, s2, h2, h⟩ := bind_ok h
     obtain ⟨e, kv, k0, k1⟩ := finalizeKeys_ok h2; replace e := e.symm; subst e
     exact (fun H => match finalizeDamm_ok H h with
-      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V poolK =>
+      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V poolK cv =>
         have ⟨⟨o1, o2, o3, o4, o5, w1, w2, w3, w4, w5, a1⟩, nh⟩ := V
         ⟨fun _ => ⟨acc as 17, acc_in (by omega), acc as 14, acc_in (by omega), acc as 2, acc_in (by omega),
             o1.trans ((D.keyOf (acc_in (by omega))).trans kv), o2.symm.trans ((D.keyOf (acc_in (by omega))).trans poolK.symm),
-            w1, w2, w3, w4, w5, o3.symm.trans o4, o5.symm.trans (D.keyOf (acc_in (by omega))), notSigned B, a1⟩,
+            w1, w2, w3, w4, w5, o3.symm.trans o4, o5.symm.trans (D.keyOf (acc_in (by omega))), notSigned B, a1,
+            acc as 3, acc_in (by omega), B.vault, cv⟩,
           fun h3 => absurd v3 h3, lp_none nh⟩)
       ⟨LeanLaunch.Proofs.Fin.Laid.ctx hl, stack_ok hl, hk, fun x hx => by
         simp only [fa, List.mem_cons, List.mem_nil_iff, or_false] at hx
@@ -165,8 +173,9 @@ theorem finalize_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandl
     obtain ⟨k, s2, h2, h⟩ := bind_ok h
     obtain ⟨e, kv, k0, k1⟩ := finalizeKeys_ok h2; replace e := e.symm; subst e
     exact (fun H => match finalizeCpmm_ok H h with
-      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V _ =>
-        have L := lp_parts D B (acc_in (by omega)) (acc_in (by omega)) (H.mem _ (by fmem)) V
+      | ⟨_, O⟩ => out_slots hl H O k0 k1 fun o t D B V _ cv =>
+        have L := lp_parts D B (acc_in (by omega)) (acc_in (by omega)) (H.mem _ (by fmem)) (acc_in (by omega))
+          (acc_in (by omega)) cv V
         ⟨fun h3 => absurd h3 v3, fun _ => L.1, L.2⟩)
       ⟨LeanLaunch.Proofs.Fin.Laid.ctx hl, stack_ok hl, hk, fun x hx => by
         simp only [fa, List.mem_cons, List.mem_nil_iff, or_false] at hx

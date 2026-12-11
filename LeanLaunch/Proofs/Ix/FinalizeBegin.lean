@@ -142,13 +142,10 @@ end
 
 /-- What `checkFrozen prog pdata hash` finds (`checkFrozen_ok`). -/
 def Frozen (s : SvmState) (prog pdata hash : UInt64) : Prop :=
-  (ownerOf s prog = loaderUpgradeableId ∧ word32 s prog 0 = 2 ∧ keyAt s prog 4 = keyOf s pdata ∧
+  ownerOf s prog = loaderUpgradeableId ∧ word32 s prog 0 = 2 ∧ keyAt s prog 4 = keyOf s pdata ∧
       ownerOf s pdata = loaderUpgradeableId ∧ word32 s pdata 0 = 3 ∧ byte s pdata 12 = 0 ∧ 45 ≤ dataLen s pdata ∧
       (⟨(Sha256.hash ((List.range (dataLen s pdata - 45)).map fun i => byte s pdata (45 + i.toUInt64))).toArray⟩ :
-        ByteArray) = bytesAt s.mem hash 32) ∨
-    (ownerOf s prog = loaderV2Id ∧
-      (⟨(Sha256.hash ((List.range (dataLen s prog)).map fun i => byte s prog i.toUInt64)).toArray⟩ : ByteArray) =
-        bytesAt s.mem hash 32)
+        ByteArray) = bytesAt s.mem hash 32
 
 section
 variable {s t : SvmState}
@@ -176,22 +173,14 @@ theorem Frozen.of_high (h : High s t) {prog pdata hash : UInt64}
   obtain ⟨do', dk, dl, df⟩ := High.acct h hd
   have hb := High.bytes' h _ hh
   unfold Frozen at f ⊢
-  rcases f with ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ | ⟨b1, b2⟩
-  · left
-    refine ⟨po ▸ a1, (pf 0 (by decide)).2.1 ▸ a2, by rw [← (pf 4 (by decide)).2.2.2, ← dk]; exact a3, do' ▸ a4,
-      (df 0 (by decide)).2.1 ▸ a5, (df 12 (by decide)).1 ▸ a6, dl ▸ a7, ?_⟩
-    rw [← hb, ← a8, dl]
-    congr 3
-    exact List.map_congr_left fun i hi => by
-      have := List.mem_range.mp hi
-      exact ((df _ (by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)).1).symm
-  · right
-    refine ⟨po ▸ b1, ?_⟩
-    rw [← hb, ← b2, pln]
-    congr 3
-    exact List.map_congr_left fun i hi => by
-      have := List.mem_range.mp hi
-      exact ((pf _ (by rw [tn (by omega)]; omega)).1).symm
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := f
+  refine ⟨po ▸ a1, (pf 0 (by decide)).2.1 ▸ a2, by rw [← (pf 4 (by decide)).2.2.2, ← dk]; exact a3, do' ▸ a4,
+    (df 0 (by decide)).2.1 ▸ a5, (df 12 (by decide)).1 ▸ a6, dl ▸ a7, ?_⟩
+  rw [← hb, ← a8, dl]
+  congr 3
+  exact List.map_congr_left fun i hi => by
+    have := List.mem_range.mp hi
+    exact ((df _ (by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)).1).symm
 
 end
 
@@ -236,6 +225,9 @@ macro "fstepA" : tactic => `(tactic| first
       | (guard_hyp h1 : declared _ _ = _; obtain ⟨e, hd⟩ := fdeclared_ok h1; replace e := e.symm; subst e; subst hd;
           clear h1)
       | (guard_hyp h1 : tokenKind _ _ = _; have e := (ro_tokenKind _ _ _ _ h1).symm; subst e; clear h1)
+      | (guard_hyp h1 : checkTokProg _ _ _ = _; have e := (checkTokProg_ok h1).1; subst e; clear h1)
+      | (guard_hyp h1 : checkCustody _ _ _ = _; obtain ⟨e, hcu⟩ := checkCustody_ok h1; replace e := e.symm; subst e;
+          simp only [tokenOwner, keyAt, Custodial, word32] at hcu; clear h1)
       | (guard_hyp h1 : checkSystemProg _ _ = _; have e := (ro_sysProg _ _ _ _ h1).symm; subst e; clear h1)
       | (guard_hyp h1 : checkWsol _ _ _ _ = _; have e := (ro_wsol _ _ _ _ _ _ h1).symm; subst e; clear h1)
       | (guard_hyp h1 : clockNow _ = _; replace hH := InvH.clock hH (by omega) h1; obtain ⟨e, hH⟩ := hH;
@@ -330,6 +322,9 @@ structure BeginOut (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoA
   opq : o.pquote0 = if (s.readU8 (a.launch.dataPtr + lQuote) == 0) = true then s.readU64 (p.dest + 72)
     else s.readU64 (p.quote + 88 + 64)
   oplp : o.plp0 = s.readU64 (p.lp + 88 + 64)
+  cvault : tokenOwner s a.vault = keyOf s a.auth ∧ Custodial s a.vault
+  cquote : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = false →
+    tokenOwner s a.quoteSrc = keyOf s a.auth ∧ Custodial s a.quoteSrc
   run : ∃ w W, InvH s (1000000 - 1000) w ∧ Inv pid as a.launch s W (1000000 - 10000) t ∧
     Wr w a.launch pool (if s.readU64 (a.launch.dataPtr + lRaised) < s.readU64 (a.launch.dataPtr + lHard) then
         s.readU64 (a.launch.dataPtr + lRaised) else s.readU64 (a.launch.dataPtr + lHard)) s.unixTimestamp = W
@@ -388,6 +383,9 @@ theorem finalizeBegin_ok {a : FinAccs} {p : ProtoAccs} {pool : AccountView} {fee
   all_goals
     subst hpo
     refine ⟨hown, hlen, hmag, hann, (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), ?_, (by with_reducible assumption), ?_, ?_, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_, rfl,
+      (by simp only [tokenOwner, keyAt, Custodial, word32]; with_reducible assumption),
+      (fun hx => by rw [hq] at hx; first | exact absurd hx (by decide) |
+        (simp only [tokenOwner, keyAt, Custodial, word32]; with_reducible assumption)),
       ⟨_, _, InvH.weaken (by omega) hH, Inv.weaken (by omega) hI, hW⟩⟩
     · intro hx; rw [hq] at hx; first | exact absurd hx (by decide) | with_reducible assumption
     · intro hx; rw [hd] at hx; first | exact absurd hx (by decide) | exact ⟨(by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), fun hy => by

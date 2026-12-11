@@ -179,6 +179,12 @@ theorem Settled.base {L R : AccountView} {t t2 : SvmState} {tok back : UInt64} (
 theorem owedTo_refund {L R : AccountView} (h : ¬ Finalized adapter s L) : owedTo adapter s L R = word s R rAmount := by
   unfold owedTo; rw [ite_eq_right h]; rfl
 
+/-- C1 of a run on `L`: a vault of `L` (not the program's) that the run changes is left custodial, with its holder. -/
+def C1At (pid : Key) (as : List AccountView) (s s' : SvmState) (L : AccountView) : Prop :=
+  ∀ v ∈ as, ownerOf s v ≠ pid → (FairPresale.keyOf s v = FairPresale.keyAt s L lVault ∨
+    (byte s L lQuote ≠ 0 ∧ FairPresale.keyOf s v = FairPresale.keyAt s L lQVault)) → Changed 165 s s' v →
+    Custodial s' v ∧ tokenOwner s' v = tokenOwner s v
+
 /-- Every slot's body, from `Done` and what the instruction measured. -/
 theorem allSlots_of {net : Net} {s' : SvmState} {L R : AccountView} {tok back outL : Nat}
     (hd : Done pid as s s' L R tok back outL) (h3 : Finalized adapter s L → F3At s s' as L R)
@@ -186,9 +192,43 @@ theorem allSlots_of {net : Net} {s' : SvmState} {L R : AccountView} {tok back ou
     (hu : ¬ isSol adapter s L → back ≠ 0 → ∃ q ∈ as, FairPresale.keyOf s q = FairPresale.keyAt s L adapter.quoteVaultAt ∧
       tokenAmount s q ≤ tokenAmount s' q + back)
     (hv : tok ≠ 0 → Finalized adapter s L ∧ ∃ v ∈ as, FairPresale.keyOf s v = FairPresale.keyAt s L adapter.vaultAt ∧
-      tokenAmount s' v + tok = tokenAmount s v) : AllSlots net pid s s' as :=
+      tokenAmount s' v + tok = tokenAmount s v) (hc : C1At pid as s s' L) : AllSlots net pid s s' as :=
   ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _, fun _ => hd.f7lock _, fun _ => hd.f7burn, hd.f8a hs hu, hd.f8b,
-    hd.f10, hd.f12, hd.f8f, hd.h1, hd.h2 hv⟩
+    hd.f10, hd.f12, hd.f8f, hd.h1, hd.h2 hv, hd.c1 hc⟩
+
+theorem mem_acc {v : AccountView} (h : v ∈ as) : ∃ i < as.length, v = acc as i := by
+  obtain ⟨i, hi, e⟩ := List.getElem_of_mem h
+  exact ⟨i, hi, by unfold acc; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]; exact e.symm⟩
+
+/-- A vault checked held by `au`, with no delegate and no close authority, before the calls (at `t`, the machine
+before the run from the input region up) and after the run, keeps its holder. -/
+theorem custody_kept {t s' : SvmState} {v au : AccountView} (hl : Laid s pid as ix len pidp) (hi : Hi s t)
+    (hv : v ∈ as) (hau : au ∈ as) (hk : FairPresale.keyOf s' au = FairPresale.keyOf s au)
+    (b : tokenOwner t v = FairPresale.keyOf t au) (a : tokenOwner s' v = FairPresale.keyOf s' au) (c : Custodial s' v) :
+    Custodial s' v ∧ tokenOwner s' v = tokenOwner s v :=
+  ⟨c, by rw [a, hk, ← hi.keyOf hl hau, ← b]; exact hi.keyAt hl hv (o := 32) (by decide)⟩
+
+/-- A run that writes only the settle's bytes (`W`) and then lamports leaves the data of every other account. -/
+theorem settle_frame (hl : Laid s pid as ix len pidp) {L R v : AccountView} {s2 s' : SvmState}
+    (h1 : Only (Allowed s as (W L R)) s s2) (h2 : ∀ x, Lams as x → s'.mem x = s2.mem x) (hv : v ∈ as) (hL : v ≠ L)
+    (hR : v ≠ R) : ¬ Changed 165 s s' v := by
+  rintro ⟨i, hi, hne⟩
+  have fv := fits hl hv
+  have ei : (88 + i.toUInt64).toNat = 88 + i := by rw [toNat_add_small] <;> simp <;> omega
+  apply hne
+  show s'.mem (v + 88 + i.toUInt64) = s.mem (v + 88 + i.toUInt64)
+  rw [UInt64.add_assoc]
+  have ex : (v + (88 + i.toUInt64)).toNat = v.toNat + 88 + i := by rw [toNat_add_small (by omega), ei]; omega
+  refine (h2 _ fun b hb j hj e => ?_).trans (h1 _ ?_)
+  · rw [UInt64.add_assoc] at e
+    have := congrArg UInt64.toNat (off_ne hl hv hb (by rw [ei]; omega)
+      (by rw [toNat_add_small (by simp; omega)]; simp; omega) e).2
+    rw [ei, toNat_add_small (by simp; omega)] at this; simp at this; omega
+  · rintro (h | ⟨b, hb, i', h3, h4, h5⟩)
+    · omega
+    · have hbv : b ≠ v := fun e => by subst e; rcases h5 with ⟨e', _⟩ | ⟨e', _⟩ <;> first | exact hL e' | exact hR e'
+      have fb := fits hl hb
+      rcases hl.apart v hv b hb (Ne.symm hbv) with h6 | h6 <;> omega
 
 theorem launch_ne_receipt {L R : AccountView} (hL : IsLaunch adapter pid s L) (hR : IsReceipt adapter pid s R) :
     L ≠ R := fun e => by
@@ -223,6 +263,9 @@ theorem refundSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
       (Nat.le_trans m1.2.2.1 (Nat.add_le_add_right (m2.2.1 L hL hLR) _))
   exact allSlots_of hd (fun hf => absurd hf rc.notFin) (fun _ => Nat.le_refl _)
     (fun hs => absurd (show byte s L adapter.quoteAt = 0 from rc.quote) hs) (fun h0 => absurd rfl h0)
+    (fun v hv ho _ hch => absurd hch (settle_frame hl (Only.high rc.hi |>.trans st.only)
+      (fun x hx => (m2.1 x hx).trans (m1.1 x hx)) hv (fun e => ho (e ▸ rc.launch.1))
+      (fun e => ho (e ▸ rc.receipt.1.1))))
 
 /-! ## RefundUsdc -/
 
@@ -237,7 +280,7 @@ theorem keeps_pay {L src mint dst auth tp : AccountView} {amt : UInt64} {dec bum
   exact ⟨k, c, l, b⟩
 
 theorem refundUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
-    (hn : 8 ≤ as.length)
+    (hn : as.length = 8)
     (h : refundUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
       .ok () s') : AllSlots net pid s s' as := by
   have hL := acc_mem (as := as) (i := 0) (by omega)
@@ -245,14 +288,36 @@ theorem refundUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len p
   have hO := acc_mem (as := as) (i := 2) (by omega)
   have hQd := acc_mem (as := as) (i := 3) (by omega)
   have hQv := acc_mem (as := as) (i := 4) (by omega)
+  have hU := acc_mem (as := as) (i := 5) (by omega)
+  have hA := acc_mem (as := as) (i := 6) (by omega)
+  have hS := acc_mem (as := as) (i := 7) (by omega)
+  have henum : ∀ v ∈ as, v = acc as 0 ∨ v = acc as 1 ∨ v = acc as 2 ∨ v = acc as 3 ∨ v = acc as 4 ∨ v = acc as 5 ∨
+      v = acc as 6 ∨ v = acc as 7 := fun v hv => by
+    obtain ⟨i, hi, rfl⟩ := mem_acc hv
+    rw [hn] at hi
+    match i, hi with
+    | 0, _ => simp | 1, _ => simp | 2, _ => simp | 3, _ => simp | 4, _ => simp | 5, _ => simp | 6, _ => simp
+    | 7, _ => simp
   generalize acc as 0 = L at *; generalize acc as 1 = R at *; generalize acc as 2 = O at *
-  generalize acc as 3 = qd at *; generalize acc as 4 = qv at *
+  generalize acc as 3 = qd at *; generalize acc as 4 = qv at *; generalize acc as 5 = usdc at *
+  generalize acc as 6 = au at *; generalize acc as 7 = spl at *
   unfold refundUsdc at h
   obtain ⟨amount, s1, g1, k1⟩ := bind_ok h
   have rc := refundChecks_ok hl hL hR g1
   have hLR := launch_ne_receipt rc.launch rc.receipt.1
+  obtain ⟨_, u1, g1s, k1⟩ := bind_ok k1; obtain ⟨e1s, -⟩ := checkSpl_ok g1s; subst u1
   obtain ⟨_, u2, g2, k2⟩ := bind_ok k1; obtain ⟨e2, kq⟩ := requireKey_keyOf g2; subst u2
+  obtain ⟨_, u2c, g2c, k2⟩ := bind_ok k2; obtain ⟨e2c, cb, -⟩ := checkCustody_ok g2c; subst u2c
   obtain ⟨_, u3, g3, k3⟩ := bind_ok k2; obtain ⟨e3, -⟩ := checkOwnedBy_ok g3; subst u3
+  have nv : ∀ x ∈ as, ∀ {u : Unit} {t : SvmState}, notVault x (AccountView.dataPtr L) s1 = .ok u t →
+      t = s1 ∧ FairPresale.keyOf s x ≠ FairPresale.keyAt s L lVault := fun x hx _ _ g => by
+    obtain ⟨e, n, -⟩ := notVault_ok g
+    exact ⟨e, by rwa [rc.hi.keyOf hl hx, rc.hi.keyAt hl hL (by decide)] at n⟩
+  obtain ⟨_, u3a, g3a, k3⟩ := bind_ok k3; obtain ⟨e3a, n1⟩ := nv qd hQd g3a; subst u3a
+  obtain ⟨_, u3b, g3b, k3⟩ := bind_ok k3; obtain ⟨e3b, n2⟩ := nv O hO g3b; subst u3b
+  obtain ⟨_, u3c, g3c, k3⟩ := bind_ok k3; obtain ⟨e3c, n3⟩ := nv usdc hU g3c; subst u3c
+  obtain ⟨_, u3d, g3d, k3⟩ := bind_ok k3; obtain ⟨e3d, n4⟩ := nv au hA g3d; subst u3d
+  obtain ⟨_, u3e, g3e, k3⟩ := bind_ok k3; obtain ⟨e3e, n5⟩ := nv spl hS g3e; subst u3e
   obtain ⟨v0, u4, g4, k4⟩ := bind_ok k3; rw [readDataU64_apply] at g4; obtain ⟨rfl, e4⟩ := ok_inj g4; subst u4
   obtain ⟨qw, u5, g5, k5⟩ := bind_ok k4; obtain ⟨hqw, hqa, e5⟩ := checkedSub64_ok g5; subst u5
   obtain ⟨v1, u6, g6, k6⟩ := bind_ok k5; rw [readDataU64_apply] at g6; obtain ⟨rfl, e6⟩ := ok_inj g6; subst u6
@@ -273,17 +338,34 @@ theorem refundUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len p
   have m := move_ok hl hR hO g16
   obtain ⟨_, u17, g17, k17⟩ := bind_ok k16; obtain ⟨e17, b1⟩ := requireBalance_ok g17; subst u17
   obtain ⟨_, u18, g18, k18⟩ := bind_ok k17; obtain ⟨e18, -⟩ := requireBalance_ok g18; subst u18
-  obtain ⟨e19, -⟩ := requireLamports_ok k18; subst e19
+  obtain ⟨_, u19, g19, k19⟩ := bind_ok k18; obtain ⟨e19, -⟩ := requireLamports_ok g19; subst u19
+  obtain ⟨e20, ca, cac⟩ := checkCustody_ok k19; subst e20
   have hd : Done pid as s s' L R 0 amount.toNat 0 :=
     done_of hl hL hR rc.launch rc.receipt (Only.high rc.hi |>.trans st.only) c p st.closed cap ct
       (by rw [owedTo_refund rc.notFin, rc.amount]) pay.1 m.1
       (fun a ha haL haR => m.2.1 a ha haR) (m.2.1 L hL hLR)
+  have kq' : FairPresale.keyOf s qv = FairPresale.keyAt s L lQVault := by
+    rw [← rc.hi.keyOf hl hQv, ← rc.hi.keyAt hl hL (by decide)]; exact kq
   refine allSlots_of hd (fun hf => absurd hf rc.notFin)
-    (fun hs => absurd (rc.quote.symm.trans hs) (by decide)) (fun _ _ => ⟨qv, hQv, ?_, ?_⟩) (fun h0 => absurd rfl h0)
-  · rw [← rc.hi.keyOf hl hQv, ← rc.hi.keyAt hl hL (by decide)]; exact kq
+    (fun hs => absurd (rc.quote.symm.trans hs) (by decide)) (fun _ _ => ⟨qv, hQv, kq', ?_⟩) (fun h0 => absurd rfl h0)
+    (fun v hv ho hk _ => ?_)
   · have w : word s1 qv 64 = word s qv 64 := rc.hi.word hl hQv (by decide)
     show word s qv 64 ≤ word s' qv 64 + amount.toNat
     unfold tokenAmount at b1; rw [b1, hqw, ← w]; unfold FairPresale.word; omega
+  · have hq : v = qv := by
+      rcases hk with k | ⟨_, k⟩
+      · rcases henum v hv with e | e | e | e | e | e | e | e
+        · exact (ho (e ▸ rc.launch.1)).elim
+        · exact (ho (e ▸ rc.receipt.1.1)).elim
+        · exact (n2 (e ▸ k)).elim
+        · exact (n1 (e ▸ k)).elim
+        · exact e
+        · exact (n3 (e ▸ k)).elim
+        · exact (n4 (e ▸ k)).elim
+        · exact (n5 (e ▸ k)).elim
+      · exact hl.distinct v hv qv hQv (k.trans kq'.symm)
+    subst hq
+    exact custody_kept hl rc.hi hv hA (hd.keyOf hA) cb ca cac
 
 /-! ## Claims: the checks and the shares -/
 
@@ -359,11 +441,12 @@ structure ClaimChecked (pid : Key) (s s1 : SvmState) (L R O dest vault : Account
   tok : tok.toNat = tokensFor (word s R rAmount) (word s L lPresale) (raisedOf adapter s L)
   back : back.toNat = backFor (word s R rAmount) (raisedOf adapter s L) (usedRec adapter s L)
 
-theorem claimChecks_ok (hl : Laid s pid as ix len pidp) {L R O dest vault mint : AccountView} {q : UInt8}
-    {tok back : UInt64} {s1 : SvmState} (h : claimChecks L R O dest vault mint pidp q s = .ok (tok, back) s1) :
+theorem claimChecks_ok (hl : Laid s pid as ix len pidp) {L R O dest vault mint tp : AccountView} {q : UInt8}
+    {tok back : UInt64} {s1 : SvmState} (h : claimChecks L R O dest vault mint tp pidp q s = .ok (tok, back) s1) :
     ClaimChecked pid s s1 L R O dest vault q tok back := by
   unfold claimChecks at h
   obtain ⟨_, t1, g1, k1⟩ := bind_ok h; obtain ⟨e1, hL⟩ := checkLaunch_ok hl.program g1; subst t1
+  obtain ⟨_, t0, g0, k1⟩ := bind_ok k1; obtain ⟨e0, -⟩ := checkTokProg_ok g0; subst t0
   obtain ⟨_, t2, g2, k2⟩ := bind_ok k1; obtain ⟨e2, hf⟩ := requireState_ok g2; subst t2
   obtain ⟨_, t3, g3, k3⟩ := bind_ok k2; obtain ⟨e3, hq⟩ := requireQuote_ok g3; subst t3
   obtain ⟨_, t4, g4, k4⟩ := bind_ok k3; obtain ⟨e4, hr, hk1, hk2⟩ := checkReceipt_ok hl.program g4; subst t4
@@ -386,12 +469,14 @@ theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pid
   have hO := acc_mem (as := as) (i := 2) (by omega)
   have hD := acc_mem (as := as) (i := 3) (by omega)
   have hV := acc_mem (as := as) (i := 4) (by omega)
+  have hA := acc_mem (as := as) (i := 6) (by omega)
   generalize acc as 0 = L at *; generalize acc as 1 = R at *; generalize acc as 2 = O at *
-  generalize acc as 3 = dst at *; generalize acc as 4 = vlt at *
+  generalize acc as 3 = dst at *; generalize acc as 4 = vlt at *; generalize acc as 6 = au at *
   unfold claimSol at h
   obtain ⟨⟨tok, back⟩, s1, g1, k1⟩ := bind_ok h
   have cc := claimChecks_ok hl g1
   have hLR := launch_ne_receipt cc.launch cc.receipt.1
+  obtain ⟨_, u1, g1c, k1⟩ := bind_ok k1; obtain ⟨e1c, cb, -⟩ := checkCustody_ok g1c; subst u1
   obtain ⟨v0, u2, g2, k2⟩ := bind_ok k1; rw [readDataU64_apply] at g2; obtain ⟨rfl, e2⟩ := ok_inj g2; subst u2
   obtain ⟨vw, u3, g3, k3⟩ := bind_ok k2; obtain ⟨hvw, hva, e3⟩ := checkedSub64_ok g3; subst u3
   obtain ⟨v1, u4, g4, k4⟩ := bind_ok k3; rw [readDataU64_apply] at g4; obtain ⟨rfl, e4⟩ := ok_inj g4; subst u4
@@ -415,7 +500,8 @@ theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pid
   have m2 := move_ok hl hR hO g16
   obtain ⟨_, u17, g17, k17⟩ := bind_ok k16; obtain ⟨e17, b1⟩ := requireBalance_ok g17; subst u17
   obtain ⟨_, u18, g18, k18⟩ := bind_ok k17; obtain ⟨e18, b2⟩ := requireBalance_ok g18; subst u18
-  obtain ⟨e19, b3⟩ := requireLamports_ok k18; subst e19
+  obtain ⟨_, u19, g19, k19⟩ := bind_ok k18; obtain ⟨e19, b3⟩ := requireLamports_ok g19; subst u19
+  obtain ⟨e20, ca, cac⟩ := checkCustody_ok k19; subst e20
   have owed : back.toNat = owedTo adapter s L R := by unfold owedTo; rw [ite_eq_left cc.fin]; exact cc.back
   have ctk : tok.toNat = tokensFor (word s R adapter.rAmountAt) (word s L adapter.presaleAt) (raisedOf adapter s L) :=
     cc.tok
@@ -434,13 +520,17 @@ theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pid
   refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩, fun _ =>
       ⟨O, hO, cc.owner.symm, ?_⟩, fun hs => absurd (show byte s L adapter.quoteAt = 0 from cc.quote) hs⟩)
     (fun _ => Nat.le_refl _) (fun hs => absurd (show byte s L adapter.quoteAt = 0 from cc.quote) hs)
-    (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩)
+    (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩) (fun v hv ho hk _ => ?_)
   · show tokenAmount s' dst = tokenAmount s dst + tokensFor _ _ _
     rw [← ctk]; unfold tokenAmount at b2 ⊢; rw [b2, hdw, ← wd]; rfl
   · show tokenAmount s' vlt + tokensFor _ _ _ = tokenAmount s vlt
     rw [← ctk]; exact vt
   · show lamports s' O = lamports s O + backFor _ _ _ + lamports s R
     rw [← cbk, b3, how, ho1, ← lO, ← lR]
+  · rcases hk with k | ⟨q, _⟩
+    · obtain rfl : v = vlt := hl.distinct v hv vlt hV (k.trans cc.vault.symm)
+      exact custody_kept hl cc.hi hv hA (hd.keyOf hA) cb ca cac
+    · exact absurd cc.quote q
 
 /-! ## ClaimUsdc -/
 
@@ -455,14 +545,18 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   have hV := acc_mem (as := as) (i := 4) (by omega)
   have hQd := acc_mem (as := as) (i := 8) (by omega)
   have hQv := acc_mem (as := as) (i := 9) (by omega)
+  have hA := acc_mem (as := as) (i := 6) (by omega)
   generalize acc as 0 = L at *; generalize acc as 1 = R at *; generalize acc as 2 = O at *
-  generalize acc as 3 = dst at *; generalize acc as 4 = vlt at *
+  generalize acc as 3 = dst at *; generalize acc as 4 = vlt at *; generalize acc as 6 = au at *
   generalize acc as 8 = qd at *; generalize acc as 9 = qv at *
   unfold claimUsdc at h
   obtain ⟨⟨tok, back⟩, s1, g1, k1⟩ := bind_ok h
   have cc := claimChecks_ok hl g1
   have hLR := launch_ne_receipt cc.launch cc.receipt.1
+  obtain ⟨_, u1, g1s, k1⟩ := bind_ok k1; obtain ⟨e1s, -⟩ := checkSpl_ok g1s; subst u1
   obtain ⟨_, u2, g2, k2⟩ := bind_ok k1; obtain ⟨e2, kq⟩ := requireKey_keyOf g2; subst u2
+  obtain ⟨_, u2a, g2a, k2⟩ := bind_ok k2; obtain ⟨e2a, cb1, -⟩ := checkCustody_ok g2a; subst u2a
+  obtain ⟨_, u2b, g2b, k2⟩ := bind_ok k2; obtain ⟨e2b, cb2, -⟩ := checkCustody_ok g2b; subst u2b
   obtain ⟨_, u3, g3, k3⟩ := bind_ok k2; obtain ⟨e3, hqo⟩ := checkOwnedBy_ok g3; subst u3
   obtain ⟨v0, u4, g4, k4⟩ := bind_ok k3; rw [readDataU64_apply] at g4; obtain ⟨rfl, e4⟩ := ok_inj g4; subst u4
   obtain ⟨vw, u5, g5, k5⟩ := bind_ok k4; obtain ⟨hvw, hva, e5⟩ := checkedSub64_ok g5; subst u5
@@ -497,7 +591,9 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   obtain ⟨_, u25, g25, k25⟩ := bind_ok k24; obtain ⟨e25, b2⟩ := requireBalance_ok g25; subst u25
   obtain ⟨_, u26, g26, k26⟩ := bind_ok k25; obtain ⟨e26, b3⟩ := requireBalance_ok g26; subst u26
   obtain ⟨_, u27, g27, k27⟩ := bind_ok k26; obtain ⟨e27, b4⟩ := requireBalance_ok g27; subst u27
-  obtain ⟨e28, -⟩ := requireLamports_ok k27; subst e28
+  obtain ⟨_, u28, g28, k28⟩ := bind_ok k27; obtain ⟨e28, -⟩ := requireLamports_ok g28; subst u28
+  obtain ⟨_, u29, g29, k29⟩ := bind_ok k28; obtain ⟨e29, ca1, cac1⟩ := checkCustody_ok g29; subst u29
+  obtain ⟨e30, ca2, cac2⟩ := checkCustody_ok k29; subst e30
   have owed : back.toNat = owedTo adapter s L R := by unfold owedTo; rw [ite_eq_left cc.fin]; exact cc.back
   have ctk : tok.toNat = tokensFor (word s R adapter.rAmountAt) (word s L adapter.presaleAt) (raisedOf adapter s L) :=
     cc.tok
@@ -514,10 +610,12 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   have qt : tokenAmount s' qv + back.toNat = tokenAmount s qv := by
     unfold tokenAmount at b3 ⊢; rw [b3, hqw, ← wq]; unfold FairPresale.word; omega
   have hq1 : byte s L adapter.quoteAt = 1 := cc.quote
+  have kq' : FairPresale.keyOf s qv = FairPresale.keyAt s L lQVault := by
+    rw [← cc.hi.keyOf hl hQv, ← cc.hi.keyAt hl hL (by decide)]; exact kq
   refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩,
       fun hs => absurd (hq1.symm.trans hs) (by decide), fun _ => ⟨qd, hQd, ?_, ?_⟩⟩)
     (fun hs => absurd (hq1.symm.trans hs) (by decide)) (fun _ _ => ⟨qv, hQv, ?_, Nat.le_of_eq qt.symm⟩)
-    (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩)
+    (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩) (fun v hv ho hk _ => ?_)
   · show tokenAmount s' dst = tokenAmount s dst + tokensFor _ _ _
     rw [← ctk]; unfold tokenAmount at b2 ⊢; rw [b2, hdw, ← wd]; rfl
   · show tokenAmount s' vlt + tokensFor _ _ _ = tokenAmount s vlt
@@ -525,7 +623,12 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   · exact (cc.hi.keyAt hl hQd (o := 32) (by decide)).symm.trans (hqo.trans ((cc.hi.keyOf hl hO).trans cc.owner.symm))
   · show tokenAmount s' qd = tokenAmount s qd + backFor _ _ _
     rw [← cbk]; unfold tokenAmount at b4 ⊢; rw [b4, hqdw, ← wqd]; rfl
-  · rw [← cc.hi.keyOf hl hQv, ← cc.hi.keyAt hl hL (by decide)]; exact kq
+  · exact kq'
+  · rcases hk with k | ⟨_, k⟩
+    · obtain rfl : v = vlt := hl.distinct v hv vlt hV (k.trans cc.vault.symm)
+      exact custody_kept hl cc.hi hv hA (hd.keyOf hA) cb1 ca1 cac1
+    · obtain rfl : v = qv := hl.distinct v hv qv hQv (k.trans kq'.symm)
+      exact custody_kept hl cc.hi hv hA (hd.keyOf hA) cb2 ca2 cac2
 
 end Claims
 
@@ -536,7 +639,7 @@ theorem refundSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHand
     (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : AllSlots net pid s s' as :=
   Claims.refundSol_all' hl hn h
 
-theorem refundUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
+theorem refundUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 8)
     (h : refundUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
       .ok () s') : AllSlots net pid s s' as :=
   Claims.refundUsdc_all' hl hk hn h

@@ -376,6 +376,7 @@ macro_rules | `(tactic| fkl) => `(tactic| with_reducible first
 
 set_option hygiene false in
 macro "fstep" : tactic => `(tactic| first
+  | (guard_hyp h : checkCustody _ _ _ = _; obtain ⟨e, hcu⟩ := checkCustody_ok h; subst e; clear h)
   | (obtain ⟨_, _, h1, hn⟩ := bind_ok h
      clear h
      first
@@ -391,6 +392,8 @@ macro "fstep" : tactic => `(tactic| first
           subst e; clear h1)
       | (guard_hyp h1 : measureWsol _ _ _ = _; have e := (ro_measureWsol _ _ _ _ _ h1).symm; subst e; clear h1)
       | (guard_hyp h1 : tokenKind _ _ = _; have e := (ro_tokenKind _ _ _ _ h1).symm; subst e; clear h1)
+      | (guard_hyp h1 : checkCustody _ _ _ = _; obtain ⟨e, hcu⟩ := checkCustody_ok h1; replace e := e.symm; subst e;
+          clear h1)
       | (simp only [load8_apply, load16_apply, load64_apply, readDataU64_apply, readDataU32_apply, lamports_apply,
           dataLen_apply, SvmStep.ok.injEq] at h1; obtain ⟨rfl, e⟩ := h1; subst e)
       | (have hI := Inv.step (B := 2000) hI (by fkl) h1 (by omega); clear h1)

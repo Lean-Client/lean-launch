@@ -3,10 +3,10 @@
 import { writeFileSync } from 'node:fs';
 
 // The mainnet fee destinations, the one place they are set: two addresses the owner controls (wallets or multisig
-// vaults), each funded with at least 0.001 SOL before the first Finalize (DEPLOY.md). Until he gives them they are
-// placeholders, which `make mainnet` refuses to build. USDC launches on mainnet are off; to turn them on, give the
+// vaults), each funded with at least 0.001 SOL before the first Finalize (DEPLOY.md); given 2026-12-11. Left null,
+// they are placeholders, which `make mainnet` refuses to build. USDC launches on mainnet are off; to turn them on, give the
 // two addresses' associated USDC accounts (created first) and set usdc to true.
-const MAINNET = { treasury: null, buyback: null, treasuryUsdc: null, buybackUsdc: null, usdc: false };
+const MAINNET = { treasury: '5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F', buyback: '5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8', treasuryUsdc: null, buybackUsdc: null, usdc: false };
 const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(s) {
   let n = 0n; for (const c of s) { const i = A.indexOf(c); if (i < 0) throw new Error(s); n = n * 58n + BigInt(i); }

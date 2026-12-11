@@ -210,8 +210,9 @@ Gaps that want a treasury change, proposed here and not built:
 
 - **Mainnet fee destinations.** The owner's decision: two addresses he controls (treasury share, buyback share),
   not the treasury program's configs. They are build constants set in one place (`scripts/keys.mjs`, which writes
-  `LeanLaunch/Keys.lean` and `tests/keys.json`; `web/launch.js` `NETS.mainnet` is checked against it), placeholders
-  until he gives them, and `make mainnet` refuses to build while they are. A SOL Finalize pays them by System
+  `LeanLaunch/Keys.lean` and `tests/keys.json`; `web/launch.js` `NETS.mainnet` is checked against it): treasury
+  `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (given
+  2026-12-11; `make mainnet` refuses to build while they are placeholders). A SOL Finalize pays them by System
   transfers from the authority. An empty address and a part below its rent-exempt minimum make the Finalize fail
   (Agave's rent rule), so each is funded with 0.001 SOL first (DEPLOY.md §4.0). USDC launches stay off on mainnet;
   turning them on needs the two addresses' associated USDC accounts and a flag.

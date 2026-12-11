@@ -1,9 +1,16 @@
-build/lean_launch_amm_test.so sha256 4a774dfc35e74abc6576e194d7fc9a175647e7a13997e802efda28b2fc74ba98
-build/lean_launch_cpmm_test.so sha256 fe9498f82f49e9f8d18c098774a7a93dbb0677dddc7df0ea567561ed9828593d
-build/lean_launch_damm_test.so sha256 bb99bb39df735dba0ed4f71fede92cdcb17204c9d05fe0932aed790a939887fc
-build/lean_launch_amm_main_test.so sha256 66be82828f2b5484e28310196a57396b3fb2fb6dbbd2dd16df7921623d98263e
-build/lean_launch_cpmm_main_test.so sha256 bdc2a2015d70e3f6936b91bcaf384cb146fb093e8b19acb1bb5b17a2d2b7325d
-build/lean_launch_damm_main_test.so sha256 c0515520bfdf595b2c20e11e4c501055ecee6d0c535f0f78f7796ee26c10667e
+build/lean_launch_amm_test.so sha256 11c2690f2ff33087ce9f410d9902cb0daa3b6ee413c882d82e69a7c8b5fb2d63
+build/lean_launch_cpmm_test.so sha256 2a361e649259e557ea859dbd3c89f9bc6e77d31b04ec60d64b0d9906015b78bd
+build/lean_launch_damm_test.so sha256 b657d5d05e8d9615862df5d2543642dd0ee2ed297dc27043ad289b32211acbc2
+build/lean_launch_amm_main_test.so sha256 a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0
+build/lean_launch_cpmm_main_test.so sha256 2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa
+build/lean_launch_damm_main_test.so sha256 912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3
+build/lean_launch_amm.so sha256 a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0
+build/lean_launch_cpmm.so sha256 2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa
+build/lean_launch_damm.so sha256 912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3
+ok    Amm: the mainnet build is the main_test build, byte for byte
+ok    Cpmm: the mainnet build is the main_test build, byte for byte
+ok    Damm: the mainnet build is the main_test build, byte for byte
+the mainnet builds' fee addresses: treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8
 lean_launch_Amm.so: 57888 bytes
 lean_launch_Cpmm.so: 59944 bytes
 lean_launch_Damm.so: 58424 bytes
@@ -139,8 +146,8 @@ ok    Amm: Finalize with a protocol of 100 KB: 69882 compute units (51979 more t
 ok    Amm: Finalize with a protocol of 200 KB: 119882 compute units (101979 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 300 KB: 169882 compute units (151979 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 1048 KB: 544170 compute units (526267 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Cpmm: Finalize with a protocol of 1048 KB: 627659 compute units (609756 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Damm: Finalize with a protocol of 1048 KB: 644093 compute units (626190 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 621659 compute units (603756 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Damm: Finalize with a protocol of 1048 KB: 639593 compute units (621690 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
 ok    SOL: a contribution before the window opens
@@ -246,6 +253,7 @@ ok    Amm SOL: Finalize went as a v0 transaction with the cluster's lookup table
 ok    Amm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Amm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Amm SOL: the record names the pool
@@ -300,6 +308,7 @@ ok    Amm USDC: Finalize, sent by a stranger
 ok    Amm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 728 bytes (≤ 1232)
 ok    Amm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000; treasury zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k +2500000, buyback APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf +2500000 (of which the venue's 0)
 ok    Amm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Amm USDC: the record names the pool
@@ -421,6 +430,7 @@ ok    Cpmm SOL: Finalize went as a v0 transaction with the cluster's lookup tabl
 ok    Cpmm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Cpmm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Cpmm SOL: the record names the pool
@@ -475,6 +485,7 @@ ok    Cpmm USDC: Finalize, sent by a stranger
 ok    Cpmm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 786 bytes (≤ 1232)
 ok    Cpmm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000; treasury zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k +2500000, buyback APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf +2500000 (of which the venue's 0)
 ok    Cpmm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Cpmm USDC: the record names the pool
@@ -594,6 +605,7 @@ ok    Damm SOL: Finalize went as a v0 transaction with the cluster's lookup tabl
 ok    Damm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
@@ -648,6 +660,7 @@ ok    Damm USDC: Finalize, sent by a stranger
 ok    Damm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
 ok    Damm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000; treasury zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k +2500000, buyback APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf +2500000 (of which the venue's 0)
 ok    Damm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm USDC: the record names the pool
@@ -770,6 +783,7 @@ ok    Amm SOL: Finalize went as a v0 transaction with the cluster's lookup table
 ok    Amm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Amm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Amm SOL: the record names the pool
@@ -817,6 +831,35 @@ ok    Amm SOL: team claim at +30000000 s
 ok    Amm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm SOL: the team got exactly t_team
 
+== Refund and Reclaim (SOL)
+ok    SOL: the launcher's Reclaim needs the launcher's signature
+ok    SOL: a refund during the window
+ok    SOL: Reclaim during the window
+ok    SOL: Finalize with the soft cap missed
+ok    SOL: refund 0, sent by someone else
+ok    SOL: refund 0: exactly the amount back, from the purse
+ok    SOL: refund 0: the receipt is closed
+ok    SOL: refund 0 again
+ok    SOL: refund 1, sent by someone else
+ok    SOL: refund 1: exactly the amount back, from the purse
+ok    SOL: refund 1: the receipt is closed
+ok    SOL: refund 1 again
+ok    SOL: refund 2, sent by someone else
+ok    SOL: refund 2: exactly the amount back, from the purse
+ok    SOL: refund 2: the receipt is closed
+ok    SOL: refund 2 again
+ok    SOL: none open; paid back = raised; the purse is empty
+ok    SOL: Reclaim to a token account that is not the launcher's
+ok    SOL: the launcher reclaims the supply
+ok    SOL: the whole supply is back, the launch RECLAIMED
+ok    SOL: Reclaim again
+ok    SOL: the soft cap met: no refund before the deadline
+ok    SOL: Finalize at the deadline
+ok    SOL: after the deadline, not finalized: anyone refunds
+ok    SOL: the whole amount back
+ok    SOL: the launcher cancels before the window opens
+ok    SOL: a cancelled launch takes no contribution
+
 == A launch handing over to a protocol, on Amm SOL protocol
 ok    Amm SOL protocol: a mint whose authority is held by the launch, announced as revoked
 ok    Amm SOL protocol: the record pins the program, its hash, the destination derived from it, and the allocation
@@ -847,6 +890,7 @@ ok    Cpmm SOL: Finalize went as a v0 transaction with the cluster's lookup tabl
 ok    Cpmm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Cpmm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Cpmm SOL: the record names the pool
@@ -894,6 +938,35 @@ ok    Cpmm SOL: team claim at +30000000 s
 ok    Cpmm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Cpmm SOL: the team got exactly t_team
 
+== Refund and Reclaim (SOL)
+ok    SOL: the launcher's Reclaim needs the launcher's signature
+ok    SOL: a refund during the window
+ok    SOL: Reclaim during the window
+ok    SOL: Finalize with the soft cap missed
+ok    SOL: refund 0, sent by someone else
+ok    SOL: refund 0: exactly the amount back, from the purse
+ok    SOL: refund 0: the receipt is closed
+ok    SOL: refund 0 again
+ok    SOL: refund 1, sent by someone else
+ok    SOL: refund 1: exactly the amount back, from the purse
+ok    SOL: refund 1: the receipt is closed
+ok    SOL: refund 1 again
+ok    SOL: refund 2, sent by someone else
+ok    SOL: refund 2: exactly the amount back, from the purse
+ok    SOL: refund 2: the receipt is closed
+ok    SOL: refund 2 again
+ok    SOL: none open; paid back = raised; the purse is empty
+ok    SOL: Reclaim to a token account that is not the launcher's
+ok    SOL: the launcher reclaims the supply
+ok    SOL: the whole supply is back, the launch RECLAIMED
+ok    SOL: Reclaim again
+ok    SOL: the soft cap met: no refund before the deadline
+ok    SOL: Finalize at the deadline
+ok    SOL: after the deadline, not finalized: anyone refunds
+ok    SOL: the whole amount back
+ok    SOL: the launcher cancels before the window opens
+ok    SOL: a cancelled launch takes no contribution
+
 == A launch handing over to a protocol, on Cpmm SOL protocol
 ok    Cpmm SOL protocol: a mint whose authority is held by the launch, announced as revoked
 ok    Cpmm SOL protocol: the record pins the program, its hash, the destination derived from it, and the allocation
@@ -924,6 +997,7 @@ ok    Damm SOL: Finalize went as a v0 transaction with the cluster's lookup tabl
 ok    Damm SOL: the venue left at most 16 lamports of the offer (0)
 ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
 ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
@@ -971,6 +1045,35 @@ ok    Damm SOL: team claim at +30000000 s
 ok    Damm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Damm SOL: the team got exactly t_team
 
+== Refund and Reclaim (SOL)
+ok    SOL: the launcher's Reclaim needs the launcher's signature
+ok    SOL: a refund during the window
+ok    SOL: Reclaim during the window
+ok    SOL: Finalize with the soft cap missed
+ok    SOL: refund 0, sent by someone else
+ok    SOL: refund 0: exactly the amount back, from the purse
+ok    SOL: refund 0: the receipt is closed
+ok    SOL: refund 0 again
+ok    SOL: refund 1, sent by someone else
+ok    SOL: refund 1: exactly the amount back, from the purse
+ok    SOL: refund 1: the receipt is closed
+ok    SOL: refund 1 again
+ok    SOL: refund 2, sent by someone else
+ok    SOL: refund 2: exactly the amount back, from the purse
+ok    SOL: refund 2: the receipt is closed
+ok    SOL: refund 2 again
+ok    SOL: none open; paid back = raised; the purse is empty
+ok    SOL: Reclaim to a token account that is not the launcher's
+ok    SOL: the launcher reclaims the supply
+ok    SOL: the whole supply is back, the launch RECLAIMED
+ok    SOL: Reclaim again
+ok    SOL: the soft cap met: no refund before the deadline
+ok    SOL: Finalize at the deadline
+ok    SOL: after the deadline, not finalized: anyone refunds
+ok    SOL: the whole amount back
+ok    SOL: the launcher cancels before the window opens
+ok    SOL: a cancelled launch takes no contribution
+
 == A launch handing over to a protocol, on Damm SOL protocol
 ok    Damm SOL protocol: the DAMM build refuses to hand over the position (staged)
 ok    Damm SOL protocol: a mint whose authority is held by the launch, announced as revoked
@@ -1003,6 +1106,7 @@ ok    Amm devnet SOL: Finalize went as a v0 transaction with the cluster's looku
 ok    Amm devnet SOL: the venue left at most 16 lamports of the offer (0)
 ok    Amm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4 +2500000000, buyback Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG +2500000000 (of which the venue's 0)
 ok    Amm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Amm devnet SOL: the record names the pool
@@ -1059,6 +1163,7 @@ ok    Damm devnet SOL: Finalize went as a v0 transaction with the cluster's look
 ok    Damm devnet SOL: the venue left at most 16 lamports of the offer (0)
 ok    Damm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4 +2500000000, buyback Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG +2500000000 (of which the venue's 0)
 ok    Damm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm devnet SOL: the record names the pool
@@ -1110,4 +1215,4 @@ ok    Damm devnet SOL: the team got exactly t_team
 ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
 ok    random run: it reached every instruction
 
-1008 passed, 0 failed
+1092 passed, 0 failed

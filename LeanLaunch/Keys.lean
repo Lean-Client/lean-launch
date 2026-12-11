@@ -46,10 +46,10 @@ abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1
 abbrev ammMain : W := (0x05bb8dd593beb19e, 0x0cddb5bbe239ce53, 0xb79462a9838ae9fe, 0x6f379c4287b212af)
 /-- the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
 abbrev ammDev : W := (0xc7f3dd76b6595df6, 0x853f75368635bb81, 0xe6042fb9679438d7, 0xed0607919f5c430c)
-/-- the treasury share of SOL fees, mainnet: the owner's treasury address (PLACEHOLDER): `8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2` -/
-abbrev treasuryMain : W := (0x75616c2d6e61656c, 0x63616c702068636e, 0x207265646c6f6865, 0x7972757361657274)
-/-- the buyback share of SOL fees and a SOL Finalize's rounding, mainnet: the owner's buyback address (PLACEHOLDER): `8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh` -/
-abbrev buybackMain : W := (0x75616c2d6e61656c, 0x63616c702068636e, 0x207265646c6f6865, 0x206b636162797562)
+/-- the treasury share of SOL fees, mainnet: the owner's treasury address: `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` -/
+abbrev treasuryMain : W := (0xc015c1adb65d3647, 0xce31db378e3fddb5, 0x77c6ea9cb5ed86a1, 0x9ac468c83ac48a6c)
+/-- the buyback share of SOL fees and a SOL Finalize's rounding, mainnet: the owner's buyback address: `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` -/
+abbrev buybackMain : W := (0xf914b3d7c41a2441, 0x1db3f5d81f997d1d, 0x62b6fe5c6788da8c, 0xc9d98d1cfb040a16)
 /-- none: the mainnet builds take no USDC launch: `11111111111111111111111111111111` -/
 abbrev treasuryUsdcMain : W := (0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000)
 /-- none: the mainnet builds take no USDC launch: `11111111111111111111111111111111` -/

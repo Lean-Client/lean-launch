@@ -19,9 +19,9 @@ with no delegate and no close authority, checked before and after every call. DE
 the owner decided, and what the red team found (§A.7).
 
 **Mainnet:** the 5% fee goes to two addresses the owner controls (2.5% each, as System transfers; the buyback one
-also gets a SOL Finalize's venue rounding, at most 16 lamports). They are set in one place, `scripts/keys.mjs`, and
-are placeholders until the owner gives them: `make mainnet` refuses to build until then, so no mainnet build exists
-yet. Each must hold 0.001 SOL before the first Finalize (DEPLOY.md §4.0). The mainnet builds take **SOL launches
+also gets a SOL Finalize's venue rounding, at most 16 lamports): treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`,
+buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`. They are set in one place, `scripts/keys.mjs`, and compiled
+into the mainnet builds. Each must hold 0.001 SOL before the first Finalize (DEPLOY.md §4.0; each holds 0.002). The mainnet builds take **SOL launches
 only** for now; turning USDC on needs only the two addresses' USDC accounts. Devnet takes both.
 
 > **Legal review first.** A token presale is a token sale. Nothing here is advice on that (DESIGN.md §10.1).
@@ -45,14 +45,15 @@ only** for now; turning USDC on needs only the two addresses' USDC accounts. Dev
 
 `make` writes the three devnet programs to `build/` (`…_devnet.so`) and the LiteSVM-only builds (never deployed):
 `…_main_test.so`, the mainnet code as it is, and `…_test.so`, the mainnet code with USDC launches on. `make mainnet`
-writes `lean_launch_{amm,cpmm,damm}.so` once the owner's fee addresses are in `scripts/keys.mjs`. The builds of a venue
+writes `lean_launch_{amm,cpmm,damm}.so`, with the owner's fee addresses of `scripts/keys.mjs` (the same bytes as the
+`…_main_test.so`). The builds of a venue
 are the same source; the devnet one has a 60-second notice, a 10-minute finalize window, and the devnet addresses. Lean 4.36 (`lean-toolchain`), lean-solana-kit v0.2.0, compiled to sBPF v3 by lean-svm.
 
 ```
 make            # the devnet builds and the LiteSVM-only ones
 make mainnet    # the mainnet builds (refused while the fee addresses are placeholders)
 make venues     # dump Raydium CPMM and Meteora DAMM v2 from mainnet into tests/fixtures/ (HELIUS_RPC_URL; not committed)
-make test       # LiteSVM: 1008 checks (build/test.log)
+make test       # LiteSVM: 1092 checks (build/test.log)
 make check-built  # the .so are build/SHA256SUMS, the proven source rebuilt byte for byte, and the ones tested
 make web-test   # web/launch.js against the LiteSVM fixtures
 make proofs     # the standard and the program's theorems, and what each rests on
@@ -67,7 +68,7 @@ argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
 
 `tests/` (Rust, LiteSVM 0.18 = Agave 4.3, with the runtime features active on devnet and mainnet: `tests/features.txt`,
 `make features`) runs the builds against the real SPL Token, Token-2022 and associated token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
-**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1008 checks, among them:
+**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1092 checks, among them:
 
 - every instruction and its refusals, for SOL and USDC (a USDC mint with a freeze authority: a frozen contributor
   account is refused and the refund goes to another account of the contributor's; a frozen quote vault stops refunds
@@ -95,8 +96,9 @@ argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
   address with a part under the rent-exempt minimum failing the Finalize, and going through once funded;
 - Announce's bounds (the window's start and length, the minimums, a protocol of 1 MiB taken and one byte more
   refused); a claim's tokens or quote back to an account of the wrong mint refused;
-- the mainnet code (`…_main_test.so`): a SOL launch on each venue, with and without a protocol, and a USDC launch
-  refused;
+- the mainnet builds themselves (`lean_launch_{amm,cpmm,damm}.so`, each equal to its `…_main_test.so`): on each
+  venue a whole SOL launch above the hard cap (the fee: +2.5 SOL to each of the owner's two addresses on 100 SOL
+  used), refunds and Reclaim, a launch with a protocol, and a USDC launch refused;
 - the team's schedule at seven points of its vesting;
 - the devnet builds of the Lean AMM and DAMM v2: a whole SOL launch with the devnet addresses (60 s notice, 10-minute
   finalize window), the Lean AMM pool opened as `web/launch.js` opens it;
@@ -183,22 +185,28 @@ sent with the cluster's frozen address lookup table; the Lean AMM's pool is open
 
 ## Builds
 
-Nothing of this branch is deployed. Mainnet builds are made once the owner's fee addresses are in (DEPLOY.md §4.0).
+The devnet builds are deployed `--final` (devnet.json, DEPLOY.md §1). The mainnet builds are made and await the
+owner's approval to deploy (DEPLOY.md §4); nothing is on mainnet yet.
 
-| File | sha256 |
-|---|---|
-| `build/lean_launch_amm_devnet.so` | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` |
-| `build/lean_launch_cpmm_devnet.so` | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` |
-| `build/lean_launch_damm_devnet.so` | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` |
+| File | Bytes | sha256 | Program id |
+|---|---|---|---|
+| `build/lean_launch_amm.so` (mainnet) | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
+| `build/lean_launch_cpmm.so` (mainnet) | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
+| `build/lean_launch_damm.so` (mainnet) | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| `tests/programs/lean_amm.so` (the frozen Lean AMM copy, mainnet) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
+| `build/lean_launch_amm_devnet.so` | 64,320 | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` |
+| `build/lean_launch_cpmm_devnet.so` | 66,376 | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` |
+| `build/lean_launch_damm_devnet.so` | 64,888 | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` |
 
 `make check-built` checks that these are the source's, the ones in `build/SHA256SUMS`, and the ones the last `make test`
 ran.
 
 ## Before devnet, before mainnet
 
-DEPLOY.md has the steps and the SOL each needs. Devnet: fund the generated deployer (2.02 SOL from the lean-proofs
-devnet wallet), deploy the frozen Lean AMM copy and the three launch programs `--final`, make and freeze the lookup
-table, make the two USDC fee accounts, run launches through the page. Mainnet, in addition: counsel's review
-(DESIGN.md §10.1); the owner's two fee addresses in `scripts/keys.mjs`, the mainnet builds made and recorded, each
-address funded with 0.001 SOL; all from the owner's wallet (about 1.80 SOL at the worst moment, 1.40 SOL left).
+DEPLOY.md has the steps and the SOL each needs. Devnet (done): fund the generated deployer, deploy the frozen Lean
+AMM copy and the three launch programs `--final`, make and freeze the lookup table, make the two USDC fee accounts,
+run launches through the page. Mainnet, in addition: counsel's review (DESIGN.md §10.1) and the owner's approval;
+the fee addresses are in, the builds made, recorded and tested, each address funded (0.002 SOL); all from the owner's
+wallet: about 0.5169 SOL stays (four programs and the lookup table), 0.6645 SOL at the worst moment, plus under
+0.005 SOL of fees.
 DAMM v2's position handover and loader-v4 protocols are staged (DESIGN.md §A.4).

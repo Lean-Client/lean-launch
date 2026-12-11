@@ -20,10 +20,9 @@ pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDa
 pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
 /// The frozen Lean AMM (its mainnet program id).
 pub const AMM: Address = address!("BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN");
-/// The mainnet builds' SOL fee destinations: the owner's two addresses (scripts/keys.mjs; placeholders until he gives
-/// them, whose bytes these are).
-pub const TREASURY: Address = address!("8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2");
-pub const BUYBACK: Address = address!("8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh");
+/// The mainnet builds' SOL fee destinations: the owner's two addresses (scripts/keys.mjs MAINNET).
+pub const TREASURY: Address = address!("5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F");
+pub const BUYBACK: Address = address!("5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8");
 /// What DEPLOY.md has the owner put in each fee address before the first Finalize.
 pub const PREFUND: u64 = 1_000_000;
 /// The test builds' USDC fee accounts (the mainnet builds take no USDC launch).

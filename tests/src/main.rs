@@ -1,5 +1,5 @@
 //! Lean Launch in LiteSVM: Agave's runtime with the real SPL Token, Token-2022 and associated token account
-//! programs, the Lean AMM build (c4f6e7e8, at the placeholder address of its frozen copy), and Raydium CPMM and
+//! programs, the Lean AMM build (c4f6e7e8, at the mainnet address of its frozen copy), and Raydium CPMM and
 //! Meteora DAMM v2 as dumped from mainnet. Every instruction and its refusals, for SOL and USDC, on each venue's
 //! build; amounts compared with the formulas of the standard; and a long random run that checks after every step
 //! that each launch's purse and vault cover everything they owe.
@@ -279,6 +279,15 @@ fn main() {
     // below, and refuses USDC launches
     let builds = [(Venue::Amm, read("amm_test")), (Venue::Cpmm, read("cpmm_test")), (Venue::Damm, read("damm_test"))];
     let mains = [(Venue::Amm, read("amm_main_test")), (Venue::Cpmm, read("cpmm_main_test")), (Venue::Damm, read("damm_main_test"))];
+    // the mainnet builds themselves (make mainnet), once the fee addresses are in: they replace the main_test ones,
+    // which are the same bytes
+    let made = ["amm", "cpmm", "damm"].iter().all(|n| root.join(format!("build/lean_launch_{n}.so")).exists());
+    let mains = if !made { mains } else {
+        let real = [(Venue::Amm, read("amm")), (Venue::Cpmm, read("cpmm")), (Venue::Damm, read("damm"))];
+        for ((v, a), (_, b)) in mains.iter().zip(&real) { r.check(&format!("{v:?}: the mainnet build is the main_test build, byte for byte"), a == b, String::new()); }
+        println!("the mainnet builds' fee addresses: treasury {TREASURY}, buyback {BUYBACK}");
+        real
+    };
     for (v, so) in &mains { println!("lean_launch_{v:?}.so: {} bytes", so.len()); }
     let only = std::env::var("ONLY").unwrap_or_default();
     if only.is_empty() || only == "redteam" { redteam::run(&mut r, &root, &builds); }
@@ -306,6 +315,8 @@ fn main() {
         for (v, so) in &mains {
             let mut c = Chain::new(so, *v, &root);
             venue_flow(&mut r, &mut c, 0);
+            let mut c = Chain::new(so, *v, &root);
+            refund_tests(&mut r, &mut c, 0);
             let mut c = Chain::new(so, *v, &root);
             protocol_tests(&mut r, &mut c, 0);
             let mut c = Chain::new(so, *v, &root);
@@ -656,6 +667,7 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     r.eq(&format!("{name}: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination"),
         (t1 - t0, b1 - b0), (tre(used), bb(used) + left));
     r.eq(&format!("{name}: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋"), (t1 - t0) + (b1 - b0) - left, used / 20);
+    println!("     fee: used {used}; treasury {} +{}, buyback {} +{} (of which the venue's {left})", if q == 0 { c.treasury } else { TREASURY_USDC }, t1 - t0, if q == 0 { c.buyback } else { BUYBACK_USDC }, b1 - b0);
     let qdust = if q == 0 { 0 } else { offer - pq };
     r.eq(&format!("{name}: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)"), purse0 - purse(c, &l), used - qdust);
     r.eq(&format!("{name}: the record: FINALIZED, used = min(raised, hard), opened = now"), (st(c, &l), c.u64_at(&l.key, 272), c.u64_at(&l.key, 280)), (2, used, c.now()));

@@ -34,9 +34,9 @@ export const LEND = 1000000000n;
 export const NETS = {
   mainnet: {
     notice: 86400n, window: 172800n, usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-    // the fee: two addresses the owner controls (PLACEHOLDERS until he gives them: no mainnet build exists before);
+    // the fee: the two addresses the owner controls (scripts/keys.mjs MAINNET), treasury share and buyback share;
     // no USDC launches yet (turning them on: the two addresses' associated USDC accounts, and usdcLaunches true)
-    treasury: '8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2', buyback: '8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh',
+    treasury: '5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F', buyback: '5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8',
     treasuryUsdc: '11111111111111111111111111111111', buybackUsdc: '11111111111111111111111111111111', usdcLaunches: false,
     amm: 'BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', cpmm: 'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C',
     cpmmConfig: 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', cpmmAuth: 'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',

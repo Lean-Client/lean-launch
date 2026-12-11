@@ -70,7 +70,7 @@ features:
 	@$(SOLANA) feature status -u "$(RPC)" --display-all --output json > build/features-mainnet.json
 	node scripts/features.mjs build/features-devnet.json build/features-mainnet.json > tests/features.txt
 
-test: all venues
+test: all $(BUILDS) venues
 	nice cargo run --release --manifest-path tests/Cargo.toml | tee build/test.log | tail -1
 
 # the recorded .so (build/SHA256SUMS) are the ones a build of the source the proofs check gives, byte for byte, and

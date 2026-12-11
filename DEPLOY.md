@@ -16,7 +16,7 @@ cd /home/ubuntu/lean-launch
 ## 0. Before either cluster
 
 ```sh
-make check-built      # the recorded .so (build/SHA256SUMS: the devnet builds, and the mainnet ones once made) are
+make check-built      # the recorded .so (build/SHA256SUMS: the devnet and the mainnet builds) are
                       # rebuilt byte for byte from the proven source, and the ones the last `make test` ran
 make proofs           # every slot rests on propext, Classical.choice, Quot.sound only
 make web-test         # web/launch.js against the LiteSVM fixtures
@@ -29,7 +29,9 @@ make features test    # first, so that LiteSVM runs with the features both clust
 | `build/lean_launch_amm_devnet.so` | 64,320 | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` |
 | `build/lean_launch_cpmm_devnet.so` | 66,376 | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` |
 | `build/lean_launch_damm_devnet.so` | 64,888 | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` |
-| `build/lean_launch_{amm,cpmm,damm}.so` (mainnet) | about 57,888 / 59,944 / 58,424 | made by `make mainnet` once the owner's fee addresses are in (§4.0) |
+| `build/lean_launch_amm.so` (mainnet) | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` |
+| `build/lean_launch_cpmm.so` (mainnet) | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` |
+| `build/lean_launch_damm.so` (mainnet) | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` |
 | `tests/programs/lean_amm.so` (the Lean AMM build to deploy frozen; = `/home/ubuntu/lean-amm/build/lean_amm.so`) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` |
 
 Check a file before deploying it: `sha256sum <file>` must print the hash above.
@@ -48,7 +50,9 @@ destinations are compiled into the builds (`LeanLaunch/Keys.lean`, written by `s
 | `lean_launch_cpmm.json` (devnet: `v3/lean_launch_cpmm.json`) | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
 | `lean_launch_damm.json` (devnet: `v3/lean_launch_damm.json`) | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
 
-The mainnet fee destinations are not keys of this project: two addresses the owner controls (§4.0).
+The mainnet fee destinations are not keys of this project: two addresses the owner controls (§4.0), treasury
+`5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` and buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (their
+keypairs are the owner's, in `mainnet/fees/`; nothing here reads them).
 
 **Mainnet fee payer and deployer: the owner's wallet `/home/ubuntu/.config/lean-launch/mainnet/owner-deployer.json`**
 (`FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F`; 4.93 SOL when read on 2026-12-11). Refer to it by path only.
@@ -66,9 +70,9 @@ one per kilobyte or so.
 | `lean_launch_cpmm_devnet` | 66,376 | 0.1714 | 0.1713 | **0.1718** | **0.3431** |
 | `lean_launch_damm_devnet` | 64,888 | 0.1675 | 0.1675 | **0.1680** | **0.3355** |
 | `lean_launch_amm_devnet` | 64,320 | 0.1661 | 0.1660 | **0.1665** | **0.3325** |
-| `lean_launch_cpmm` (mainnet, about) | 59,944 | 0.1548 | 0.1548 | **0.1552** | **0.3100** |
-| `lean_launch_damm` (mainnet, about) | 58,424 | 0.1509 | 0.1509 | **0.1513** | **0.3022** |
-| `lean_launch_amm` (mainnet, about) | 57,888 | 0.1495 | 0.1495 | **0.1499** | **0.2994** |
+| `lean_launch_cpmm` (mainnet) | 59,944 | 0.1548 | 0.1548 | **0.1552** | **0.3100** |
+| `lean_launch_damm` (mainnet) | 58,424 | 0.1509 | 0.1509 | **0.1513** | **0.3022** |
+| `lean_launch_amm` (mainnet) | 57,888 | 0.1495 | 0.1495 | **0.1499** | **0.2994** |
 
 Also: the lookup table 0.0020 SOL (devnet, 19 addresses) / 0.0019 SOL (mainnet, 17); an associated SPL
 token account 0.00075 SOL; a Token-2022 associated account with the immutable-owner extension 0.00077 SOL.
@@ -167,74 +171,152 @@ tried here.
 
 ## 4. Mainnet
 
-**Not before:** (a) counsel's review of the product (DESIGN.md §10.1); (b) devnet §3 done; (c) the owner's two fee
-addresses (§4.0).
+**Not before:** (a) counsel's review of the product (DESIGN.md §10.1); (b) devnet §3 done (done: devnet.json, the
+third deployment); (c) the owner's approval of the builds below. Nothing in this section has been run: no mainnet
+transaction has been sent.
 
-**4.0 The fee addresses, then the builds.** The owner gives two addresses he controls (wallets or multisig vaults,
-e.g. Squads): the treasury share's and the buyback share's (the buyback one also receives a SOL Finalize's venue
-rounding, at most 16 lamports). Put them in `scripts/keys.mjs` (`MAINNET.treasury`, `MAINNET.buyback`; they must
-differ), then:
+**4.0 The fee addresses and the builds (done 2026-12-11).** The owner's two addresses, compiled into the mainnet
+builds (`scripts/keys.mjs` `MAINNET`, `LeanLaunch/Keys.lean`, `tests/keys.json`, `web/launch.js` `NETS.mainnet`):
+
+| Share | Address | Balance (2026-12-11) |
+|---|---|---|
+| treasury (2.5%) | `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` | 0.002 SOL |
+| buyback (2.5%, and a SOL Finalize's venue rounding, at most 16 lamports) | `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` | 0.002 SOL |
+
+Each must hold at least 0.001 SOL before the first Finalize (the fee arrives as a System transfer; an empty address
+receiving less than its rent-exempt minimum, 329,600 lamports, makes the Finalize fail): both do. If the owner ever
+empties one, fund it again (`$SOL transfer $U --keypair $O --allow-unfunded-recipient <address> 0.001`).
+
+The builds were made and checked with:
 
 ```sh
 node scripts/keys.mjs                    # writes LeanLaunch/Keys.lean and tests/keys.json
-# web/launch.js NETS.mainnet.treasury / .buyback: the same two addresses (make web-test checks it)
-make mainnet test sums check-built proofs web-test   # make mainnet refuses while the addresses are placeholders
+make mainnet test sums check-built proofs web-test web-fixtures   # web-fixtures, then web-test again
 ```
 
-Record the three new sha256 (`build/SHA256SUMS`) here and in README, and commit. The mainnet builds take **no USDC
-launch**; to turn USDC on later, create the two addresses' associated USDC accounts, put them in
-`MAINNET.treasuryUsdc` / `MAINNET.buybackUsdc` with `usdc: true` (and `NETS.mainnet` likewise), and make new builds
-(new program ids).
+| File | Bytes | sha256 |
+|---|---|---|
+| `build/lean_launch_amm.so` | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` |
+| `build/lean_launch_cpmm.so` | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` |
+| `build/lean_launch_damm.so` | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` |
+| `tests/programs/lean_amm.so` (the frozen Lean AMM copy; rebuilt from lean-amm 80794fa: the same bytes) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` |
 
-**Fund each fee address with 0.001 SOL before the first Finalize.** The fee arrives as a System transfer; an empty
-address that receives less than its rent-exempt minimum (329,600 lamports for a wallet) makes the Finalize fail, and
-a launch using less than 0.0132 SOL pays each address less than that. Funded, nothing can fail on that account (if
-the owner ever empties one, any finalizer can fund it again in the Finalize transaction). From the owner's wallet
-(`$U`, `$O` as set below):
+`make test` (1092 passed, 0 failed, with the clusters' features, `tests/features.txt` refreshed: unchanged) runs these
+very files (each also equal, byte for byte, to its `…_main_test.so`): on each venue a whole SOL launch (Announce;
+four contributions, 152 SOL against a 100 SOL hard cap; Finalize by a stranger as a v0 transaction with the lookup
+table; each claim's tokens and excess back; the team's vesting to its end), refunds by anyone and Reclaim on a missed
+soft cap, a launch past its deadline refunded, a cancel, a protocol handover (Lean AMM and CPMM: the LP to the
+protocol; DAMM v2: the position stays locked, the handover staged), and a USDC launch refused. The fee of each
+Finalize: used 100 SOL, **+2.5 SOL to `5nz2dk…` and +2.5 SOL to `5PHS2H…`**, the venue leaving 0 lamports. USDC
+launches are off on mainnet; turning them on later needs the two addresses' associated USDC accounts in
+`MAINNET.treasuryUsdc` / `.buybackUsdc` with `usdc: true` (and `NETS.mainnet`), and new builds at new program ids.
 
-```sh
-$SOL transfer $U --keypair $O --allow-unfunded-recipient <treasury address> 0.001
-$SOL transfer $U --keypair $O --allow-unfunded-recipient <buyback address> 0.001
-```
+**Program ids** (keypairs in `/home/ubuntu/.config/lean-launch/mainnet/`; none of the four held an account at slot
+480,111,141, read through Helius on 2026-12-11):
 
-(A Squads vault is a plain System address: it receives the transfer as any wallet does.)
+| Keypair | Program id | File to deploy |
+|---|---|---|
+| `lean_amm.json` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` | `tests/programs/lean_amm.so` |
+| `lean_launch_cpmm.json` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `build/lean_launch_cpmm.so` |
+| `lean_launch_damm.json` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` | `build/lean_launch_damm.so` |
+| `lean_launch_amm.json` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `build/lean_launch_amm.so` |
 
-**SOL needed** (the owner's wallet pays everything): the four programs leave about 0.5150 SOL and need **about
-0.6645 SOL** at the worst moment; the table 0.0019; the two fee addresses 0.002. **In all about 0.5189 SOL stays,
-0.6645 SOL at the worst moment**, against 4.93 SOL in the wallet (2026-12-11). With
-`--with-compute-unit-price 20000 --use-rpc` (as for the farm deploy) add well under 0.01 SOL.
+**SOL needed** (the owner's wallet `owner-deployer.json`, `FPgQsNzM…`, pays everything; 4.9309 SOL on 2026-12-11).
+Rent `(128 + bytes) × 2,575` lamports, as above:
+
+| Step | Stays | Needed while it runs |
+|---|---|---|
+| 4.2 frozen Lean AMM copy | 0.0586 | 0.1167 |
+| 4.3 `lean_launch_cpmm` | 0.1552 | 0.3100 |
+| 4.3 `lean_launch_damm` | 0.1513 | 0.3022 |
+| 4.3 `lean_launch_amm` | 0.1499 | 0.2994 |
+| 4.4 lookup table (17 addresses: create 0.000474 + extend 0.001401) | 0.0019 | 0.0019 |
+| fees (about 200 write transactions at 5,000 lamports, priority 20,000 µlamports/CU) | under 0.005 | |
+| **In all** | **0.5169 + fees** | **0.6645 at the worst moment** (the last program's buffer on top of all before it) |
+
+The wallet is left with about 4.41 SOL. A deploy that stops part way leaves its buffer (the "needed" minus "stays"
+column) until resumed or closed (below).
+
+**4.1 Set up and check before sending anything:**
 
 ```sh
 K=/home/ubuntu/.config/lean-launch/mainnet
 O=$K/owner-deployer.json
-U="-u $HELIUS_RPC_URL --with-compute-unit-price 20000 --use-rpc"
+U="-u $HELIUS_RPC_URL --with-compute-unit-price 20000 --use-rpc"     # never `set -x`: it would print the URL
+$SOL address -k $O                        # FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F
+$SOL balance -u "$HELIUS_RPC_URL" -k $O   # at least 0.70 SOL
+for f in lean_amm lean_launch_cpmm lean_launch_damm lean_launch_amm; do echo "$f $($SOL address -k $K/$f.json)"; done
+                                          # the four program ids above
+sha256sum -c build/SHA256SUMS && sha256sum tests/programs/lean_amm.so   # c4f6e7e8… as above
+make check-built                          # the builds are the proven source's, recorded, and tested
+for p in BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt \
+  3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx 3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG; do
+  $SOL account -u "$HELIUS_RPC_URL" $p 2>&1 | grep -q AccountNotFound && echo "$p: free" || echo "$p: EXISTS, stop"; done
+check() { $SOL program show -u "$1" "$2" | grep -E 'Authority: none' && $SOL program dump -u "$1" "$2" /tmp/dump.so \
+  && cmp /tmp/dump.so "$3" && sha256sum /tmp/dump.so && echo "$2: frozen, bytes = $3"; }
 ```
 
-**4.1 The frozen Lean AMM copy:**
+`check` is the post-deploy verification of each program: `solana program show` must print `Authority: none` (frozen;
+also the owner `BPFLoaderUpgradeab1e…` and a data length equal to the file's bytes), and the dumped program data must
+equal the file byte for byte (so its sha256 is the one recorded above).
+
+**4.2 The frozen Lean AMM copy** (0.1167 SOL while it runs, 0.0586 stays):
 
 ```sh
-sha256sum tests/programs/lean_amm.so      # c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a
 $SOL program deploy $U --final --keypair $O --program-id $K/lean_amm.json tests/programs/lean_amm.so
 check "$HELIUS_RPC_URL" BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN tests/programs/lean_amm.so
 ```
 
-**4.2 The launch programs:**
+**4.3 The launch programs**, largest first, each verified before the next:
 
 ```sh
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_cpmm.json build/lean_launch_cpmm.so
+$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_cpmm.json build/lean_launch_cpmm.so   # 0.3100 / 0.1552
 check "$HELIUS_RPC_URL" AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt build/lean_launch_cpmm.so
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_damm.json build/lean_launch_damm.so
+$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_damm.json build/lean_launch_damm.so   # 0.3022 / 0.1513
 check "$HELIUS_RPC_URL" 3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx build/lean_launch_damm.so
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_amm.json build/lean_launch_amm.so
+$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_amm.json build/lean_launch_amm.so     # 0.2994 / 0.1499
 check "$HELIUS_RPC_URL" 3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG build/lean_launch_amm.so
 ```
 
-**4.3 The lookup table**, as §3.4 with `$U`, `--keypair $O --authority $O --payer $O` (create: `--authority
-FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F`) and `altAddresses(L.NETS.mainnet)` (17 addresses: the zero key of the
-unused USDC fee slots is the System program's, already listed); freeze it, check "Authority: None", put it in
-`ALTS.mainnet`.
+If a deploy stops part way: `$SOL program show $U --buffers --keypair $O` lists the buffer; resume the same command
+with `--buffer <the buffer's keypair>` (the CLI prints its seed phrase when it stops: recover it with
+`solana-keygen recover`), or close it with `$SOL program close $U --buffers --keypair $O` to get its rent back.
 
-**4.4 The fee addresses:** funded (§4.0): `$SOL balance $U <address>` shows at least 0.001 SOL for each.
+**4.4 The lookup table** (web/INTERFACE.md §4.2), made by the owner's wallet and frozen (0.0019 SOL):
 
-**4.5 Publish:** put the table in `ALTS.mainnet`, recopy `web/launch.js` into the site, and only then open mainnet
-launches on the page.
+```sh
+$SOL address-lookup-table create $U --keypair $O --authority FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F --payer $O
+# prints the table's address: T=<that address>
+$SOL address-lookup-table extend $U --keypair $O --authority $O --payer $O $T --addresses $(node -e "import('./web/launch.js').then(L => console.log(L.altAddresses(L.NETS.mainnet).map(String).join()))")
+# a slot later:
+$SOL address-lookup-table freeze $U --keypair $O --authority $O $T --bypass-warning
+$SOL address-lookup-table get -u "$HELIUS_RPC_URL" $T   # "Lookup Table Authority: None", the 17 addresses in this order:
+```
+
+`TokenkegQ…`, `TokenzQd…`, `11111111…`, `ATokenGP…`, `SysvarRent…`, `So111…112`, `EPjFWdd5…` (USDC), `5nz2dksx…`
+(treasury), `5PHS2HPb…` (buyback), `BgUcdcjV…` (Lean AMM copy), `CPMMoo8L…`, `D4FPEruK…`, `GpMZbSM2…`, `DNXgeM9E…`,
+`cpamdpZC…`, `HLnpSz9h…`, `3rmHSu74…` (the zero key of the unused USDC fee slots is the System program's, already
+listed).
+
+**4.5 The fee addresses:** `$SOL balance -u "$HELIUS_RPC_URL" 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` and the same
+for `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`: at least 0.001 SOL each (0.002 now).
+
+**4.6 Publish:** put `T` in `web/launch.js` `ALTS.mainnet` (the page checks it with `altOk`), commit, recopy
+`web/launch.js` into the site with the values of §4.7, and only then open mainnet launches on the page.
+
+### 4.7 Site config (for the site agent)
+
+`web/config.js` `launches["mainnet-beta"]` (proofs.leanclient.app), to set once §4.2–4.4 pass; `alt` is the table
+`T` of §4.4, to be filled after it is created and frozen:
+
+```js
+    "mainnet-beta": { amm: { program: "3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG", build: "a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0", size: 57888 },
+      cpmm: { program: "AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt", build: "2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa", size: 59944 },
+      damm: { program: "3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx", build: "912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3", size: 58424 },
+      alt: "<T: the frozen mainnet lookup table, §4.4>" },
+```
+
+With it, the frozen Lean AMM copy the AMM build pins: `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` (sha256
+`c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a`, 22,408 bytes), and the fee addresses the page
+shows: treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`.
+The site's `src/launch.js` is this repository's `web/launch.js` (with `ALTS.mainnet` = `T`).

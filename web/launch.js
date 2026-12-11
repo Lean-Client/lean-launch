@@ -349,7 +349,8 @@ export function dammLiquidity(xa, xb) {
   let lo = SMIN + 1n, hi = SMAX - 1n;
   while (hi - lo > 1n) { const m = lo + (hi - lo) / 2n; if ((m - SMIN) * m * SMAX * a < b * (SMAX - m) * TWO128) lo = m; else hi = m; }
   const la = a * lo * SMAX / (SMAX - lo), lb = b * TWO128 / (lo - SMIN);
-  let l = (la < lb ? la : lb) & (TWO128 - 1n);
+  let l = la < lb ? la : lb;
+  if (l >= TWO128) l = TWO128 - 1n;
   while (amountA(l, lo) > a || amountB(l, lo) > b) l -= 1n + l / 1000000000000000n;
   return { liquidity: l, sqrtPrice: lo };
 }

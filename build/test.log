@@ -1,4 +1,3 @@
-   Compiling lean-launch-tests v0.1.0 (/home/ubuntu/lean-launch/tests)
 warning: function `lp_handed` is never used
     --> src/main.rs:1100:4
      |
@@ -8,23 +7,23 @@ warning: function `lp_handed` is never used
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `lean-launch-tests` (bin "lean-launch-tests") generated 1 warning
-    Finished `release` profile [optimized] target(s) in 2.57s
+    Finished `release` profile [optimized] target(s) in 0.16s
      Running `tests/target/release/lean-launch-tests`
-build/lean_launch_amm_test.so sha256 b551ed1e9a995f16b1cbd3245bb86cdf99c052f0af28bbe9623482560b939927
-build/lean_launch_cpmm_test.so sha256 eb0bbd3404de0539a76fc6c20fd41e1a2acfa63f9f19d7a0de4c435bda2e05d5
-build/lean_launch_damm_test.so sha256 b340787c50353efd88181b636d5e9667a8dad3dea205c1f00de303f324dffa83
-build/lean_launch_amm_main_test.so sha256 91fbe6418aa0d788645ac6c34c84051fe45f3a52d08db0840315cb754cc40ddd
-build/lean_launch_cpmm_main_test.so sha256 be6793e06fa3167c5f4f6910d135cc7ae14f4d0bfedb82d279d0829ea6d8364a
-build/lean_launch_damm_main_test.so sha256 0d117f40948329477d462472d792fd393c10e883b4c0ded9f8d03c6cdc34cdbf
-build/lean_launch_amm.so sha256 91fbe6418aa0d788645ac6c34c84051fe45f3a52d08db0840315cb754cc40ddd
-build/lean_launch_cpmm.so sha256 be6793e06fa3167c5f4f6910d135cc7ae14f4d0bfedb82d279d0829ea6d8364a
-build/lean_launch_damm.so sha256 0d117f40948329477d462472d792fd393c10e883b4c0ded9f8d03c6cdc34cdbf
+build/lean_launch_amm_test.so sha256 6e1277882c17c9c5a74ee33b033f62ba6e9a50fe49ab3d61283c6631245d3802
+build/lean_launch_cpmm_test.so sha256 9445d76e46324530750cb8f4943a77a19fa0c36f9b347f7d5334d3348846ac2e
+build/lean_launch_damm_test.so sha256 5d602e83743e82dcbec8fc7cf48d40ee256451c3fc026526bbcf3ccc8d088ba7
+build/lean_launch_amm_main_test.so sha256 f07a78ed7ebca3f2435be044e4f6f60843ef14ea63b9c0af0c492e05b17c56f1
+build/lean_launch_cpmm_main_test.so sha256 8c5df675d0d12ac70c6b7da1a3176e79b343a4531b0bf011a31b33edb35ca8f7
+build/lean_launch_damm_main_test.so sha256 bd3a45037a1b14010d887d40873d41571a0b87175c0f14ec4bc6061aee7793aa
+build/lean_launch_amm.so sha256 f07a78ed7ebca3f2435be044e4f6f60843ef14ea63b9c0af0c492e05b17c56f1
+build/lean_launch_cpmm.so sha256 8c5df675d0d12ac70c6b7da1a3176e79b343a4531b0bf011a31b33edb35ca8f7
+build/lean_launch_damm.so sha256 bd3a45037a1b14010d887d40873d41571a0b87175c0f14ec4bc6061aee7793aa
 ok    Amm: the mainnet build is the main_test build, byte for byte
 ok    Cpmm: the mainnet build is the main_test build, byte for byte
 ok    Damm: the mainnet build is the main_test build, byte for byte
 the mainnet builds' fee addresses: treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8
 lean_launch_Amm.so: 61408 bytes
-lean_launch_Cpmm.so: 66832 bytes
+lean_launch_Cpmm.so: 66784 bytes
 lean_launch_Damm.so: 64128 bytes
 
 == RED TEAM: DAMM v2 pool squatted single-sided before Finalize
@@ -209,7 +208,7 @@ ok    Damm: Finalize by the destination (its account appears once, the LP slot r
 ok    Damm: the position is as recorded (locked for ever, or unlocked), its NFT alone at the destination
 
 == v5: Raydium CPMM, the LP locked through Raydium's locking program: the fee key's holder collects
-ok    Cpmm: Finalize and LockLp in one v0 transaction: 975 bytes (≤ 1232), 249244 compute units
+ok    Cpmm: Finalize and LockLp in one v0 transaction: 975 bytes (≤ 1232), 243249 compute units
 ok    Cpmm: the LP is locked for ever in the locking program's vault, the fee key NFT in the owner's account
 ok    Cpmm: the locked-liquidity record: this pool, this fee key, the launch's authority as the locker
 ok    Cpmm: the launch records the fee key's mint (where its fee rights are)
@@ -241,8 +240,18 @@ ok    Cpmm: then the LP is locked and the fee key is the destination's
 ok    Cpmm: LockLp a second time is refused
 ok    Cpmm: LockLp before Finalize is refused
 
+== v5: a deposit into the CPMM pool between Finalize and LockLp (LP locked)
+ok    Cpmm: someone deposits into the pool before LockLp (10^6 LP units)
+ok    Cpmm: LockLp still goes through
+ok    Cpmm: exactly the authority's LP is locked, none left with it; the depositor keeps its own
+
+== v5: a deposit into the CPMM pool between Finalize and LockLp (LP sent unlocked)
+ok    Cpmm: someone deposits into the pool before LockLp (10^6 LP units)
+ok    Cpmm: LockLp still goes through
+ok    Cpmm: exactly the authority's LP is at the destination, none left with it; the depositor keeps its own
+
 == v5: Meteora DAMM v2 with its fees chosen: a schedule from 50% to 1% over ten minutes, the dynamic fee, fees in SOL only
-ok    Damm: Finalize with the recorded fees: 850 bytes, 128167 compute units
+ok    Damm: Finalize with the recorded fees: 850 bytes, 134167 compute units
 ok    Damm: the position is locked for ever, its NFT alone in the owner's account
 ok    Damm: the launch records the position NFT's mint
 ok    Damm: a swap right at the opening (the starting fee)
@@ -334,7 +343,7 @@ ok    Announce refuses an empty entry with an amount
 ok    Announce accepts the same supply split over entries in any order (two presale entries add up)
 ok    the record holds the table as given, and the totals by kind
 ok    Announce refuses a pool share under 95% with no protocol
-build/lean_launch_cpmm_devnet.so sha256 541ac22fc41cb5a2dcf9c06b4fb1bda00b8494135cb7844f1d588ec3845a2a84
+build/lean_launch_cpmm_devnet.so sha256 1afec78bc0c5064049f9a1acddc40bc14e953f6cd595d406a397b23d3753332a
 
 == The devnet build: the same program with a minute's notice
 ok    devnet: Announce with sixty seconds of notice
@@ -349,8 +358,8 @@ ok    Amm: Finalize with a protocol of 100 KB: 67355 compute units (51935 more t
 ok    Amm: Finalize with a protocol of 200 KB: 117355 compute units (101935 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 300 KB: 167355 compute units (151935 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 1048 KB: 541643 compute units (526223 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Cpmm: Finalize with a protocol of 1048 KB: 751606 compute units (736186 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Damm: Finalize with a protocol of 1048 KB: 655561 compute units (640141 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 753111 compute units (737691 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Damm: Finalize with a protocol of 1048 KB: 658561 compute units (643141 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
 ok    SOL: a contribution before the window opens
@@ -1464,7 +1473,7 @@ ok    Damm SOL protocol: Announce refuses an upgradeable protocol
 ok    Damm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Damm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
 ok    Damm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
-build/lean_launch_amm_devnet.so sha256 f59dbc94c8cc8794094e4640b4550ddce97e5c9234e3ee3a815693e680786b93
+build/lean_launch_amm_devnet.so sha256 b4898eb178aff0bb7985e672d73936715c442b41b535633123b75bb969f4e3e4
 
 == A launch on Amm devnet SOL
 ok    Amm devnet SOL: Finalize before the window closes
@@ -1521,7 +1530,7 @@ ok    Amm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len�
 ok    Amm devnet SOL: team claim at +30000000 s
 ok    Amm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm devnet SOL: the team got exactly t_team
-build/lean_launch_damm_devnet.so sha256 798fcaec59565cda08bff856499acb0bd16d9b058882a868b120bf1c9ebae294
+build/lean_launch_damm_devnet.so sha256 a196a7d0c58b86fca1af13ec0f2c3cfe075b54e5322575d66f1bfd92d4b4cd9e
 
 == A launch on Damm devnet SOL
 ok    Damm devnet SOL: Finalize before the window closes
@@ -1583,4 +1592,4 @@ ok    Damm devnet SOL: the team got exactly t_team
 ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
 ok    random run: it reached every instruction
 
-1388 passed, 0 failed
+1394 passed, 0 failed

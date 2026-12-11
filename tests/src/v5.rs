@@ -18,6 +18,7 @@ pub fn run(r: &mut Report, root: &std::path::Path, builds: &[(Venue, Vec<u8>); 3
     cpmm_fees(r, root, &mains[1].1);
     cpmm_configs(r, root, &mains[1].1);
     lock_lp_alone(r, root, &mains[1].1);
+    lp_deposit_before_lock(r, root, &mains[1].1);
     damm_fees(r, root, &mains[2].1);
     for (v, so) in builds { terms_refused(r, root, so, *v); }
 }
@@ -240,6 +241,45 @@ fn lock_lp_alone(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     let l = sol_launch(&mut c, 10 * SOL, 20 * SOL, |_, _| {});
     let ix = Instruction { program_id: c.prog, accounts: (0..22).map(|i| if i == 0 { w(l.key) } else if i == 1 { ws(c.payer.pubkey()) } else { w(Address::new_unique()) }).collect(), data: vec![11] };
     r.check("Cpmm: LockLp before Finalize is refused", c.send(&[ix], &[]).is_err(), String::new());
+}
+
+/// Review finding H1 (2026-12-11): someone deposits into the new CPMM pool between Finalize and LockLp, so LP exists
+/// beyond the authority's. LockLp must still lock (or send) exactly the authority's LP: it measures, it does not compare
+/// with the LP supply.
+fn lp_deposit_before_lock(r: &mut Report, root: &std::path::Path, so: &[u8]) {
+    for mode in [0u8, 1] {
+        println!("\n== v5: a deposit into the CPMM pool between Finalize and LockLp (LP {})", if mode == 0 { "locked" } else { "sent unlocked" });
+        let mut c = Chain::new(so, Venue::Cpmm, root);
+        let owner = c.wallet();
+        let l = sol_launch(&mut c, 10 * SOL, 20 * SOL, |t, _| { t.lp_dest = owner.pubkey(); t.lp_lock = mode; });
+        let mut u = contributor(&mut c, &l);
+        let mut z = contributor(&mut c, &l);
+        contribute(&mut c, &l, &mut u, 15 * SOL).unwrap();
+        contribute(&mut c, &l, &mut z, SOL / 100).unwrap();
+        c.set_time(l.p.end + 1);
+        finalize(&mut c, &l, &FinOpts { skip_lock: true, ..Default::default() }).unwrap();
+        let (ixs, signers) = c.pending.take().unwrap();
+        claim(&mut c, &l, &z).unwrap();
+        let pool = Address::try_from(&c.data(&l.key)[320..352]).unwrap();
+        let lp = pda(&[b"pool_lp_mint", pool.as_ref()], &CPMM);
+        let n = c.balance(&ata_of(&l.auth, &lp, &TOKEN));
+        let zk = z.kp.pubkey();
+        let wsol = c.token_account_of(&TOKEN, &NATIVE_MINT, &zk);
+        let mut acc = c.account(&wsol); acc.lamports += SOL; c.svm.set_account(wsol, acc).unwrap(); c.set_u64(&wsol, 64, SOL);
+        let zlp = c.token_account_of(&TOKEN, &lp, &zk);
+        let (m0, m1, a0, a1) = if NATIVE_MINT.as_ref() < l.mint.as_ref() { (NATIVE_MINT, l.mint, wsol, z.tok) } else { (l.mint, NATIVE_MINT, z.tok, wsol) };
+        let ix = Instruction { program_id: CPMM, accounts: vec![rs(zk), ro(CPMM_AUTH), w(pool), w(zlp), w(a0), w(a1), w(pda(&[b"pool_vault", pool.as_ref(), m0.as_ref()], &CPMM)),
+            w(pda(&[b"pool_vault", pool.as_ref(), m1.as_ref()], &CPMM)), ro(TOKEN), ro(TOKEN_2022), ro(m0), ro(m1), w(lp)], data: [disc("deposit"), le(&[1_000_000, u64::MAX, u64::MAX])].concat() };
+        let zz = z.kp.insecure_clone();
+        r.ok("Cpmm: someone deposits into the pool before LockLp (10^6 LP units)", c.send(&[ix], &[&zz]));
+        let fin = c.payer.insecure_clone();
+        let mut all: Vec<&Keypair> = vec![&fin];
+        all.extend(signers.iter());
+        r.ok("Cpmm: LockLp still goes through", c.send_v0(&ixs, &all));
+        let got = if mode == 0 { c.balance(&ata_of(&LOCK_AUTH, &lp, &TOKEN)) } else { c.balance(&ata_of(&owner.pubkey(), &lp, &TOKEN)) };
+        r.eq(&format!("Cpmm: exactly the authority's LP is {}, none left with it; the depositor keeps its own", if mode == 0 { "locked" } else { "at the destination" }),
+            (got, c.balance(&ata_of(&l.auth, &lp, &TOKEN)), c.data(&l.key)[708], c.balance(&zlp)), (n, 0, 1, 1_000_000));
+    }
 }
 
 // ---------------------------------------------------------------- Meteora DAMM v2: fees and the position's NFT

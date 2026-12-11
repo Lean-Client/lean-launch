@@ -1136,7 +1136,7 @@ amount and what `l.out` held before. -/
 authority's LP account holds nothing; burned, no LP exists any more (the mint's supply is 0); sent, the
 destination's account holds it all (`n` more than its `out0`, and the whole supply). -/
 @[inline] def lpEnd (a : FinAccs) (l : LpAccs) (pool : AccountView) (lpOff : UInt64) (lp lpMint : AccountView)
-    (n out0 : UInt64) : SolanaM Unit := do
+    (n out0 : UInt64) (whole : Bool) : SolanaM Unit := do
   requireOwner pool a.venueProg.keyPtr E.notLocked
   requireKey lpMint (pool.dataPtr + lpOff) E.notLocked
   requireKey a.auth (lp.dataPtr + 32) E.notLocked
@@ -1149,7 +1149,9 @@ destination's account holds it all (`n` more than its `out0`, and the whole supp
   else
     checkOut a l lpMint
     let held ← AccountView.readDataU64 l.out 64
-    SolanaM.require (n > 0 && rose held out0 n && held == supply) E.notLocked
+    -- inside Finalize the LP sent is the whole supply; in LockLp (CPMM) others may hold LP of the pool by then (anyone can
+    -- deposit into it once it exists), so it is measured: the destination's account rose by exactly what the authority held
+    SolanaM.require (n > 0 && rose held out0 n && (!whole || held == supply)) E.notLocked
 
 /-- The two sides of a pool in the venue's order: the quote first when `qFirst`. -/
 @[inline] def side (qFirst : Bool) (q t : AccountView) : AccountView × AccountView := if qFirst then (q, t) else (t, q)
@@ -1241,7 +1243,7 @@ the order the instruction says (`ix[1]`: the quote first). Answers that order. -
   let (n, out0) ← ammLpOut a l v.lpAcct v.lpMint
   copyKey (a.launch.dataPtr + lLpKey) v.lpMint.keyPtr
   finalizeEnd a p o left
-  lpEnd a l v.pool 144 v.lpAcct v.lpMint n out0
+  lpEnd a l v.pool 144 v.lpAcct v.lpMint n out0 true
   poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 80 else 112) o.quote got0
 
 /-! ## Finalize on Raydium CPMM -/
@@ -1339,7 +1341,7 @@ locking program's vault, and a fee key NFT minted to the destination's associate
 only its holder, collects the locked LP's share of the pool's fees. The authority pays the new accounts' rent from
 what the finalizer lent it. -/
 @[noinline] def cpmmLockCall (launch payer auth sysProg spl pool lpMint lpAcct vault0 vault1 rent ataProg lockProg lockAuth
-    nftMint locked lockVault metadata metaProg dest out : AccountView) (n : UInt64) : SolanaM Unit := do
+    nftMint locked lockVault metadata metaProg dest out : AccountView) (n : UInt64) : SolanaM UInt64 := do
   let a : FinAccs := ⟨launch, launch, auth, launch, launch, launch, launch, launch, spl, sysProg, launch, launch, launch⟩
   let v : CpmmAccs := ⟨launch, launch, pool, lpMint, lpAcct, vault0, vault1, launch, launch, ataProg, rent⟩
   let k : LockAccs := ⟨lockProg, lockAuth, nftMint, locked, lockVault, metadata, metaProg⟩
@@ -1370,13 +1372,16 @@ what the finalizer lent it. -/
   put metas infos 16 a.spl 0 0
   put metas infos 17 v.ataProg 0 0
   put metas infos 18 k.metaProg 0 0
+  -- what the locked LP's vault held before (others' locked LP of this pool, if any): the end measures from it
+  let vault0 ← heldOr0 k.vault
   invokeAuth buf k.prog metas infos 19 data 17 (data + 24) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
+  return vault0
 
 /-- After the lock: the locked-liquidity record is the locking program's, for this pool, this fee key and this LP
-mint, with all `n` locked; the locked LP's vault (SPL Token, of the LP mint, the locking authority's) holds them, and
-they are the whole supply; the authority's LP account holds nothing; the fee key (one token of its mint) is in an SPL
+mint, with all `n` locked; the locked LP's vault (SPL Token, of the LP mint, the locking authority's) rose by exactly
+`n` (measured from `vault0`: by then others may hold LP of the pool too); the authority's LP account holds nothing; the fee key (one token of its mint) is in an SPL
 Token account of the destination. -/
-@[inline] def cpmmLocked (a : FinAccs) (v : CpmmAccs) (k : LockAccs) (l : LpAccs) (n : UInt64) : SolanaM Unit := do
+@[inline] def cpmmLocked (a : FinAccs) (v : CpmmAccs) (k : LockAccs) (l : LpAccs) (n vault0 : UInt64) : SolanaM Unit := do
   requireOwner v.pool a.venueProg.keyPtr E.notLocked
   requireKey v.lpMint (v.pool.dataPtr + 136) E.notLocked
   requireOwner k.locked k.prog.keyPtr E.notLocked
@@ -1390,7 +1395,8 @@ Token account of the destination. -/
   SolanaM.require ((← AccountView.dataLen k.vault) >= 165) E.notLocked
   requireKey v.lpMint k.vault.dataPtr E.notLocked
   requireKey k.auth (k.vault.dataPtr + 32) E.notLocked
-  SolanaM.require ((← AccountView.readDataU64 k.vault 64) == n && (← AccountView.readDataU64 v.lpMint 36) == n) E.notLocked
+  -- measured, not against the LP supply: anyone may hold (or have locked) LP of the pool by the time LockLp runs
+  SolanaM.require (rose (← AccountView.readDataU64 k.vault 64) vault0 n) E.notLocked
   requireKey a.auth (v.lpAcct.dataPtr + 32) E.notLocked
   SolanaM.require ((← AccountView.readDataU64 v.lpAcct 64) == 0) E.notLocked
   checkOut a l k.nftMint
@@ -1462,12 +1468,12 @@ ATA program, the Rent sysvar, the destination and its account, and the locking p
   let l : LpAccs := ⟨lpDest, lpOut⟩
   if (← lpLock d) == 0 then
     requireKey lpDest (d + lLpDest) E.badDest
-    cpmmLockCall launch payer auth sysProg spl pool lpMint lpAcct vault0 vault1 rent ataProg lockProg lockAuth nftMint
+    let lv0 ← cpmmLockCall launch payer auth sysProg spl pool lpMint lpAcct vault0 vault1 rent ataProg lockProg lockAuth nftMint
       locked lockVault metadata metaProg lpDest lpOut n
-    cpmmLocked a v k l n
+    cpmmLocked a v k l n lv0
   else
     let (n', out0) ← sendLp a l lpAcct lpMint
-    lpEnd a l pool 136 lpAcct lpMint n' out0
+    lpEnd a l pool 136 lpAcct lpMint n' out0 false
 
 /-! ## Finalize on Meteora DAMM v2 -/
 

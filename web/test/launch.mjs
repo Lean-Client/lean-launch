@@ -87,9 +87,10 @@ for (const e of fx) {
     check(`${label}: the same instruction${L0.venue === 3 ? ' (liquidity and price from dammLiquidity)' : ''}`,
       same(L.finalize({ program: e.program, net, L: L0, finalizer: k[1], tokenProgram: k[5], quoteSource: k[6], venue, protocol }), e));
     const used = L.usedOf(L0), cut = (i) => (L0.quote ? tok(a, i) - tok(b, i) : lam(a, i) - lam(b, i));
-    check(`${label}: phase finalize; used, state, opened, pool recorded; treasury and buyback got exactly ⌊used/20⌋/2 and the rest`,
+    const left = cut(11) - L.buybackCut(used);
+    check(`${label}: phase finalize; used, state, opened, pool recorded; treasury and buyback got exactly ⌊used/20⌋/2 and the rest (SOL: and the venue's ${left} lamports left, at most ${L.SOL_DUST})`,
       L.phase(L0, now) === 'finalize' && L1.state === 2 && L1.used === used && L1.opened === now && L1.pool.toBase58() === (venue.pool ?? k[13]).toString()
-      && cut(10) === L.treasuryCut(used) && cut(11) === L.buybackCut(used) && L.treasuryCut(used) + L.buybackCut(used) === used / 20n);
+      && cut(10) === L.treasuryCut(used) && left >= 0n && left <= (L0.quote ? 0n : L.SOL_DUST) && L.treasuryCut(used) + L.buybackCut(used) === used / 20n);
     if (L0.protocol) {
       const pq = L0.quote ? tok(a, m + 4) - tok(b, m + 4) : lam(a, m + 2) - lam(b, m + 2);
       check(`${label}: the protocol got its tokens and its share of the raise (used − fee − pool's)`, tok(a, m + 3) - tok(b, m + 3) === L0.tProtocol && pq === L.protocolQuote(L0, used));

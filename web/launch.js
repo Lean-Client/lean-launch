@@ -16,19 +16,27 @@ export const COMPUTE_BUDGET = P('ComputeBudget111111111111111111111111111111');
 export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
 
 export const LAUNCH_SIZE = 600, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
+/** Announce's bounds: least tokens for the contributors and the pool; the window opens within MAX_DELAY seconds and
+ * lasts at most MAX_LEN; the protocol's data account has at most MAX_PROTO bytes after its 45-byte header. */
+export const MIN_PRESALE = 1000000n, MIN_POOL = 10000n, MAX_DELAY = 2592000n, MAX_LEN = 2592000n, MAX_PROTO = 1048576;
+/** What a SOL Finalize lets the venue leave of the pool's share (lamports); it goes to the buyback address. */
+export const SOL_DUST = 16n;
+/** What each mainnet fee address must hold before the first Finalize (a part below the rent-exempt minimum to an
+ * empty address fails). */
+export const FEE_PREFUND = 1000000n;
 export const ANNOUNCED = 1, FINALIZED = 2, RECLAIMED = 3;
 export const KIND = { presale: 1, pool: 2, team: 3, protocol: 4 };
 export const VENUE = { amm: 1, cpmm: 2, damm: 3 };
 /** The lamports a CPMM or DAMM v2 Finalize lends the authority for the venue's rent and pool fee (the rest comes back). */
 export const LEND = 1000000000n;
 
-/** Each build's addresses (LeanLaunch/Keys.lean). PLACEHOLDER values must be replaced before use (DEPLOY.md). */
+/** Each build's addresses (LeanLaunch/Keys.lean, written from scripts/keys.mjs; make web-test checks they agree). */
 export const NETS = {
   mainnet: {
     notice: 86400n, window: 172800n, usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-    // the fee: two configs of the frozen lean-proofs treasury program; no USDC launches (usdcLaunches false: the
-    // treasury has no USDC account it can spend), so no USDC fee accounts
-    treasury: 'Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M', buyback: 'Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi',
+    // the fee: two addresses the owner controls (PLACEHOLDERS until he gives them: no mainnet build exists before);
+    // no USDC launches yet (turning them on: the two addresses' associated USDC accounts, and usdcLaunches true)
+    treasury: '8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2', buyback: '8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh',
     treasuryUsdc: '11111111111111111111111111111111', buybackUsdc: '11111111111111111111111111111111', usdcLaunches: false,
     amm: 'BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', cpmm: 'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C',
     cpmmConfig: 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', cpmmAuth: 'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',
@@ -60,9 +68,9 @@ export const ERRORS = {
   5: 'a token account the launch must hold is not plain, empty or its own, or (after the calls) a vault has a delegate or close authority', 6: 'the launch\'s authority signed',
   7: 'not open at this time or in this state', 8: 'under the minimum contribution (0.01 SOL, 1 USDC)',
   9: 'the other quote currency, or a USDC launch on a build that takes none (mainnet)', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
-  12: 'the venue took less than offered', 13: 'the LP is not burned or the position not locked', 14: 'the vault does not hold the whole supply',
-  15: 'a call did not move exactly what was asked', 16: 'the allocation table is not the whole supply, or the team gets over 10%',
-  17: 'the protocol program is not the upgradeable loader\'s, can still be upgraded, or is not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
+  12: 'the venue took less than offered (SOL: beyond 16 lamports)', 13: 'the LP is not burned or the position not locked', 14: 'the vault does not hold the whole supply',
+  15: 'a call did not move exactly what was asked', 16: 'the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4',
+  17: 'the protocol program is not the upgradeable loader\'s, can still be upgraded, is over 1 MiB, or is not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
   19: 'a protocol account is not its destination\'s', 20: 'the counters would pay back more than the launch holds',
 };
 
@@ -168,11 +176,13 @@ export function allocations(L) {
   return { supply, entries: L.table.map((e) => ({ ...e, bps: supply ? (e.amount * 10000n) / supply : 0n })) };
 }
 /** Announce's rules on the terms, as the program checks them (null when they pass, else the error code). */
-export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol }) {
+export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol, protocolDataLen }) {
   const t = { 1: 0n, 2: 0n, 3: 0n, 4: 0n };
   for (const [k, n] of table) { if (k === 0) { if (B(n) !== 0n) return 16; } else if (k > 4) return 16; else t[k] += B(n); }
-  if (!(B(start) >= B(now) + B(notice) && B(end) > B(start)) || !(B(soft) > 0n && B(soft) <= B(hard))) return 3;
-  if (!(t[1] > 0n && t[2] > 0n) || t[1] + t[2] + t[3] + t[4] !== B(supply) || t[3] > B(supply) / 10n) return 16;
+  if (protocol && protocolDataLen !== undefined && (protocolDataLen < 45 || protocolDataLen - 45 > MAX_PROTO)) return 17;
+  if (!(B(start) >= B(now) + B(notice) && B(end) > B(start) && B(start) - B(now) <= MAX_DELAY && B(end) - B(start) <= MAX_LEN)
+    || !(B(soft) > 0n && B(soft) <= B(hard))) return 3;
+  if (!(t[1] >= MIN_PRESALE && t[2] >= MIN_POOL) || t[1] + t[2] + t[3] + t[4] !== B(supply) || t[3] > B(supply) / 10n) return 16;
   if (!(B(poolBps) > 0n && B(poolBps) <= 9500n && t[2] === (t[1] * B(poolBps)) / 10000n)) return 3;
   if (!protocol && (t[4] !== 0n || B(poolBps) !== 9500n)) return 16;
   return null;
@@ -340,5 +350,8 @@ export function dammLiquidity(xa, xb) {
   const la = Number(a) * spf * smaxf / (smaxf - spf), lb = Number(b) * two64 * two64 / (spf - sminf);
   let l = BigInt(Math.floor(Math.min(la, lb) * (1 - 1e-12)));
   while (amountA(l, sp) > a || amountB(l, sp) > b) l -= l / 1000000000000n + 1n;
-  return { liquidity: l, sqrtPrice: sp };
+  // then the highest price at which B (the quote) still fits: a SOL Finalize lets the venue leave at most 16 lamports
+  let lo = sp, hi = SMAX;
+  while (hi - lo > 1n) { const m = lo + (hi - lo) / 2n; if (amountB(l, m) <= b) lo = m; else hi = m; }
+  return { liquidity: l, sqrtPrice: lo };
 }

@@ -11,7 +11,7 @@ Six builds of one source, one program id each. A build calls one venue and pins 
 
 | Build | Venue byte (launch[10]) | Notice (Announce → window opens, at least) | Finalize window (end → deadline) |
 |---|---|---|---|
-| `lean_launch_amm.so`, `…_cpmm.so`, `…_damm.so` (mainnet) | 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2 | 86,400 s (1 day) | 172,800 s (2 days) |
+| `lean_launch_amm.so`, `…_cpmm.so`, `…_damm.so` (mainnet; built once the owner's fee addresses are in `scripts/keys.mjs`) | 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2 | 86,400 s (1 day) | 172,800 s (2 days) |
 | `…_amm_devnet.so`, `…_cpmm_devnet.so`, `…_damm_devnet.so` | same | 60 s | 600 s |
 
 Program ids (`PROGRAM_IDS` in launch.js; their keypairs are generated, the programs are deployed per DEPLOY.md):
@@ -34,8 +34,8 @@ Addresses each build pins (launch.js `NETS`):
 | CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` |
 | CPMM create-pool fee receiver | `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` | `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` |
 | DAMM v2 / its pool authority / event authority | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` / `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` / `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` | same |
-| Fee destinations, SOL: treasury share, buyback share | two configs of the frozen lean-proofs treasury program: `Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M`, `Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi` | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
-| Fee destinations, USDC (two token accounts) | none: **the mainnet builds take no USDC launch** (`NETS.mainnet.usdcLaunches` false; AnnounceUsdc fails with 9) | `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`, `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` |
+| Fee destinations, SOL: treasury share, buyback share (System transfers; the buyback one also gets what the venue left of the pool's share, at most 16 lamports) | two addresses the owner controls, each funded with 0.001 SOL before the first Finalize; **placeholders** until he gives them (`scripts/keys.mjs`, the one place they are set; `NETS.mainnet` must equal them: `make web-test`) | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
+| Fee destinations, USDC (two token accounts) | none yet: **the mainnet builds take no USDC launch** (`NETS.mainnet.usdcLaunches` false; AnnounceUsdc fails with 9). Turning USDC on needs the two addresses' associated USDC accounts (created) in `scripts/keys.mjs` and its `usdc` flag, then new builds | `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`, `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` |
 
 Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`, ATA `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, native mint
@@ -146,7 +146,8 @@ share names the launcher). The number of accounts must be exact.
 | 10 | TeamClaim | `[10]` | launch (W), team recipient's token account (W), vault (W), mint, authority, token program |
 
 Claim, Refund and TeamClaim need no signature but the fee payer's: anyone may send them, and they pay only the
-receipt's contributor (any token account the contributor owns) or the team recipient. In every instruction the
+receipt's contributor (any token account the contributor owns, of the launch's mint for the tokens and of USDC for a
+USDC claim's quote back: 10 otherwise) or the team recipient. In every instruction the
 token program must be SPL Token or Token-2022 and the owner of the mint (IncorrectProgramId otherwise), the SPL
 Token slot SPL Token, and the USDC mint the build's; and after the calls of an instruction that signs for the
 authority, the vault and the quote vault must still be the authority's with no delegate and no close authority (5). A new receipt is created by
@@ -159,8 +160,8 @@ Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,
 |---|---|---|
 | 0 | 1 | tag (0 SOL, 1 USDC) |
 | 1 | 1 | the authority's bump |
-| 2 | 8 | start (≥ now + notice) |
-| 10 | 8 | end (> start) |
+| 2 | 8 | start (≥ now + notice, ≤ now + 30 days) |
+| 10 | 8 | end (> start, ≤ start + 30 days) |
 | 18 | 8 | soft cap (> 0) |
 | 26 | 8 | hard cap (≥ soft) |
 | 34 | 8 | poolBps (1..9500; exactly 9500 without a protocol) |
@@ -173,11 +174,12 @@ Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,
 | 132 | 32 | its ELF sha256 |
 | 164 | 32 | seed (zero-padded) |
 
-Announce requires: the entries' totals by kind add up to the mint's whole supply exactly; t_presale > 0 and t_pool >
-0; t_team ≤ ⌊supply / 10⌋; t_pool = ⌊t_presale · poolBps / 10000⌋ with 1 ≤ poolBps ≤ 9500 (so a protocol may take
+Announce requires: the entries' totals by kind add up to the mint's whole supply exactly; t_presale ≥ 10^6 and t_pool ≥
+10^4 base units (16 otherwise); t_team ≤ ⌊supply / 10⌋; t_pool = ⌊t_presale · poolBps / 10000⌋ with 1 ≤ poolBps ≤ 9500 (so a protocol may take
 up to 94.99% of what is used: a page shows it); without a protocol, t_protocol = 0 and both modes 0. With a protocol,
-its program is checked as at Finalize: the upgradeable loader's, no upgrade authority, the SHA-256 of its bytes the
-pinned one (17, 18). The mint: SPL Token or Token-2022 (extensions: metadata pointer and token metadata only), no freeze
+its program is checked as at Finalize: the upgradeable loader's, no upgrade authority, at most 1 MiB (1,048,576 bytes)
+after its data account's 45-byte header, the SHA-256 of those bytes the pinned one (17, 18). The window opens within 30
+days of Announce and lasts at most 30 days (3). The mint: SPL Token or Token-2022 (extensions: metadata pointer and token metadata only), no freeze
 authority, no mint authority (mintMode 0) or the launch's authority as mint authority (mintMode 1), initialized. The
 vault (and USDC quote vault): a token account of the authority, of that mint, 165 bytes (or 170 with the
 immutable-owner extension alone: a Token-2022 ATA), empty, not frozen, no delegate, no close authority. The
@@ -251,7 +253,13 @@ What a finalizer sends:
    165 bytes owned by SPL Token + InitializeAccount3(native mint, owner = authority)); CPMM and DAMM v2 lend the
    authority lamports for the venue's rent and pool fee (a System transfer finalizer → authority; launch.js uses 1
    SOL; what is not spent, and the wSOL account's rent, come back in the same instruction); then Finalize. DAMM v2's
-   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`).
+   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`, which raises the price
+   to the highest at which the quote still fits, so that the venue leaves at most a lamport or two: a SOL Finalize is
+   refused (12) if the venue leaves more than 16 lamports of the pool's share, and what it leaves goes to the buyback
+   address, not the finalizer). If a mainnet fee address was emptied (below its rent-exempt minimum) and its part is
+   small, the Finalize fails until someone funds it: a finalizer may put a System transfer of 0.001 SOL to it first.
+   Finalize also checks, after its calls, that the pool is the venue's, that its record names the LP mint (Lean AMM,
+   CPMM) and, on the quote side, a vault of the quote mint holding the pool's share (13, 11, 12 otherwise).
    **Send it as a v0 transaction with the cluster's address lookup table** (`ALTS`, its contents `altAddresses(net)`:
    the token programs, System, ATA, Rent, the native mint, USDC, the fee destinations (each address once), the three venues and their
    fixed accounts). Without it a Finalize with a protocol is over 1,232 bytes on CPMM and DAMM v2; with it the largest
@@ -281,12 +289,12 @@ Custom codes (`InstructionError::Custom(n)`):
 | 9 | wrongQuote | a SOL instruction on a USDC launch, or the reverse; another quote mint; AnnounceUsdc on a mainnet build |
 | 10 | wrongDest | a payment to (or a transfer from) a token account that is not the payee's (payer's) |
 | 11 | venue | a venue account or fee destination is not the build's, or the pool is not fresh |
-| 12 | remainder | the venue took less than offered, beyond the dust (1 part in 100,000) |
+| 12 | remainder | the venue took less than offered: tokens and a USDC quote beyond the dust (1 part in 100,000), SOL beyond 16 lamports; or the pool's vault holds less |
 | 13 | notLocked | the LP is not burned, or the position not locked, after the call |
 | 14 | supply | the vault does not hold the whole supply after Announce |
 | 15 | moved | a call did not move exactly what was asked |
-| 16 | badTable | the allocation table: an unknown kind, not the whole supply, team > 10%, no presale or pool tokens |
-| 17 | notFrozen | (Announce, Finalize) the protocol program is not the upgradeable loader's, can be upgraded, or is not the pinned one |
+| 16 | badTable | the allocation table: an unknown kind, not the whole supply, team > 10%, under 10^6 presale or 10^4 pool tokens |
+| 17 | notFrozen | (Announce, Finalize) the protocol program is not the upgradeable loader's, can be upgraded, is over 1 MiB, or is not the pinned one |
 | 18 | wrongHash | the protocol program's bytes are not the pinned ones |
 | 19 | badDest | a protocol account is not its destination's |
 | 20 | counters | the launch's counters would pay back more than it holds |
@@ -321,7 +329,8 @@ hard. Above the hard cap contributions are still taken and refunded pro rata.
 
 **Used**: `used = min(raised, hard)` (written at Finalize; before it, a preview).
 
-**Fee**: `fee = ⌊used / 20⌋`, `treasury = ⌊fee / 2⌋`, `buyback = fee − treasury`.
+**Fee**: `fee = ⌊used / 20⌋`, `treasury = ⌊fee / 2⌋`, `buyback = fee − treasury` (SOL: plus the venue's rounding,
+at most 16 lamports).
 
 **Pool's quote**: no protocol `poolQ = used − fee`; with a protocol `poolQ = ⌊used · poolBps / 10000⌋`, and the
 protocol's quote `used − fee − poolQ`.

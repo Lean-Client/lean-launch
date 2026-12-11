@@ -1,0 +1,328 @@
+import LeanLaunch.Proofs.Ix.FinalizeRec
+
+/-! Each venue's Finalize, walked block by block: the venue's read-only checks, `finalizeBegin`, the venue's calls,
+`finalizeEnd`, and what the end of the instruction read (the LP burned or handed over; the position locked). -/
+
+open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale
+
+namespace LeanLaunch.Proofs.Fin
+
+theorem ro_measureWsol (a : FinAccs) (o : Offer) : ReadOnly (measureWsol a o) := by unfold measureWsol; fro
+theorem ro_ammPool (a : FinAccs) (v : AmmAccs) (ix : Ptr) : ReadOnly (ammPool a v ix) := by
+  unfold ammPool; simp only [side]; fro
+theorem ro_cpmmPre (v : CpmmAccs) (ix : Ptr) : ReadOnly (cpmmPre v ix) := by unfold cpmmPre requireKeyIs; fro
+theorem ro_lpHanded (d : Ptr) : ReadOnly (lpHanded d) := by unfold lpHanded declared; fro
+
+/-- The launch hands its LP to its protocol: it pins one, and its LP mode is not 0. -/
+def HandedAt (s : SvmState) (d : Ptr) : Prop := Kit.key s (d + lProto) ≠ (0, 0, 0, 0) ∧ s.readU8 (d + lLpMode) ≠ 0
+
+theorem lpHanded_ok {d : Ptr} {s s' : SvmState} {b : Bool} (h : lpHanded d s = .ok b s') :
+    s' = s ∧ (b = true ↔ HandedAt s d) := by
+  unfold lpHanded at h
+  obtain ⟨c, s1, h1, h⟩ := bind_ok h
+  obtain ⟨e, hc⟩ := fdeclared_ok h1
+  replace e := e.symm; subst e hc
+  by_cases hk : Kit.key s (d + lProto) = (0, 0, 0, 0)
+  · simp only [hk, decide_true, Bool.not_true, Bool.false_eq_true, ite_false] at h
+    obtain ⟨e1, e2⟩ := pure_ok h
+    replace e2 := e2.symm; subst e1 e2
+    exact ⟨rfl, by simp [HandedAt, hk]⟩
+  · simp only [hk, decide_false, Bool.not_false, ite_true] at h
+    obtain ⟨v, s2, h2, h⟩ := bind_ok h
+    rw [load8_apply] at h2; cases h2
+    obtain ⟨e1, e2⟩ := pure_ok h
+    replace e2 := e2.symm; subst e1 e2
+    exact ⟨rfl, by simp [HandedAt, hk]⟩
+
+theorem dammPre_ok {a : FinAccs} {v : DammAccs} {ix : Ptr} {s s' : SvmState} {q : Bool}
+    (h : dammPre a v ix s = .ok q s') : s' = s ∧ ¬ HandedAt s a.launch.dataPtr := by
+  unfold dammPre at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨e, -⟩ := requireKeyIs_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨e, -⟩ := requireKeyIs_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  have e := ro_tokenKind _ _ _ _ h1; replace e := e.symm; subst e
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨_, e⟩ := require_ok h1; replace e := e.symm; subst e
+  obtain ⟨b, s1, h1, h⟩ := bind_ok h
+  obtain ⟨e, hb⟩ := lpHanded_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  obtain ⟨hn, e⟩ := require_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  rw [load8_apply] at h1; cases h1
+  obtain ⟨_, e⟩ := pure_ok h; replace e := e.symm; subst e
+  refine ⟨rfl, fun hh => ?_⟩
+  have := hb.mpr hh; subst this; exact absurd hn (by decide)
+
+/-- What the end of a Lean AMM or CPMM Finalize read: the LP account the venue minted to is the authority's and
+empty; when the LP is handed over, the protocol's LP account is the destination's and holds more than before. -/
+def LpFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (lp : AccountView) (t : SvmState) : Prop :=
+  keyOf t a.auth = bytesAt t.mem (lp + 88 + 32) 32 ∧ t.readU64 (lp + 88 + 64) = 0 ∧
+  (HandedAt t a.launch.dataPtr → bytesAt t.mem (p.lp + 88 + 32) 32 = bytesAt t.mem (a.launch.dataPtr + lDest) 32 ∧
+    o.plp0.toNat < (t.readU64 (p.lp + 88 + 64)).toNat)
+
+theorem lpBurned_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {lp : AccountView} {n : UInt64} {t t' : SvmState}
+    (h : lpBurned a p o lp n t = .ok () t') : t' = t ∧ LpFacts a p o lp t := by
+  unfold lpBurned at h
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k1⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
+  obtain ⟨v, t2, h2, h⟩ := bind_ok h
+  rw [readDataU64_apply] at h2; cases h2
+  obtain ⟨_, t3, h3, h⟩ := bind_ok h
+  obtain ⟨z, e⟩ := require_ok h3; replace e := e.symm; subst e
+  obtain ⟨b, t4, h4, h⟩ := bind_ok h
+  obtain ⟨e, hb⟩ := lpHanded_ok h4; replace e := e.symm; subst e
+  by_cases hb' : b = true
+  · rw [if_pos hb'] at h
+    obtain ⟨_, t5, h5, h⟩ := bind_ok h
+    obtain ⟨e, k2⟩ := checkOwnedBy_ok h5; replace e := e.symm; subst e
+    obtain ⟨v2, t6, h6, h⟩ := bind_ok h
+    rw [readDataU64_apply] at h6; cases h6
+    obtain ⟨c, e⟩ := require_ok h; replace e := e.symm; subst e
+    refine ⟨rfl, k1, beq_iff_eq.mp z, fun _ => ⟨k2, ?_⟩⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at c
+    have h1 := m_rose c.2
+    have h2 := UInt64.lt_iff_toNat_lt.mp c.1
+    simp only [UInt64.reduceToNat] at h2
+    omega
+  · rw [if_neg hb'] at h
+    obtain ⟨_, e⟩ := pure_ok h; replace e := e.symm; subst e
+    exact ⟨rfl, k1, beq_iff_eq.mp z, fun hh => absurd (hb.mpr hh) hb'⟩
+
+/-- What the end of a DAMM v2 Finalize read of the position and its NFT. -/
+def LockFacts (a : FinAccs) (v : DammAccs) (t : SvmState) : Prop :=
+  ownerOf t v.position = keyOf t a.venueProg ∧ keyOf t v.pool = keyAt t v.position 8 ∧
+  keyOf t v.nftMint = keyAt t v.position 40 ∧ keyOf t v.nftMint = tokenMint t v.nftAcct ∧
+  keyOf t a.auth = tokenOwner t v.nftAcct ∧
+  word t v.position 152 = 0 ∧ word t v.position 160 = 0 ∧ word t v.position 168 = 0 ∧ word t v.position 176 = 0 ∧
+  (word t v.position 184 ≠ 0 ∨ word t v.position 192 ≠ 0) ∧ tokenAmount t v.nftAcct = 1
+
+theorem checkLocked_ok {a : FinAccs} {v : DammAccs} {t t' : SvmState} (h : checkLocked a v t = .ok () t') :
+    t' = t ∧ LockFacts a v t := by
+  unfold checkLocked at h
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k1⟩ := requireOwner_ownerOf h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  rw [dataLen_apply] at h1; cases h1
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨_, e⟩ := require_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k2⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k3⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, -⟩ := requireOwner_ownerOf h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k4⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  rw [dataLen_apply] at h1; cases h1
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨_, e⟩ := require_ok h1; replace e := e.symm; subst e
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨e, k5⟩ := requireKey_keyOf h1; replace e := e.symm; subst e
+  simp only [load64_apply, readDataU64_apply, bind_apply] at h
+  obtain ⟨_, t1, h1, h⟩ := bind_ok h
+  obtain ⟨c1, e⟩ := require_ok h1; replace e := e.symm; subst e
+  obtain ⟨c2, e⟩ := require_ok h; replace e := e.symm; subst e
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne] at c1 c2
+  obtain ⟨⟨⟨⟨w1, w2⟩, w3⟩, w4⟩, w5⟩ := c1
+  have nz : ∀ {x : UInt64}, x ≠ 0 → x.toNat ≠ 0 := fun w e => w (UInt64.toNat_inj.mp (by rw [e]; rfl))
+  refine ⟨rfl, k1, k2, k3, k4.trans (by show _ = bytesAt _ (v.nftAcct + 88 + 0) 32; rw [UInt64.add_zero]; rfl), k5, by show (t.readU64 (v.position.dataPtr + 152)).toNat = 0; rw [w1]; rfl, by show (t.readU64 (v.position.dataPtr + 160)).toNat = 0; rw [w2]; rfl,
+    by show (t.readU64 (v.position.dataPtr + 168)).toNat = 0; rw [w3]; rfl, by show (t.readU64 (v.position.dataPtr + 176)).toNat = 0; rw [w4]; rfl, ?_, by simp [tokenAmount, word, c2]⟩
+  rcases w5 with w | w
+  · exact Or.inl (show (t.readU64 (v.position.dataPtr + 184)).toNat ≠ 0 from nz w)
+  · exact Or.inr (show (t.readU64 (v.position.dataPtr + 192)).toNat ≠ 0 from nz w)
+
+/-! ## The blocks after `finalizeBegin`, as frames -/
+
+theorem ro_tail_amm (a : FinAccs) (p : ProtoAccs) (o : Offer) (lp : AccountView) (n : UInt64) :
+    ReadOnly (lpBurned a p o lp n) := fun _ _ _ h => by cases ‹Unit›; exact (lpBurned_ok h).1
+
+section
+variable {pid : Key} {as : List AccountView} {L : AccountView} {s0 : SvmState} (hc : Ctx as s0)
+include hc
+
+theorem kl_ro {α : Type} {m : SolanaM α} (h : ReadOnly m) : KeepsL pid as L s0 2000 m :=
+  KeepsL.mono (Nat.zero_le _) (Keeps.toL hc (keeps_readOnly h))
+
+theorem kl_lpOut (a : FinAccs) (p : ProtoAccs) (lp lpMint : AccountView) :
+    KeepsL pid as L s0 2000 (lpOut a p lp lpMint) := by
+  refine KeepsL.mono (by decide : 448 ≤ 2000) (Keeps.toL hc ?_)
+  unfold lpOut handLp burnLp paySigned
+  refine Keeps.bind0 (keeps_readOnly (ro_lpHanded _)) fun b => keeps_ite ?_ ?_
+  · refine Keeps.bind0 (keeps_readOnly (requireKey_readOnly _ _ _)) fun _ => ?_
+    refine Keeps.bind0 (keeps_readDataU64 _ _) fun n => ?_
+    refine Keeps.bind0 (keeps_require _ _) fun _ => ?_
+    refine Keeps.bind0 (keeps_load8 _ _) fun _ => ?_
+    simpa using (keeps_tokenTransferCheckedSigned pid as _ _ _ _ _ _ _ _ _ _).bind fun _ => keeps_pure n
+  · refine Keeps.bind_le (B := 344) ?_ (fun _ => Keeps.mono (Nat.zero_le _) (keeps_pure _)) (by decide)
+    refine Keeps.bind0 (keeps_readOnly (requireOwner_readOnly _ _ _)) fun _ => ?_
+    refine Keeps.bind0 (keeps_dataLen _) fun _ => ?_
+    refine Keeps.bind0 (keeps_require _ _) fun _ => ?_
+    refine Keeps.bind0 (keeps_readOnly (requireKey_readOnly _ _ _)) fun _ => ?_
+    refine Keeps.bind0 (keeps_readOnly (requireKey_readOnly _ _ _)) fun _ => ?_
+    refine Keeps.bind0 (keeps_readDataU64 _ _) fun _ => ?_
+    refine Keeps.bind0 (keeps_require _ _) fun _ => ?_
+    refine Keeps.bind0 (keeps_load8 _ _) fun _ => ?_
+    exact keeps_burnSigned _ _ _ _ _ _ _ _ _
+
+theorem kl_cpmmLpAcct (a : FinAccs) (p : ProtoAccs) (v : CpmmAccs) : KeepsL pid as L s0 2000 (cpmmLpAcct a p v) := by
+  refine KeepsL.mono (by decide : 600 ≤ 2000) (Keeps.toL hc ?_)
+  unfold cpmmLpAcct
+  refine Keeps.bind0 (keeps_readOnly (ro_lpHanded _)) fun b => keeps_ite ?_ (Keeps.mono (Nat.zero_le _) (keeps_pure _))
+  exact Keeps.bind0 (keeps_load8 _ _) fun _ => keeps_ataCreateSigned _ _ _ _ _ _ _ _ _ _ _
+end
+
+/-! ## A venue's Finalize, in one statement -/
+
+/-- What a run of a venue's Finalize from `s` to `s'` gives, for its common accounts `a`, its protocol's `p` and the
+pool it records: what `finalizeBegin` found and the record it wrote (`Wr w … = W`, `w` the machine but for the
+stack); the frame from there to the start of `finalizeEnd` (`tE`) and to the end; and what `finalizeEnd` measured. -/
+def Out (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoAccs) (pool : AccountView) (feeKind : UInt8)
+    (pidp : Ptr) (s tE s' : SvmState) (V : Offer → Prop) : Prop :=
+  ∃ o t w W, BeginOut pid as a p pool feeKind pidp s o t ∧ InvH s (1000000 - 1000) w ∧
+    Wr w a.launch pool (if s.readU64 (a.launch.dataPtr + lRaised) < s.readU64 (a.launch.dataPtr + lHard) then
+      s.readU64 (a.launch.dataPtr + lRaised) else s.readU64 (a.launch.dataPtr + lHard)) s.unixTimestamp = W ∧
+    Fr pid as a.launch s W tE ∧ Fr pid as a.launch s W s' ∧ EndFacts a p o tE s' ∧
+    OwnedKept s'.cpiHandler pid as ∧ V o
+
+/-- The hypotheses every venue's walk needs: the machine, and the accounts of `a` and `p` among the run's. -/
+structure Hyp (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoAccs) (pool : AccountView) (s : SvmState) :
+    Prop where
+  ctx : Ctx as s
+  sp : StackOk 1000000 s
+  kept : OwnedKept s.cpiHandler pid as
+  mem : ∀ x ∈ [a.launch, a.finalizer, a.auth, a.vault, a.mint, a.tokProg, a.quoteSrc, a.quoteMint, a.spl, a.sysProg,
+    a.treasury, a.buyback, a.venueProg, p.prog, p.pdata, p.dest, p.tok, p.quote, p.lp, pool], x ∈ as
+
+theorem Hyp.pl {pid : Key} {as : List AccountView} {a : FinAccs} {p : ProtoAccs} {pool : AccountView} {s : SvmState}
+    (H : Hyp pid as a p pool s) {x : AccountView} (hx : x ∈ [a.launch, a.finalizer, a.auth, a.vault, a.mint, a.tokProg,
+      a.quoteSrc, a.quoteMint, a.spl, a.sysProg, a.treasury, a.buyback, a.venueProg, p.prog, p.pdata, p.dest, p.tok,
+      p.quote, p.lp, pool]) : 0x400000000 ≤ x.toNat ∧ x.toNat + 2 ^ 24 < 2 ^ 64 :=
+  H.ctx.placed _ (H.mem _ hx)
+
+set_option hygiene false in
+macro "fmem" : tactic => `(tactic| simp only [List.mem_cons, true_or, or_true])
+
+set_option maxHeartbeats 400000 in
+theorem begin_ok {pid : Key} {as : List AccountView} {a : FinAccs} {p : ProtoAccs} {pool : AccountView}
+    {feeKind : UInt8} {pidp : Ptr} {s t : SvmState} {o : Offer} (H : Hyp pid as a p pool s)
+    (h : finalizeBegin a p pool feeKind pidp s = .ok o t) : BeginOut pid as a p pool feeKind pidp s o t :=
+  finalizeBegin_ok H.ctx H.sp (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem))
+    (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem))
+    (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem)) (H.pl (by fmem))
+    (H.ctx.len _ (H.mem _ (by fmem))) (H.ctx.len _ (H.mem _ (by fmem))) H.kept (H.mem _ (by fmem)) (H.mem _ (by fmem)) h
+
+/-- The end: `finalizeEnd` from an `Inv` of the record written. -/
+theorem end_ok {pid : Key} {as : List AccountView} {a : FinAccs} {p : ProtoAccs} {pool : AccountView} {feeKind : UInt8}
+    {pidp : Ptr} {s t tE t' w W : SvmState} {o : Offer} {R : Nat} (H : Hyp pid as a p pool s)
+    (B : BeginOut pid as a p pool feeKind pidp s o t) (hH : InvH s (1000000 - 1000) w)
+    (hW : Wr w a.launch pool (if s.readU64 (a.launch.dataPtr + lRaised) < s.readU64 (a.launch.dataPtr + lHard) then
+      s.readU64 (a.launch.dataPtr + lRaised) else s.readU64 (a.launch.dataPtr + lHard)) s.unixTimestamp = W)
+    (hI : Inv pid as a.launch s W R tE) (hR : 100000 ≤ R) (h : finalizeEnd a p o tE = .ok () t') {V : Offer → Prop}
+    (hV : V o) : Out pid as a p pool feeKind pidp s tE t' V := by
+  obtain ⟨hI', E⟩ := finalizeEnd_ok H.ctx hI hR (H.mem _ (by fmem)) (H.mem _ (by fmem)) (H.mem _ (by fmem))
+    (H.mem _ (by fmem)) h
+  exact ⟨o, t, w, W, B, hH, hW, hI.1, hI'.1, E, hI'.2.1, hV⟩
+
+end LeanLaunch.Proofs.Fin
+
+namespace LeanLaunch.Proofs.Fin
+
+variable {pid : Key} {as : List AccountView}
+
+abbrev fa (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback venueProg :
+    AccountView) : FinAccs :=
+  ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury, buyback, venueProg⟩
+
+set_option maxHeartbeats 1000000 in
+theorem finalizeAmm_ok {launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg pool ammAuth vaultA vaultB lpMint lpAcct pprog pdata pdest ptok pquote plp : AccountView} {feeKind : UInt8}
+    {pidp ix : Ptr} {s s' : SvmState}
+    (H : Hyp pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool s)
+    (h : finalizeAmm launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg pool ammAuth vaultA vaultB lpMint lpAcct pprog pdata pdest ptok pquote plp feeKind pidp ix s = .ok () s') :
+    ∃ tE, Out pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool feeKind pidp s tE s'
+      (fun o => LpFacts (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+        venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ o lpAcct s') := by
+  unfold finalizeAmm at h
+  obtain ⟨q, s1, h1, h⟩ := bind_ok h
+  have e := ro_ammPool _ _ _ _ _ _ h1; replace e := e.symm; subst e
+  obtain ⟨o, t, h2, h⟩ := bind_ok h
+  have B := begin_ok H h2
+  obtain ⟨w, W, hH, hI, hW⟩ := B.run
+  obtain ⟨_, t3, h3, h⟩ := bind_ok h
+  have hI3 := Inv.step hI (kl_amm H.ctx _ _ _ _) h3 (by omega)
+  obtain ⟨_, t4, h4, h⟩ := bind_ok h
+  have e := ro_measureWsol _ _ _ _ _ h4; replace e := e.symm; subst e
+  obtain ⟨n, t5, h5, h⟩ := bind_ok h
+  have hI5 := Inv.step hI3 (kl_lpOut H.ctx _ _ _ _) h5 (by omega)
+  obtain ⟨_, t6, h6, h⟩ := bind_ok h
+  obtain ⟨e, F⟩ := lpBurned_ok h; subst e
+  exact ⟨t5, end_ok H B hH hW hI5 (by omega) h6 F⟩
+
+set_option maxHeartbeats 1000000 in
+theorem finalizeCpmm_ok {launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg config cpmmAuth pool lpMint lpAcct vault0 vault1 feeRecv observation ataProg rent pprog pdata pdest ptok
+    pquote plp : AccountView} {feeKind : UInt8} {pidp ix : Ptr} {s s' : SvmState}
+    (H : Hyp pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool s)
+    (h : finalizeCpmm launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg config cpmmAuth pool lpMint lpAcct vault0 vault1 feeRecv observation ataProg rent pprog pdata pdest ptok
+      pquote plp feeKind pidp ix s = .ok () s') :
+    ∃ tE, Out pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool feeKind pidp s tE s'
+      (fun o => LpFacts (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+        venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ o lpAcct s') := by
+  unfold finalizeCpmm at h
+  obtain ⟨q, s1, h1, h⟩ := bind_ok h
+  have e := ro_cpmmPre _ _ _ _ _ h1; replace e := e.symm; subst e
+  obtain ⟨o, t, h2, h⟩ := bind_ok h
+  have B := begin_ok H h2
+  obtain ⟨w, W, hH, hI, hW⟩ := B.run
+  obtain ⟨_, t3, h3, h⟩ := bind_ok h
+  have hI3 := Inv.step hI (kl_cpmm H.ctx _ _ _ _) h3 (by omega)
+  obtain ⟨_, t4, h4, h⟩ := bind_ok h
+  have e := ro_measureWsol _ _ _ _ _ h4; replace e := e.symm; subst e
+  obtain ⟨_, t5, h5, h⟩ := bind_ok h
+  have hI5 := Inv.step hI3 (kl_cpmmLpAcct H.ctx _ _ _) h5 (by omega)
+  obtain ⟨n, t6, h6, h⟩ := bind_ok h
+  have hI6 := Inv.step hI5 (kl_lpOut H.ctx _ _ _ _) h6 (by omega)
+  obtain ⟨_, t7, h7, h⟩ := bind_ok h
+  obtain ⟨e, F⟩ := lpBurned_ok h; subst e
+  exact ⟨t6, end_ok H B hH hW hI6 (by omega) h7 F⟩
+
+set_option maxHeartbeats 1000000 in
+theorem finalizeDamm_ok {launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg nftMint nftAcct dammAuth pool position vaultA vaultB t22 event pprog pdata pdest ptok pquote plp :
+    AccountView} {feeKind : UInt8} {pidp ix : Ptr} {s s' : SvmState}
+    (H : Hyp pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool s)
+    (h : finalizeDamm launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg nftMint nftAcct dammAuth pool position vaultA vaultB t22 event pprog pdata pdest ptok pquote plp
+      feeKind pidp ix s = .ok () s') :
+    ∃ tE, Out pid as (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+      venueProg) ⟨pprog, pdata, pdest, ptok, pquote, plp⟩ pool feeKind pidp s tE s'
+      (fun _ => LockFacts (fa launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+        venueProg) ⟨nftMint, nftAcct, dammAuth, pool, position, vaultA, vaultB, t22, event⟩ s' ∧
+        ¬ HandedAt s launch.dataPtr) := by
+  unfold finalizeDamm at h
+  obtain ⟨q, s1, h1, h⟩ := bind_ok h
+  obtain ⟨e, hnh⟩ := dammPre_ok h1; replace e := e.symm; subst e
+  obtain ⟨o, t, h2, h⟩ := bind_ok h
+  have B := begin_ok H h2
+  obtain ⟨w, W, hH, hI, hW⟩ := B.run
+  obtain ⟨_, t3, h3, h⟩ := bind_ok h
+  have hI3 := Inv.step hI (kl_dammInit H.ctx _ _ _ _) h3 (by omega)
+  obtain ⟨_, t4, h4, h⟩ := bind_ok h
+  have hI4 := Inv.step hI3 (kl_dammLock H.ctx _ _ _) h4 (by omega)
+  obtain ⟨_, t5, h5, h⟩ := bind_ok h
+  have e := ro_measureWsol _ _ _ _ _ h5; replace e := e.symm; subst e
+  obtain ⟨_, t6, h6, h⟩ := bind_ok h
+  obtain ⟨e, F⟩ := checkLocked_ok h; subst e
+  exact ⟨t4, end_ok H B hH hW hI4 (by omega) h6 ⟨F, hnh⟩⟩
+
+end LeanLaunch.Proofs.Fin

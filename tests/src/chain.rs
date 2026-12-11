@@ -27,6 +27,10 @@ pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrs
 /// The devnet builds' USDC (only the notice test uses a devnet build).
 pub const LOADER_UPG: Address = address!("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+/// The devnet builds' frozen Lean AMM and SOL fee destinations (DAMM v2 has one id on both clusters).
+pub const AMM_DEV: Address = address!("HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ");
+pub const TREASURY_DEV: Address = address!("9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4");
+pub const BUYBACK_DEV: Address = address!("G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65");
 
 pub const SOL: u64 = 1_000_000_000;
 pub const LAUNCH_SIZE: usize = 600;
@@ -69,27 +73,34 @@ pub struct Chain {
     pub extra: std::collections::HashMap<Address, Address>,
     /// Compute units of the last transaction sent.
     pub last_cu: u64,
+    /// The build's cluster: the Lean AMM's id and the SOL fee destinations it pins.
+    pub amm: Address,
+    pub treasury: Address,
+    pub buyback: Address,
 }
 
 impl Chain {
-    pub fn new(so: &[u8], venue: Venue, root: &std::path::Path) -> Chain {
+    pub fn new(so: &[u8], venue: Venue, root: &std::path::Path) -> Chain { Chain::new_on(so, venue, root, false) }
+    /// A chain for a devnet build (`dev`): the Lean AMM at its devnet id, the devnet SOL fee destinations.
+    pub fn new_on(so: &[u8], venue: Venue, root: &std::path::Path, dev: bool) -> Chain {
         let mut svm = LiteSVM::new();
         let payer = Keypair::new();
         let prog = Address::new_unique();
         svm.add_program(prog, so).expect("the build does not load");
         let read = |p: &str| std::fs::read(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e} (make venues)"));
-        svm.add_program(AMM, &read("tests/programs/lean_amm.so")).unwrap();
+        let (amm, treasury, buyback) = if dev { (AMM_DEV, TREASURY_DEV, BUYBACK_DEV) } else { (AMM, TREASURY, BUYBACK) };
+        svm.add_program(amm, &read("tests/programs/lean_amm.so")).unwrap();
         svm.add_program(CPMM, &read("tests/fixtures/raydium_cpmm.so")).unwrap();
         svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0 };
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, amm, treasury, buyback };
         c.set_time(1_000_000);
         // the fee destinations: a wallet and the treasury's config (an account of another program), and two USDC
         // token accounts
-        c.svm.set_account(TREASURY, Account { lamports: SOL, owner: SYSTEM, ..Default::default() }).unwrap();
+        c.svm.set_account(treasury, Account { lamports: SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         let tprog = Address::new_unique();
-        c.svm.set_account(BUYBACK, Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() }).unwrap();
+        c.svm.set_account(buyback, Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() }).unwrap();
         // the native mint, as SPL Token has it
         if c.account(&NATIVE_MINT).owner != TOKEN { c.put_mint(&NATIVE_MINT, &TOKEN, 9, None, None, 0); }
         // USDC as the real one: SPL Token, 6 decimals, with a freeze authority
@@ -132,11 +143,11 @@ impl Chain {
         let mut all: Vec<&Keypair> = vec![&self.payer];
         for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
         let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
-        let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == AMM).map(|i| self.snap(i)).collect() } else { vec![] };
+        let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == self.amm).map(|i| self.snap(i)).collect() } else { vec![] };
         match self.svm.send_transaction(tx) {
             Ok(m) => {
                 self.last_cu = m.compute_units_consumed;
-                for (i, b) in ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == AMM).zip(before) { fixtures::record(self, i, b); }
+                for (i, b) in ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == self.amm).zip(before) { fixtures::record(self, i, b); }
                 Ok(())
             }
             Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
@@ -256,7 +267,7 @@ pub mod fixtures {
     pub fn on() -> bool { std::env::var("FIXTURES").is_ok() }
     pub fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
     pub fn record(c: &Chain, i: &Instruction, before: Vec<String>) {
-        let k = format!("{:?}/{}/{}/{}", c.venue, i.program_id == AMM, i.data[0], i.accounts.len());
+        let k = format!("{:?}/{}/{}/{}", c.venue, i.program_id == c.amm, i.data[0], i.accounts.len());
         let mut cnt = COUNT.lock().unwrap();
         let n = match cnt.iter_mut().find(|(x, _)| *x == k) { Some(e) => { e.1 += 1; e.1 } None => { cnt.push((k, 1)); 1 } };
         if n > 6 { return; }

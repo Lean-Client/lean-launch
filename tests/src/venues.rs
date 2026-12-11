@@ -23,10 +23,10 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let usdc_fees = l.quote == 1 || o.bad == Bad::QuoteMint;
     let quote_src = if l.quote == 0 { c.token_account_of(&TOKEN, &NATIVE_MINT, &l.auth) } else { l.qvault };
     if o.bad == Bad::Wsol { c.set_u64(&quote_src, 64, 1); }
-    let treasury = match (o.bad, usdc_fees) { (Bad::Treasury, _) => Address::new_unique(), (_, false) => TREASURY, (_, true) => TREASURY_USDC };
-    let buyback = match (o.bad, usdc_fees) { (Bad::Buyback, _) => c.wallet().pubkey(), (_, false) => BUYBACK, (_, true) => BUYBACK_USDC };
+    let treasury = match (o.bad, usdc_fees) { (Bad::Treasury, _) => Address::new_unique(), (_, false) => c.treasury, (_, true) => TREASURY_USDC };
+    let buyback = match (o.bad, usdc_fees) { (Bad::Buyback, _) => c.wallet().pubkey(), (_, false) => c.buyback, (_, true) => BUYBACK_USDC };
     let vault = if o.bad == Bad::Vault { l.launcher_tok } else { l.vault };
-    let venue_prog = match (o.bad, c.venue) { (Bad::Program, _) => Address::new_unique(), (_, Venue::Amm) => AMM, (_, Venue::Cpmm) => CPMM, (_, Venue::Damm) => DAMM };
+    let venue_prog = match (o.bad, c.venue) { (Bad::Program, _) => Address::new_unique(), (_, Venue::Amm) => c.amm, (_, Venue::Cpmm) => CPMM, (_, Venue::Damm) => DAMM };
     // the mint is writable when the launch hands its mint authority over (SetAuthority writes it)
     let mint_meta = if l.proto.as_ref().map_or(false, |x| x.mint_mode == 1) { w(l.mint) } else { ro(l.mint) };
     let mut accounts = vec![w(l.key), ws(f), w(l.auth), w(vault), mint_meta, ro(l.tprog), w(quote_src), ro(qmint), ro(TOKEN), ro(SYSTEM),
@@ -40,7 +40,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             // as web/launch.js's ammPrepare: one transaction makes the pool (A the token, B the quote), its vaults,
             // its LP mint and the authority's LP account (and the destination's, when the LP is handed over)
             let (pool, lp) = (Keypair::new(), Keypair::new());
-            let (amm_auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &AMM);
+            let (amm_auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &c.amm);
             let (ma, mb, pa, pb) = (l.mint, qmint, l.tprog, TOKEN);
             let (va, vb) = (c.ata_addr(&ma, &amm_auth), c.ata_addr(&mb, &amm_auth));
             let pk = c.payer.pubkey();
@@ -50,10 +50,10 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             let fee: u16 = if o.bad == Bad::AmmFee { 30 } else { 100 };
             let mut d = vec![0u8, bump];
             d.extend_from_slice(&fee.to_le_bytes());
-            let mut ixs = vec![c.create_account(&pk, &pool.pubkey(), 256, &AMM), ata_ix(amm_auth, ma, pa), ata_ix(amm_auth, mb, pb),
+            let mut ixs = vec![c.create_account(&pk, &pool.pubkey(), 256, &c.amm), ata_ix(amm_auth, ma, pa), ata_ix(amm_auth, mb, pb),
                 c.create_account(&pk, &lp.pubkey(), 82, &TOKEN),
                 Instruction { program_id: TOKEN, accounts: vec![w(lp.pubkey())], data: [vec![20u8, 9], amm_auth.as_ref().to_vec(), vec![0]].concat() },
-                Instruction { program_id: AMM, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(ma), ro(mb), ro(va), ro(vb), ro(lp.pubkey()), ro(SYSTEM),
+                Instruction { program_id: c.amm, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(ma), ro(mb), ro(va), ro(vb), ro(lp.pubkey()), ro(SYSTEM),
                     ro(TOKEN), ro(pa), ro(pb)], data: d },
                 ata_ix(l.auth, lp.pubkey(), TOKEN)];
             if let Some(x) = l.proto.as_ref().filter(|x| x.lp_mode == 1) {
@@ -161,19 +161,19 @@ pub fn precreate_pool(c: &mut Chain, l: &Launch, thief: &Keypair, thief_tok: &Ad
         Venue::Amm => {
             // anyone may open a Lean AMM pool, but its first deposit takes the token
             let pool = Keypair::new();
-            c.svm.set_account(pool.pubkey(), Account { lamports: rent(256), data: vec![0; 256], owner: AMM, ..Default::default() }).unwrap();
-            let (amm_auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &AMM);
+            c.svm.set_account(pool.pubkey(), Account { lamports: rent(256), data: vec![0; 256], owner: c.amm, ..Default::default() }).unwrap();
+            let (amm_auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &c.amm);
             let va = c.ata(&NATIVE_MINT, &amm_auth);
             let vb = c.ata(&l.mint, &amm_auth);
             let lp = Address::new_unique();
             c.put_mint(&lp, &TOKEN, 9, Some(&amm_auth), None, 0);
-            let open = Instruction { program_id: AMM, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(NATIVE_MINT), ro(l.mint), ro(va), ro(vb), ro(lp), ro(SYSTEM),
+            let open = Instruction { program_id: c.amm, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(NATIVE_MINT), ro(l.mint), ro(va), ro(vb), ro(lp), ro(SYSTEM),
                 ro(TOKEN), ro(TOKEN), ro(l.tprog)], data: vec![0, bump, 100, 0] };
             c.send(&[open], &[&pool]).unwrap();
             let ul = c.token_account_of(&TOKEN, &lp, &t);
             let mut d = vec![1u8];
             d.extend(le(&[SOL / 2, 1_000_000, 0]));
-            let dep = Instruction { program_id: AMM, accounts: vec![rs(t), w(pool.pubkey()), ro(amm_auth), ro(NATIVE_MINT), ro(l.mint), w(va), w(vb), w(wsol), w(*thief_tok),
+            let dep = Instruction { program_id: c.amm, accounts: vec![rs(t), w(pool.pubkey()), ro(amm_auth), ro(NATIVE_MINT), ro(l.mint), w(va), w(vb), w(wsol), w(*thief_tok),
                 w(lp), w(ul), ro(TOKEN), ro(TOKEN), ro(l.tprog)], data: d };
             c.send(&[dep], &[thief])
         }

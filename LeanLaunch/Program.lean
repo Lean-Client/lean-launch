@@ -19,55 +19,18 @@ One source, six builds (`Net`): one per venue, each for mainnet and for devnet. 
 in the notice period (one day on mainnet, sixty seconds on devnet), the finalize window, and the cluster's
 addresses (USDC, the venue's ids, the fee destinations).
 
-## Accounts
+## Accounts and instructions
 
-Launch (owned by this program, 352 bytes, a new keypair account the launcher creates):
+web/INTERFACE.md has every byte: the launch (600 bytes: its terms at 8–256, its counters at 256–352, its allocation
+table and protocol at 352–600; the offsets are the `l…` constants below), the receipt (80 bytes: launch, contributor,
+amount), and the 11 instructions with their data and accounts (tag = first byte; every account distinct but a token
+program's slot that repeats the token's program):
 
-    [0..8]     magic "LLAUNCH1"     [8] bump of the authority   [9] quote (0 SOL, 1 USDC)   [10] venue
-    [11]       state (1 announced, 2 finalized, 3 reclaimed)    [12] token decimals         [13] quote decimals
-    [16..48]   mint                 [48..80]   vault (the token account holding the supply, the authority's)
-    [80..112]  quote vault (USDC: the token account holding the raise; SOL: zero, the raise is this account's
-               lamports above its rent)
-    [112..144] launcher             [144..176] team recipient
-    [176..184] announced            [184..192] start            [192..200] end              [200..208] deadline
-    [208..216] soft cap             [216..224] hard cap         (quote base units)
-    [224..232] tokens for contributors (t_presale)              [232..240] tokens for the pool (t_pool)
-    [240..248] tokens for the team (t_team)                     [248..256] the team's vesting length (seconds)
-    -- written after Announce:
-    [256..264] raised               [264..272] receipts open    [272..280] used (Finalize)  [280..288] opened
-    [288..296] quote paid back      [296..304] tokens claimed   [304..312] team tokens claimed
-    [312..320] base: SOL, the launch account's lamports at Announce (its rent); USDC, 0
-    [320..352] pool (Finalize)
-
-Every byte from 8 to 256 but the state (11) is written once, by Announce, and never again.
-
-Receipt (owned by this program, 80 bytes, a new keypair account the contributor creates; closed when settled):
-
-    [0..8] magic "LLRCPT01"    [8..40] launch    [40..72] contributor    [72..80] amount
+    0 AnnounceSol (196 bytes)  1 AnnounceUsdc  2 ContributeSol  3 ContributeUsdc  4 Finalize (`finalizeRun`)
+    5 ClaimSol  6 ClaimUsdc  7 RefundSol  8 RefundUsdc  9 Reclaim  10 TeamClaim
 
 The authority is the address of the seeds `["auth", launch, bump]` with this program's id; it is the token owner
 of the vault, the quote vault, and the temporary accounts of a Finalize, and only this program can sign for it.
-
-## Instructions (tag = first byte of the data; every account distinct)
-
-    0 AnnounceSol  [0, bump, start, end, soft, hard, t_presale, t_pool, t_team]          (58 bytes)
-                   launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority,
-                   the token's program, team recipient
-    1 AnnounceUsdc as 0, then the quote vault and the USDC mint
-    2 ContributeSol  [2, amount]   launch (W), receipt (W; S when new), contributor (S, W), System program
-    3 ContributeUsdc [3, amount]   launch (W), receipt (W; S when new), contributor (S), contributor's USDC
-                   account (W), quote vault (W), USDC mint, SPL Token
-    4 Finalize     [4, quote first (0/1), venue arguments]   (`finalizeAccounts`, then the venue's accounts)
-    5 ClaimSol     [5]   launch (W), receipt (W), contributor (W), contributor's token account (W), vault (W),
-                   mint, authority, the token's program
-    6 ClaimUsdc    [6]   as 5, then the contributor's USDC account (W), quote vault (W), USDC mint, SPL Token
-    7 RefundSol    [7]   launch (W), receipt (W), contributor (W)
-    8 RefundUsdc   [8]   launch (W), receipt (W), contributor (W), contributor's USDC account (W), quote vault (W),
-                   USDC mint, authority, SPL Token
-    9 Reclaim      [9]   launch (W), launcher (S), launcher's token account (W), vault (W), mint, authority,
-                   the token's program
-    10 TeamClaim   [10]  launch (W), team recipient's token account (W), vault (W), mint, authority, the token's
-                   program
 
 Claim, Refund and TeamClaim are anyone's to send: they pay only the receipt's contributor (or the team recipient
 fixed at Announce).

@@ -1,0 +1,803 @@
+build/lean_launch_amm.so sha256 de5956fd18ad036d334ff179be54d77df6eb92dd75a5a1a4afe4fde8d9f6738d
+build/lean_launch_cpmm.so sha256 d3c0c6171e26630b1b34df233397180d2f5c99df8fea31c548fb4cd07681a5d0
+build/lean_launch_damm.so sha256 5ffa3cbacfb132d377b7b92fa6e36964571c43ac16e1368b45892e56124e6128
+lean_launch_Amm.so: 52072 bytes
+lean_launch_Cpmm.so: 54112 bytes
+lean_launch_Damm.so: 53184 bytes
+
+== Announce
+ok    SOL: Announce of a launch whose parameters pass
+ok    SOL: the vault holds the whole supply, the launcher nothing
+ok    SOL: the record: announced = now, deadline = end + two days, state ANNOUNCED, quote, venue 2
+ok    SOL: the record: caps, token amounts, the team's vesting length (182.5 days)
+ok    SOL: the record's base: the launch account's lamports at Announce (SOL), 0 (USDC)
+ok    SOL: the record names the mint, vault, launcher and team
+ok    SOL: a second Announce of the same account
+ok    USDC: Announce of a launch whose parameters pass
+ok    USDC: the vault holds the whole supply, the launcher nothing
+ok    USDC: the record: announced = now, deadline = end + two days, state ANNOUNCED, quote, venue 2
+ok    USDC: the record: caps, token amounts, the team's vesting length (182.5 days)
+ok    USDC: the record's base: the launch account's lamports at Announce (SOL), 0 (USDC)
+ok    USDC: the record names the mint, vault, launcher and team
+ok    USDC: a second Announce of the same account
+ok    Announce refuses the window opens before a day's notice
+ok    Announce refuses the window closes before it opens
+ok    Announce refuses a soft cap of 0
+ok    Announce refuses a soft cap above the hard cap
+ok    Announce refuses pool tokens not 19/20 of the contributors'
+ok    Announce refuses pool tokens one short
+ok    Announce refuses a team share above a tenth of the supply
+ok    Announce accepts a team share of a tenth of the supply
+ok    Announce refuses a mint that still has a mint authority
+ok    Announce refuses a mint with a freeze authority
+ok    Announce refuses a Token-2022 mint with a transfer fee
+ok    Announce accepts a Token-2022 mint with a metadata pointer (USDC)
+ok    Announce refuses a vault the authority does not own
+ok    Announce refuses a vault that is not empty
+ok    Announce refuses a bump that does not give the authority
+ok    Announce refuses an authority that signed (a key pair the launcher holds)
+ok    Announce refuses an authority that is not the launch's address (the signed zero transfer fails)
+ok    Announce refuses a launcher that did not sign
+ok    Announce as USDC without the quote accounts
+ok    Announce (USDC) refuses another quote mint
+ok    Announce (USDC) refuses a quote vault the authority does not own
+
+== The allocation table
+ok    Announce refuses an allocation of an unknown kind
+ok    Announce refuses a table one token short of the supply
+ok    Announce refuses a protocol allocation with no protocol pinned
+ok    Announce refuses an empty entry with an amount
+ok    Announce accepts the same supply split over entries in any order (two presale entries add up)
+ok    the record holds the table as given, and the totals by kind
+ok    Announce refuses a pool share under 95% with no protocol
+build/lean_launch_cpmm_devnet.so sha256 70e72d3c8b3b4d289d393b3ec25de5ad12a3a5ee1ff874d25802a3d5a753839f
+
+== The devnet build: the same program with a minute's notice
+ok    devnet: Announce with sixty seconds of notice
+ok    devnet: the deadline is the end + ten minutes
+ok    devnet: fifty-nine seconds are refused
+ok    mainnet: sixty seconds of notice are refused
+
+== What checking a protocol's bytes costs (Finalize on the Lean AMM build, SOL)
+ok    Finalize with a protocol of 0 KB: 13613 compute units (0 more than without a protocol)
+ok    Finalize with a protocol of 50 KB: 40538 compute units (26925 more than without a protocol)
+ok    Finalize with a protocol of 100 KB: 65538 compute units (51925 more than without a protocol)
+ok    Finalize with a protocol of 200 KB: 115538 compute units (101925 more than without a protocol)
+ok    Finalize with a protocol of 300 KB: 165538 compute units (151925 more than without a protocol)
+
+== Contribute
+ok    SOL: a contribution before the window opens
+ok    SOL: a first contribution, with a new receipt
+ok    SOL: the contributor paid exactly the amount (and the receipt's rent), the purse holds it
+ok    SOL: the receipt: launch, contributor, amount; the launch: raised, one open
+ok    SOL: a top-up of the same receipt
+ok    SOL: the receipt holds the sum, still one open
+ok    SOL: a contribution under the minimum
+ok    SOL: a top-up of another contributor's receipt
+ok    SOL: a new receipt that did not sign
+ok    SOL: the other quote's Contribute
+ok    SOL: a contribution once the window has closed
+ok    USDC: a contribution before the window opens
+ok    USDC: a first contribution, with a new receipt
+ok    USDC: the contributor paid exactly the amount (and the receipt's rent), the purse holds it
+ok    USDC: the receipt: launch, contributor, amount; the launch: raised, one open
+ok    USDC: a top-up of the same receipt
+ok    USDC: the receipt holds the sum, still one open
+ok    USDC: a contribution under the minimum
+ok    USDC: a top-up of another contributor's receipt
+ok    USDC: a new receipt that did not sign
+ok    USDC: the other quote's Contribute
+ok    USDC: a contribution to another quote vault
+ok    USDC: a contribution from a frozen account (the token program refuses)
+ok    USDC: the same once thawed
+ok    USDC: a contribution once the window has closed
+
+== Refund and Reclaim (SOL)
+ok    SOL: the launcher's Reclaim needs the launcher's signature
+ok    SOL: a refund during the window
+ok    SOL: Reclaim during the window
+ok    SOL: Finalize with the soft cap missed
+ok    SOL: refund 0, sent by someone else
+ok    SOL: refund 0: exactly the amount back, from the purse
+ok    SOL: refund 0: the receipt is closed
+ok    SOL: refund 0 again
+ok    SOL: refund 1, sent by someone else
+ok    SOL: refund 1: exactly the amount back, from the purse
+ok    SOL: refund 1: the receipt is closed
+ok    SOL: refund 1 again
+ok    SOL: refund 2, sent by someone else
+ok    SOL: refund 2: exactly the amount back, from the purse
+ok    SOL: refund 2: the receipt is closed
+ok    SOL: refund 2 again
+ok    SOL: none open; paid back = raised; the purse is empty
+ok    SOL: Reclaim to a token account that is not the launcher's
+ok    SOL: the launcher reclaims the supply
+ok    SOL: the whole supply is back, the launch RECLAIMED
+ok    SOL: Reclaim again
+ok    SOL: the soft cap met: no refund before the deadline
+ok    SOL: Finalize at the deadline
+ok    SOL: after the deadline, not finalized: anyone refunds
+ok    SOL: the whole amount back
+ok    SOL: the launcher cancels before the window opens
+ok    SOL: a cancelled launch takes no contribution
+
+== Refund and Reclaim (USDC)
+ok    USDC: the launcher's Reclaim needs the launcher's signature
+ok    USDC: a refund during the window
+ok    USDC: Reclaim during the window
+ok    USDC: Finalize with the soft cap missed
+ok    USDC: refund 0, sent by someone else
+ok    USDC: refund 0: exactly the amount back, from the purse
+ok    USDC: refund 0: and the receipt's rent
+ok    USDC: refund 0: the receipt is closed
+ok    USDC: refund 0 again
+ok    USDC: refund 1, sent by someone else
+ok    USDC: refund 1: exactly the amount back, from the purse
+ok    USDC: refund 1: and the receipt's rent
+ok    USDC: refund 1: the receipt is closed
+ok    USDC: refund 1 again
+ok    USDC: refund 2, sent by someone else
+ok    USDC: refund 2: exactly the amount back, from the purse
+ok    USDC: refund 2: and the receipt's rent
+ok    USDC: refund 2: the receipt is closed
+ok    USDC: refund 2 again
+ok    USDC: none open; paid back = raised; the purse is empty
+ok    USDC: Reclaim to a token account that is not the launcher's
+ok    USDC: the launcher reclaims the supply
+ok    USDC: the whole supply is back, the launch RECLAIMED
+ok    USDC: Reclaim again
+ok    USDC: the soft cap met: no refund before the deadline
+ok    USDC: Finalize at the deadline
+ok    USDC: after the deadline, not finalized: anyone refunds
+ok    USDC: the whole amount back
+ok    USDC: the launcher cancels before the window opens
+ok    USDC: a cancelled launch takes no contribution
+
+== USDC's freeze authority
+ok    a refund to the contributor's frozen USDC account fails (the token program refuses)
+ok    the same refund to another USDC account of the contributor's goes through
+ok    it holds the whole amount
+ok    a refund to someone else's USDC account
+ok    with the quote vault frozen by the issuer, refunds stop (the stated assumption)
+ok    thawed, the refund goes through
+
+== A launch on Amm SOL
+ok    Amm SOL: Finalize before the window closes
+ok    Amm SOL: a claim before Finalize
+ok    Amm SOL: Finalize, sent by a stranger
+ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Amm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Amm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Amm SOL: the record names the pool
+ok    Amm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Amm SOL: the pool opens at the presale price (ratio 1.000000000)
+ok    Amm SOL: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Amm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Amm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Amm SOL: a second Finalize
+ok    Amm SOL: a refund after Finalize
+ok    Amm SOL: Reclaim after Finalize
+ok    Amm SOL: a claim to someone else's token account
+ok    Amm SOL: claim 0, sent by someone else
+ok    Amm SOL: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL: claim 0: the price is the same for everyone
+ok    Amm SOL: claim 0 again
+ok    Amm SOL: claim 1, sent by someone else
+ok    Amm SOL: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL: claim 1: the price is the same for everyone
+ok    Amm SOL: claim 1 again
+ok    Amm SOL: claim 2, sent by someone else
+ok    Amm SOL: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL: claim 2: the price is the same for everyone
+ok    Amm SOL: claim 2 again
+ok    Amm SOL: claim 3, sent by someone else
+ok    Amm SOL: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL: claim 3: the price is the same for everyone
+ok    Amm SOL: claim 3 again
+ok    Amm SOL: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Amm SOL: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Amm SOL: team tokens to an account that is not the team recipient's
+ok    Amm SOL: team claim at +0 s
+ok    Amm SOL: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +3942000 s
+ok    Amm SOL: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +7884000 s
+ok    Amm SOL: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +7884001 s
+ok    Amm SOL: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +15767999 s
+ok    Amm SOL: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +15768000 s
+ok    Amm SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: team claim at +30000000 s
+ok    Amm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL: the team got exactly t_team
+
+== A launch on Amm USDC
+ok    Amm USDC: Finalize before the window closes
+ok    Amm USDC: a claim before Finalize
+ok    Amm USDC: Finalize, sent by a stranger
+ok    Amm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Amm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Amm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Amm USDC: the record names the pool
+ok    Amm USDC: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Amm USDC: the pool opens at the presale price (ratio 1.000000000)
+ok    Amm USDC: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Amm USDC: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Amm USDC: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Amm USDC: a second Finalize
+ok    Amm USDC: a refund after Finalize
+ok    Amm USDC: Reclaim after Finalize
+ok    Amm USDC: a claim to someone else's token account
+ok    Amm USDC: claim 0, sent by someone else
+ok    Amm USDC: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm USDC: claim 0: and the receipt's rent in lamports
+ok    Amm USDC: claim 0: the price is the same for everyone
+ok    Amm USDC: claim 0 again
+ok    Amm USDC: claim 1, sent by someone else
+ok    Amm USDC: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm USDC: claim 1: and the receipt's rent in lamports
+ok    Amm USDC: claim 1: the price is the same for everyone
+ok    Amm USDC: claim 1 again
+ok    Amm USDC: claim 2, sent by someone else
+ok    Amm USDC: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm USDC: claim 2: and the receipt's rent in lamports
+ok    Amm USDC: claim 2: the price is the same for everyone
+ok    Amm USDC: claim 2 again
+ok    Amm USDC: claim 3, sent by someone else
+ok    Amm USDC: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm USDC: claim 3: and the receipt's rent in lamports
+ok    Amm USDC: claim 3: the price is the same for everyone
+ok    Amm USDC: claim 3 again
+ok    Amm USDC: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Amm USDC: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Amm USDC: team tokens to an account that is not the team recipient's
+ok    Amm USDC: team claim at +0 s
+ok    Amm USDC: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +3942000 s
+ok    Amm USDC: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +7884000 s
+ok    Amm USDC: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +7884001 s
+ok    Amm USDC: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +15767999 s
+ok    Amm USDC: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +15768000 s
+ok    Amm USDC: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: team claim at +30000000 s
+ok    Amm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm USDC: the team got exactly t_team
+
+== Attacks on the Amm build
+ok    Amm: before Finalize the whole supply is in the vault
+ok    Amm: a pre-made pool needs the token: an attempt with an empty account fails
+ok    Amm: the venue's accounts for the pool were funded by a stranger first (0 accounts)
+ok    Amm: Finalize with a treasury that is not the build's
+ok    Amm: Finalize with a buyback pot that is not the build's
+ok    Amm: Finalize with a venue program that is not the build's
+ok    Amm: Finalize with another launch's vault
+ok    Amm: Finalize with a wSOL account that is not empty
+ok    Amm: Finalize with the USDC mint on a SOL launch
+ok    Amm: Finalize into a pool of another fee
+ok    Amm: Finalize into a pool that already has reserves
+ok    Amm: Finalize with the right accounts still goes through
+ok    Amm: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Amm: and only once
+ok    Amm: tag 11 does not exist
+ok    Amm: tag 12 does not exist
+ok    Amm: tag 100 does not exist
+ok    Amm: tag 255 does not exist
+
+== A launch handing over to a protocol, on Amm SOL protocol
+ok    Amm SOL protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Amm SOL protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Amm SOL protocol: Finalize refuses a protocol that can still be upgraded
+ok    Amm SOL protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Amm SOL protocol: Finalize refuses a destination that is not the derived one
+ok    Amm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Amm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Amm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Amm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Amm SOL protocol: the protocol's token account got exactly its allocation
+ok    Amm SOL protocol: the mint authority is the protocol's destination
+ok    Amm SOL protocol: the LP went to the protocol's destination, none burned, none left with the authority
+ok    Amm SOL protocol: a contributor claims after the handover
+ok    Amm SOL protocol: a contributor claims after the handover
+ok    Amm SOL protocol: a contributor claims after the handover
+ok    Amm SOL protocol: an upgradeable protocol: Finalize is refused
+ok    Amm SOL protocol: nothing reached the protocol's destination before Finalize
+ok    Amm SOL protocol: after the deadline the contributor is refunded
+ok    Amm SOL protocol: the whole amount back
+ok    Amm SOL protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Amm SOL protocol: the whole supply is back with the launcher
+
+== A launch handing over to a protocol, on Amm USDC protocol
+ok    Amm USDC protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Amm USDC protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Amm USDC protocol: Finalize refuses a protocol that can still be upgraded
+ok    Amm USDC protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Amm USDC protocol: Finalize refuses a destination that is not the derived one
+ok    Amm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Amm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Amm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Amm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Amm USDC protocol: the protocol's token account got exactly its allocation
+ok    Amm USDC protocol: the mint authority is the protocol's destination
+ok    Amm USDC protocol: the LP went to the protocol's destination, none burned, none left with the authority
+ok    Amm USDC protocol: a contributor claims after the handover
+ok    Amm USDC protocol: a contributor claims after the handover
+ok    Amm USDC protocol: a contributor claims after the handover
+ok    Amm USDC protocol: an upgradeable protocol: Finalize is refused
+ok    Amm USDC protocol: nothing reached the protocol's destination before Finalize
+ok    Amm USDC protocol: after the deadline the contributor is refunded
+ok    Amm USDC protocol: the whole amount back
+ok    Amm USDC protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Amm USDC protocol: the whole supply is back with the launcher
+
+== A launch on Cpmm SOL
+ok    Cpmm SOL: Finalize before the window closes
+ok    Cpmm SOL: a claim before Finalize
+ok    Cpmm SOL: Finalize, sent by a stranger
+ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Cpmm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Cpmm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Cpmm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Cpmm SOL: the record names the pool
+ok    Cpmm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Cpmm SOL: the pool opens at the presale price (ratio 1.000000000)
+ok    Cpmm SOL: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Cpmm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Cpmm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Cpmm SOL: a second Finalize
+ok    Cpmm SOL: a refund after Finalize
+ok    Cpmm SOL: Reclaim after Finalize
+ok    Cpmm SOL: a claim to someone else's token account
+ok    Cpmm SOL: claim 0, sent by someone else
+ok    Cpmm SOL: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL: claim 0: the price is the same for everyone
+ok    Cpmm SOL: claim 0 again
+ok    Cpmm SOL: claim 1, sent by someone else
+ok    Cpmm SOL: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL: claim 1: the price is the same for everyone
+ok    Cpmm SOL: claim 1 again
+ok    Cpmm SOL: claim 2, sent by someone else
+ok    Cpmm SOL: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL: claim 2: the price is the same for everyone
+ok    Cpmm SOL: claim 2 again
+ok    Cpmm SOL: claim 3, sent by someone else
+ok    Cpmm SOL: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL: claim 3: the price is the same for everyone
+ok    Cpmm SOL: claim 3 again
+ok    Cpmm SOL: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Cpmm SOL: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Cpmm SOL: team tokens to an account that is not the team recipient's
+ok    Cpmm SOL: team claim at +0 s
+ok    Cpmm SOL: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +3942000 s
+ok    Cpmm SOL: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +7884000 s
+ok    Cpmm SOL: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +7884001 s
+ok    Cpmm SOL: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +15767999 s
+ok    Cpmm SOL: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +15768000 s
+ok    Cpmm SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: team claim at +30000000 s
+ok    Cpmm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL: the team got exactly t_team
+
+== A launch on Cpmm USDC
+ok    Cpmm USDC: Finalize before the window closes
+ok    Cpmm USDC: a claim before Finalize
+ok    Cpmm USDC: Finalize, sent by a stranger
+ok    Cpmm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Cpmm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Cpmm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Cpmm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Cpmm USDC: the record names the pool
+ok    Cpmm USDC: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Cpmm USDC: the pool opens at the presale price (ratio 1.000000000)
+ok    Cpmm USDC: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Cpmm USDC: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Cpmm USDC: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Cpmm USDC: a second Finalize
+ok    Cpmm USDC: a refund after Finalize
+ok    Cpmm USDC: Reclaim after Finalize
+ok    Cpmm USDC: a claim to someone else's token account
+ok    Cpmm USDC: claim 0, sent by someone else
+ok    Cpmm USDC: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm USDC: claim 0: and the receipt's rent in lamports
+ok    Cpmm USDC: claim 0: the price is the same for everyone
+ok    Cpmm USDC: claim 0 again
+ok    Cpmm USDC: claim 1, sent by someone else
+ok    Cpmm USDC: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm USDC: claim 1: and the receipt's rent in lamports
+ok    Cpmm USDC: claim 1: the price is the same for everyone
+ok    Cpmm USDC: claim 1 again
+ok    Cpmm USDC: claim 2, sent by someone else
+ok    Cpmm USDC: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm USDC: claim 2: and the receipt's rent in lamports
+ok    Cpmm USDC: claim 2: the price is the same for everyone
+ok    Cpmm USDC: claim 2 again
+ok    Cpmm USDC: claim 3, sent by someone else
+ok    Cpmm USDC: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm USDC: claim 3: and the receipt's rent in lamports
+ok    Cpmm USDC: claim 3: the price is the same for everyone
+ok    Cpmm USDC: claim 3 again
+ok    Cpmm USDC: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Cpmm USDC: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Cpmm USDC: team tokens to an account that is not the team recipient's
+ok    Cpmm USDC: team claim at +0 s
+ok    Cpmm USDC: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +3942000 s
+ok    Cpmm USDC: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +7884000 s
+ok    Cpmm USDC: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +7884001 s
+ok    Cpmm USDC: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +15767999 s
+ok    Cpmm USDC: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +15768000 s
+ok    Cpmm USDC: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: team claim at +30000000 s
+ok    Cpmm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm USDC: the team got exactly t_team
+
+== Attacks on the Cpmm build
+ok    Cpmm: before Finalize the whole supply is in the vault
+ok    Cpmm: a pre-made pool needs the token: an attempt with an empty account fails
+ok    Cpmm: the venue's accounts for the pool were funded by a stranger first (6 accounts)
+ok    Cpmm: Finalize with a treasury that is not the build's
+ok    Cpmm: Finalize with a buyback pot that is not the build's
+ok    Cpmm: Finalize with a venue program that is not the build's
+ok    Cpmm: Finalize with another launch's vault
+ok    Cpmm: Finalize with a wSOL account that is not empty
+ok    Cpmm: Finalize with the USDC mint on a SOL launch
+ok    Cpmm: Finalize with the right accounts still goes through
+ok    Cpmm: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Cpmm: and only once
+ok    Cpmm: tag 11 does not exist
+ok    Cpmm: tag 12 does not exist
+ok    Cpmm: tag 100 does not exist
+ok    Cpmm: tag 255 does not exist
+
+== A launch handing over to a protocol, on Cpmm SOL protocol
+ok    Cpmm SOL protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Cpmm SOL protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Cpmm SOL protocol: Finalize refuses a protocol that can still be upgraded
+ok    Cpmm SOL protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Cpmm SOL protocol: Finalize refuses a destination that is not the derived one
+ok    Cpmm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Cpmm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Cpmm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Cpmm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Cpmm SOL protocol: the protocol's token account got exactly its allocation
+ok    Cpmm SOL protocol: the mint authority is the protocol's destination
+ok    Cpmm SOL protocol: the LP went to the protocol's destination, none burned, none left with the authority
+ok    Cpmm SOL protocol: a contributor claims after the handover
+ok    Cpmm SOL protocol: a contributor claims after the handover
+ok    Cpmm SOL protocol: a contributor claims after the handover
+ok    Cpmm SOL protocol: an upgradeable protocol: Finalize is refused
+ok    Cpmm SOL protocol: nothing reached the protocol's destination before Finalize
+ok    Cpmm SOL protocol: after the deadline the contributor is refunded
+ok    Cpmm SOL protocol: the whole amount back
+ok    Cpmm SOL protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Cpmm SOL protocol: the whole supply is back with the launcher
+
+== A launch handing over to a protocol, on Cpmm USDC protocol
+ok    Cpmm USDC protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Cpmm USDC protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Cpmm USDC protocol: Finalize refuses a protocol that can still be upgraded
+ok    Cpmm USDC protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Cpmm USDC protocol: Finalize refuses a destination that is not the derived one
+ok    Cpmm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Cpmm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Cpmm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Cpmm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Cpmm USDC protocol: the protocol's token account got exactly its allocation
+ok    Cpmm USDC protocol: the mint authority is the protocol's destination
+ok    Cpmm USDC protocol: the LP went to the protocol's destination, none burned, none left with the authority
+ok    Cpmm USDC protocol: a contributor claims after the handover
+ok    Cpmm USDC protocol: a contributor claims after the handover
+ok    Cpmm USDC protocol: a contributor claims after the handover
+ok    Cpmm USDC protocol: an upgradeable protocol: Finalize is refused
+ok    Cpmm USDC protocol: nothing reached the protocol's destination before Finalize
+ok    Cpmm USDC protocol: after the deadline the contributor is refunded
+ok    Cpmm USDC protocol: the whole amount back
+ok    Cpmm USDC protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Cpmm USDC protocol: the whole supply is back with the launcher
+
+== A launch on Damm SOL
+ok    Damm SOL: Finalize before the window closes
+ok    Damm SOL: a claim before Finalize
+ok    Damm SOL: Finalize, sent by a stranger
+ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Damm SOL: the record names the pool
+ok    Damm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Damm SOL: the pool opens at the presale price (ratio 0.999999985)
+ok    Damm SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
+ok    Damm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Damm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Damm SOL: a second Finalize
+ok    Damm SOL: a refund after Finalize
+ok    Damm SOL: Reclaim after Finalize
+ok    Damm SOL: a claim to someone else's token account
+ok    Damm SOL: claim 0, sent by someone else
+ok    Damm SOL: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL: claim 0: the price is the same for everyone
+ok    Damm SOL: claim 0 again
+ok    Damm SOL: claim 1, sent by someone else
+ok    Damm SOL: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL: claim 1: the price is the same for everyone
+ok    Damm SOL: claim 1 again
+ok    Damm SOL: claim 2, sent by someone else
+ok    Damm SOL: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL: claim 2: the price is the same for everyone
+ok    Damm SOL: claim 2 again
+ok    Damm SOL: claim 3, sent by someone else
+ok    Damm SOL: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL: claim 3: the price is the same for everyone
+ok    Damm SOL: claim 3 again
+ok    Damm SOL: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Damm SOL: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Damm SOL: team tokens to an account that is not the team recipient's
+ok    Damm SOL: team claim at +0 s
+ok    Damm SOL: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +3942000 s
+ok    Damm SOL: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +7884000 s
+ok    Damm SOL: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +7884001 s
+ok    Damm SOL: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +15767999 s
+ok    Damm SOL: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +15768000 s
+ok    Damm SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: team claim at +30000000 s
+ok    Damm SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL: the team got exactly t_team
+
+== A launch on Damm USDC
+ok    Damm USDC: Finalize before the window closes
+ok    Damm USDC: a claim before Finalize
+ok    Damm USDC: Finalize, sent by a stranger
+ok    Damm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Damm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Damm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Damm USDC: the record names the pool
+ok    Damm USDC: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Damm USDC: the pool opens at the presale price (ratio 0.999999537)
+ok    Damm USDC: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
+ok    Damm USDC: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Damm USDC: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Damm USDC: a second Finalize
+ok    Damm USDC: a refund after Finalize
+ok    Damm USDC: Reclaim after Finalize
+ok    Damm USDC: a claim to someone else's token account
+ok    Damm USDC: claim 0, sent by someone else
+ok    Damm USDC: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm USDC: claim 0: and the receipt's rent in lamports
+ok    Damm USDC: claim 0: the price is the same for everyone
+ok    Damm USDC: claim 0 again
+ok    Damm USDC: claim 1, sent by someone else
+ok    Damm USDC: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm USDC: claim 1: and the receipt's rent in lamports
+ok    Damm USDC: claim 1: the price is the same for everyone
+ok    Damm USDC: claim 1 again
+ok    Damm USDC: claim 2, sent by someone else
+ok    Damm USDC: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm USDC: claim 2: and the receipt's rent in lamports
+ok    Damm USDC: claim 2: the price is the same for everyone
+ok    Damm USDC: claim 2 again
+ok    Damm USDC: claim 3, sent by someone else
+ok    Damm USDC: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm USDC: claim 3: and the receipt's rent in lamports
+ok    Damm USDC: claim 3: the price is the same for everyone
+ok    Damm USDC: claim 3 again
+ok    Damm USDC: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Damm USDC: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Damm USDC: team tokens to an account that is not the team recipient's
+ok    Damm USDC: team claim at +0 s
+ok    Damm USDC: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +3942000 s
+ok    Damm USDC: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +7884000 s
+ok    Damm USDC: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +7884001 s
+ok    Damm USDC: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +15767999 s
+ok    Damm USDC: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +15768000 s
+ok    Damm USDC: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: team claim at +30000000 s
+ok    Damm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm USDC: the team got exactly t_team
+
+== Attacks on the Damm build
+ok    Damm: before Finalize the whole supply is in the vault
+ok    Damm: a pre-made pool needs the token: an attempt with an empty account fails
+ok    Damm: the venue's accounts for the pool were funded by a stranger first (3 accounts)
+ok    Damm: Finalize with a treasury that is not the build's
+ok    Damm: Finalize with a buyback pot that is not the build's
+ok    Damm: Finalize with a venue program that is not the build's
+ok    Damm: Finalize with another launch's vault
+ok    Damm: Finalize with a wSOL account that is not empty
+ok    Damm: Finalize with the USDC mint on a SOL launch
+ok    Damm: Finalize asking the venue for less than offered (beyond the dust)
+ok    Damm: Finalize with the right accounts still goes through
+ok    Damm: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
+ok    Damm: and only once
+ok    Damm: tag 11 does not exist
+ok    Damm: tag 12 does not exist
+ok    Damm: tag 100 does not exist
+ok    Damm: tag 255 does not exist
+
+== A launch handing over to a protocol, on Damm SOL protocol
+ok    Damm SOL protocol: the DAMM build refuses to hand over the position (staged)
+ok    Damm SOL protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Damm SOL protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Damm SOL protocol: Finalize refuses a protocol that can still be upgraded
+ok    Damm SOL protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Damm SOL protocol: Finalize refuses a destination that is not the derived one
+ok    Damm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Damm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Damm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Damm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Damm SOL protocol: the protocol's token account got exactly its allocation
+ok    Damm SOL protocol: the mint authority is the protocol's destination
+ok    Damm SOL protocol: the position is locked (the DAMM build does not hand it over yet)
+ok    Damm SOL protocol: a contributor claims after the handover
+ok    Damm SOL protocol: a contributor claims after the handover
+ok    Damm SOL protocol: a contributor claims after the handover
+ok    Damm SOL protocol: an upgradeable protocol: Finalize is refused
+ok    Damm SOL protocol: nothing reached the protocol's destination before Finalize
+ok    Damm SOL protocol: after the deadline the contributor is refunded
+ok    Damm SOL protocol: the whole amount back
+ok    Damm SOL protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Damm SOL protocol: the whole supply is back with the launcher
+
+== A launch handing over to a protocol, on Damm USDC protocol
+ok    Damm USDC protocol: the DAMM build refuses to hand over the position (staged)
+ok    Damm USDC protocol: a mint whose authority is held by the launch, announced as revoked
+ok    Damm USDC protocol: the record pins the program, its hash, the destination derived from it, and the allocation
+ok    Damm USDC protocol: Finalize refuses a protocol that can still be upgraded
+ok    Damm USDC protocol: Finalize refuses a protocol whose bytes are not the pinned ones
+ok    Damm USDC protocol: Finalize refuses a destination that is not the derived one
+ok    Damm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
+ok    Damm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Damm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
+ok    Damm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
+ok    Damm USDC protocol: the protocol's token account got exactly its allocation
+ok    Damm USDC protocol: the mint authority is the protocol's destination
+ok    Damm USDC protocol: the position is locked (the DAMM build does not hand it over yet)
+ok    Damm USDC protocol: a contributor claims after the handover
+ok    Damm USDC protocol: a contributor claims after the handover
+ok    Damm USDC protocol: a contributor claims after the handover
+ok    Damm USDC protocol: an upgradeable protocol: Finalize is refused
+ok    Damm USDC protocol: nothing reached the protocol's destination before Finalize
+ok    Damm USDC protocol: after the deadline the contributor is refunded
+ok    Damm USDC protocol: the whole amount back
+ok    Damm USDC protocol: the launcher reclaims the supply, the protocol's allocation with it
+ok    Damm USDC protocol: the whole supply is back with the launcher
+build/lean_launch_amm_devnet.so sha256 b00145b52ec6fef6469e49e2ef75ee6e0467449ee5f15e23f3de8b23556e42ac
+
+== A launch on Amm devnet SOL
+ok    Amm devnet SOL: Finalize before the window closes
+ok    Amm devnet SOL: a claim before Finalize
+ok    Amm devnet SOL: Finalize, sent by a stranger
+ok    Amm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Amm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Amm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Amm devnet SOL: the record names the pool
+ok    Amm devnet SOL: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Amm devnet SOL: the pool opens at the presale price (ratio 1.000000000)
+ok    Amm devnet SOL: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Amm devnet SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Amm devnet SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Amm devnet SOL: a second Finalize
+ok    Amm devnet SOL: a refund after Finalize
+ok    Amm devnet SOL: Reclaim after Finalize
+ok    Amm devnet SOL: a claim to someone else's token account
+ok    Amm devnet SOL: claim 0, sent by someone else
+ok    Amm devnet SOL: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm devnet SOL: claim 0: the price is the same for everyone
+ok    Amm devnet SOL: claim 0 again
+ok    Amm devnet SOL: claim 1, sent by someone else
+ok    Amm devnet SOL: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm devnet SOL: claim 1: the price is the same for everyone
+ok    Amm devnet SOL: claim 1 again
+ok    Amm devnet SOL: claim 2, sent by someone else
+ok    Amm devnet SOL: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm devnet SOL: claim 2: the price is the same for everyone
+ok    Amm devnet SOL: claim 2 again
+ok    Amm devnet SOL: claim 3, sent by someone else
+ok    Amm devnet SOL: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm devnet SOL: claim 3: the price is the same for everyone
+ok    Amm devnet SOL: claim 3 again
+ok    Amm devnet SOL: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Amm devnet SOL: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Amm devnet SOL: team tokens to an account that is not the team recipient's
+ok    Amm devnet SOL: team claim at +0 s
+ok    Amm devnet SOL: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +3942000 s
+ok    Amm devnet SOL: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +7884000 s
+ok    Amm devnet SOL: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +7884001 s
+ok    Amm devnet SOL: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +15767999 s
+ok    Amm devnet SOL: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +15768000 s
+ok    Amm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: team claim at +30000000 s
+ok    Amm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm devnet SOL: the team got exactly t_team
+build/lean_launch_damm_devnet.so sha256 32d4025ca35ce627e516cb1f92b05fd40fae74f55a97f835d3382db31a95e2f8
+
+== A launch on Damm devnet SOL
+ok    Damm devnet SOL: Finalize before the window closes
+ok    Damm devnet SOL: a claim before Finalize
+ok    Damm devnet SOL: Finalize, sent by a stranger
+ok    Damm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+ok    Damm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Damm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Damm devnet SOL: the record names the pool
+ok    Damm devnet SOL: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Damm devnet SOL: the pool opens at the presale price (ratio 0.999999985)
+ok    Damm devnet SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
+ok    Damm devnet SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Damm devnet SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Damm devnet SOL: a second Finalize
+ok    Damm devnet SOL: a refund after Finalize
+ok    Damm devnet SOL: Reclaim after Finalize
+ok    Damm devnet SOL: a claim to someone else's token account
+ok    Damm devnet SOL: claim 0, sent by someone else
+ok    Damm devnet SOL: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm devnet SOL: claim 0: the price is the same for everyone
+ok    Damm devnet SOL: claim 0 again
+ok    Damm devnet SOL: claim 1, sent by someone else
+ok    Damm devnet SOL: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm devnet SOL: claim 1: the price is the same for everyone
+ok    Damm devnet SOL: claim 1 again
+ok    Damm devnet SOL: claim 2, sent by someone else
+ok    Damm devnet SOL: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm devnet SOL: claim 2: the price is the same for everyone
+ok    Damm devnet SOL: claim 2 again
+ok    Damm devnet SOL: claim 3, sent by someone else
+ok    Damm devnet SOL: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm devnet SOL: claim 3: the price is the same for everyone
+ok    Damm devnet SOL: claim 3 again
+ok    Damm devnet SOL: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Damm devnet SOL: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Damm devnet SOL: team tokens to an account that is not the team recipient's
+ok    Damm devnet SOL: team claim at +0 s
+ok    Damm devnet SOL: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +3942000 s
+ok    Damm devnet SOL: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +7884000 s
+ok    Damm devnet SOL: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +7884001 s
+ok    Damm devnet SOL: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +15767999 s
+ok    Damm devnet SOL: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +15768000 s
+ok    Damm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: team claim at +30000000 s
+ok    Damm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm devnet SOL: the team got exactly t_team
+
+== A random run on the Amm build: 20000 steps, seed 1
+ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
+ok    random run: it reached every instruction
+
+740 passed, 0 failed

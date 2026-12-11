@@ -6,6 +6,8 @@
 # make proofs     check the standard (standard/FairPresale) and the program's theorems (LeanLaunch/Proofs), and
 #                 print what each rests on
 # make web-test   web/launch.js against the LiteSVM fixtures (web/test/fixtures.json; make web-fixtures rewrites them)
+# make check-built  the .so files are build/SHA256SUMS, rebuilt from the proven source byte for byte, and the ones
+#                 the last make test ran (build/test.log)
 # make venues     dump the two venue programs from mainnet over public RPC into tests/fixtures/ (not committed)
 #
 # The box is shared with a live validator: every Lean build runs through scripts/run.sh (nice, 4 threads, a hard
@@ -39,10 +41,27 @@ tests/fixtures/damm_v2.so:
 	$(SOLANA) program dump -u $(RPC) cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG $@
 
 test: all venues
-	nice cargo run --release --manifest-path tests/Cargo.toml
+	nice cargo run --release --manifest-path tests/Cargo.toml | tee build/test.log | tail -1
 
+# the six .so are the ones recorded (build/SHA256SUMS), a build of the source the proofs check gives the same bytes,
+# and the last `make test` (build/test.log) ran those bytes and passed
+check-built: all
+	sha256sum -c build/SHA256SUMS
+	rm -rf build/tmp && mkdir -p build/tmp
+	$(foreach v,$(VENUES) $(addsuffix _devnet,$(VENUES)),$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Program LeanLaunch.$(entry_$(v)) -o build/tmp/lean_launch_$(v).so > /dev/null && cmp build/tmp/lean_launch_$(v).so build/lean_launch_$(v).so &&) true
+	while read h f; do grep -q "$$f sha256 $$h" build/test.log || { echo "$$f: not the build the tests ran"; exit 1; }; done < build/SHA256SUMS
+	grep -q " 0 failed" build/test.log
+	@echo "check-built: the builds are the source's, recorded, and tested"
+
+sums: all
+	sha256sum $(BUILDS) > build/SHA256SUMS
+
+# the kernel-evaluated witnesses alone (each needs most of the memory cap), then the rest
 proofs:
-	$(RUN) $(LAKE) build FairPresale LeanLaunch
+	$(RUN) $(LAKE) build FairPresale LeanLaunch.Proofs.Slots
+	$(RUN) $(LAKE) build LeanLaunch.Proofs.Witness
+	$(RUN) $(LAKE) build LeanLaunch.Proofs.WitnessFin
+	$(RUN) $(LAKE) build LeanLaunch
 	$(RUN) $(LAKE) env lean scripts/Axioms.lean
 
 web-fixtures: all venues
@@ -51,4 +70,4 @@ web-fixtures: all venues
 web-test:
 	node web/test/launch.mjs
 
-.PHONY: all test proofs venues web-fixtures web-test
+.PHONY: all test proofs venues web-fixtures web-test check-built sums

@@ -1,6 +1,6 @@
 # Fair presale launchpad in Lean: design (draft 2, 2026-12-10)
 
-**Status: built and tested in LiteSVM (README.md); source-level theorems in progress; nothing deployed.** Draft 1
+**Status: built and tested in LiteSVM (README.md); every slot proven at source level (standard axioms only); nothing deployed (DEPLOY.md).** Draft 1
 was design only; §A below records the owner's decisions and every place the build differs from draft 1, and wins
 where they disagree. Names are placeholders (§10): the launchpad is called "the launchpad", its program "the presale
 program", and its standard the **Fair Presale Standard v1**.
@@ -133,7 +133,7 @@ runs). They are statements about what the code can do, not about what the market
 The existing treasury (`Treasury/Program.lean` there) has one SOL account, its config, whose lamports above `base`
 only its capped `Buyback` spends. So in this build the **buyback pot is the treasury config** (devnet:
 `G58N9r1a…`), which the existing Buyback spends as it is; the **treasury share** goes to a build constant address
-(devnet: the treasury admin `9eGyw8gb…`). The mainnet builds carry placeholders (README, "Before devnet").
+(devnet: the treasury admin `9eGyw8gb…`). The mainnet builds carry placeholders (DEPLOY.md §4: the owner decides them; lean-proofs has no mainnet treasury yet).
 Two gaps want a treasury change, proposed here and not built:
 
 - **`ReserveInit`/`Reserve`**: a second SOL account of the treasury, not spent by Buyback, whose lamports leave only

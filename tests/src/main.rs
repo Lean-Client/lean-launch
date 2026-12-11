@@ -263,7 +263,12 @@ pub fn purse(c: &Chain, l: &Launch) -> u64 { if l.quote == 0 { c.lamports(&l.key
 
 fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let read = |n: &str| std::fs::read(root.join(format!("build/lean_launch_{n}.so"))).unwrap_or_else(|e| panic!("build/lean_launch_{n}.so: {e} (make)"));
+    let read = |n: &str| {
+        let b = std::fs::read(root.join(format!("build/lean_launch_{n}.so"))).unwrap_or_else(|e| panic!("build/lean_launch_{n}.so: {e} (make)"));
+        use sha2::Digest;
+        println!("build/lean_launch_{n}.so sha256 {}", fixtures::hex(&sha2::Sha256::digest(&b)));
+        b
+    };
     let mut r = Report { passed: 0, failed: 0 };
     let builds = [(Venue::Amm, read("amm")), (Venue::Cpmm, read("cpmm")), (Venue::Damm, read("damm"))];
     for (v, so) in &builds { println!("lean_launch_{v:?}.so: {} bytes", so.len()); }
@@ -284,6 +289,14 @@ fn main() {
         for q in [0u8, 1] {
             let mut c = Chain::new(so, *v, &root);
             protocol_tests(&mut r, &mut c, q);
+        }
+    }
+    // the devnet builds (what is deployed first): a whole SOL launch with the devnet addresses (CPMM's devnet
+    // program checks its own id, so only its mainnet build runs here)
+    if only.is_empty() || only == "devnet" {
+        for (v, n) in [(Venue::Amm, "amm_devnet"), (Venue::Damm, "damm_devnet")] {
+            let mut c = Chain::new_on(&read(n), v, &root, true);
+            venue_flow(&mut r, &mut c, 0);
         }
     }
     if only.is_empty() || only == "random" {
@@ -586,7 +599,7 @@ fn freeze_tests(r: &mut Report, c: &mut Chain) {
 
 fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     let v = c.venue;
-    let name = format!("{v:?} {}", if q == 0 { "SOL" } else { "USDC" });
+    let name = format!("{v:?}{} {}", if c.amm == AMM_DEV { " devnet" } else { "" }, if q == 0 { "SOL" } else { "USDC" });
     println!("\n== A launch on {name}");
     let unit = if q == 0 { SOL } else { 1_000_000 };
     let tp = 400_000_000_000_000u64;
@@ -602,7 +615,7 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     c.set_time(p.end + 10);
     let used = used_of(raised, p.hard);
     let offer = used - fee(used);
-    let (t0, b0) = if q == 0 { (c.lamports(&TREASURY), c.lamports(&BUYBACK)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
+    let (t0, b0) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     let purse0 = purse(c, &l);
     let fin = c.wallet();
     let fin_l0 = c.lamports(&fin.pubkey());
@@ -610,7 +623,7 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     let res = finalize(c, &l, &o);
     if !r.ok(&format!("{name}: Finalize, sent by a stranger"), res) { return; }
     let pool = pool_of(c, &l);
-    let (t1, b1) = if q == 0 { (c.lamports(&TREASURY), c.lamports(&BUYBACK)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
+    let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     r.eq(&format!("{name}: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
     r.eq(&format!("{name}: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋"), (t1 - t0) + (b1 - b0), used / 20);
     let (pq, pt) = (c.balance(&pool.vault_q), c.balance(&pool.vault_t));
@@ -950,10 +963,10 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     let pool_q = (used as u128 * 6000 / 10000) as u64;
     let proto_q = used - fee(used) - pool_q;
     let (dl0, ptok_bal0) = (c.lamports(&frozen.dest), 0u64);
-    let (t0, b0) = if q == 0 { (c.lamports(&TREASURY), c.lamports(&BUYBACK)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
+    let (t0, b0) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     let res = finalize(c, &l, &FinOpts::default());
     if !r.ok(&format!("{name}: Finalize with the protocol frozen and its bytes the pinned ones"), res) { return; }
-    let (t1, b1) = if q == 0 { (c.lamports(&TREASURY), c.lamports(&BUYBACK)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
+    let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     r.eq(&format!("{name}: the fee is still exactly ⌊used/20⌋, split"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
     let pool = pool_of(c, &l);
     let pq = c.balance(&pool.vault_q);

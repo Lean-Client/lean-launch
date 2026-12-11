@@ -1,6 +1,8 @@
 .lake/
 build/*
 !build/*.so
+!build/SHA256SUMS
+!build/test.log
 tests/target/
 tests/fixtures/*.so
 vendor-src/

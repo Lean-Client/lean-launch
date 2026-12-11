@@ -5,6 +5,7 @@
 #                 instruction, every refusal, and a long random run (STEPS=, SEED=)
 # make proofs     check the standard (standard/FairPresale) and the program's theorems (LeanLaunch/Proofs), and
 #                 print what each rests on
+# make web-test   web/launch.js against the LiteSVM fixtures (web/test/fixtures.json; make web-fixtures rewrites them)
 # make venues     dump the two venue programs from mainnet over public RPC into tests/fixtures/ (not committed)
 #
 # The box is shared with a live validator: every Lean build runs through scripts/run.sh (nice, 4 threads, a hard
@@ -44,4 +45,10 @@ proofs:
 	$(RUN) $(LAKE) build FairPresale LeanLaunch
 	$(RUN) $(LAKE) env lean scripts/Axioms.lean
 
-.PHONY: all test proofs venues
+web-fixtures: all venues
+	STEPS=300 FIXTURES=$(CURDIR)/web/test/fixtures.json nice cargo run --release --manifest-path tests/Cargo.toml > /dev/null || true
+
+web-test:
+	node web/test/launch.mjs
+
+.PHONY: all test proofs venues web-fixtures web-test

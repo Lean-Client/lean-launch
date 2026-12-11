@@ -1,0 +1,7 @@
+{
+  "name": "lean-launch-web",
+  "private": true,
+  "type": "module",
+  "description": "web/launch.js: the Lean Launch program's interface for a front end (web/INTERFACE.md); test: node web/test/launch.mjs",
+  "dependencies": { "@solana/web3.js": "1.98.4", "buffer": "6.0.3" }
+}

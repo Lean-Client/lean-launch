@@ -132,12 +132,28 @@ impl Chain {
         let mut all: Vec<&Keypair> = vec![&self.payer];
         for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
         let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
+        let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog).map(|i| self.snap(i)).collect() } else { vec![] };
         match self.svm.send_transaction(tx) {
-            Ok(m) => { self.last_cu = m.compute_units_consumed; Ok(()) }
+            Ok(m) => {
+                self.last_cu = m.compute_units_consumed;
+                for (i, b) in ixs.iter().filter(|i| i.program_id == self.prog).zip(before) { fixtures::record(self, i, b); }
+                Ok(())
+            }
             Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
         }
     }
 
+    /// What a fixture keeps of an instruction's accounts: each one's lamports and token balance (token accounts), and
+    /// the first two accounts' data (the launch and, for most instructions, the receipt).
+    fn snap(&self, i: &Instruction) -> Vec<String> {
+        i.accounts.iter().enumerate().map(|(n, m)| {
+            let a = self.account(&m.pubkey);
+            let tok = (a.owner == TOKEN || a.owner == TOKEN_2022) && a.data.len() >= 165;
+            let bal = if tok { u64::from_le_bytes(a.data[64..72].try_into().unwrap()).to_string() } else { "null".into() };
+            let data = if n < 2 { format!("\"{}\"", fixtures::hex(&a.data)) } else { "null".into() };
+            format!("{{\"lamports\":\"{}\",\"token\":{},\"data\":{}}}", a.lamports, if tok { format!("\"{bal}\"") } else { bal }, data)
+        }).collect()
+    }
     pub fn account(&self, a: &Address) -> Account { self.svm.get_account(a).unwrap_or_default() }
     pub fn data(&self, a: &Address) -> Vec<u8> { self.account(a).data }
     pub fn lamports(&self, a: &Address) -> u64 { self.account(a).lamports }
@@ -227,5 +243,33 @@ impl Chain {
         let a = self.token_account(&USDC, &k.pubkey());
         if amount > 0 { self.mint_to(&USDC, &a, amount); }
         (k, a)
+    }
+}
+
+/// web/test/launch.mjs's fixtures (FIXTURES=path): the program instructions that succeeded, a few of each kind per
+/// venue, with their accounts' state before and after.
+pub mod fixtures {
+    use super::*;
+    use std::sync::Mutex;
+    static OUT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    static COUNT: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+    pub fn on() -> bool { std::env::var("FIXTURES").is_ok() }
+    pub fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
+    pub fn record(c: &Chain, i: &Instruction, before: Vec<String>) {
+        let k = format!("{:?}/{}/{}", c.venue, i.data[0], i.accounts.len());
+        let mut cnt = COUNT.lock().unwrap();
+        let n = match cnt.iter_mut().find(|(x, _)| *x == k) { Some(e) => { e.1 += 1; e.1 } None => { cnt.push((k, 1)); 1 } };
+        if n > 6 { return; }
+        let after = c.snap(i);
+        let keys: Vec<String> = i.accounts.iter().map(|m| format!("[\"{}\",{},{}]", m.pubkey, m.is_signer, m.is_writable)).collect();
+        OUT.lock().unwrap().push(format!("{{\"program\":\"{}\",\"venue\":\"{:?}\",\"now\":\"{}\",\"data\":\"{}\",\"keys\":[{}],\"before\":[{}],\"after\":[{}]}}",
+            c.prog, c.venue, c.now(), hex(&i.data), keys.join(","), before.join(","), after.join(",")));
+    }
+    pub fn write() {
+        if let Ok(p) = std::env::var("FIXTURES") {
+            let o = OUT.lock().unwrap();
+            std::fs::write(&p, format!("[\n{}\n]\n", o.join(",\n"))).unwrap();
+            println!("fixtures: {} instructions to {p}", o.len());
+        }
     }
 }

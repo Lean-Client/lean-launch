@@ -4,3 +4,4 @@ build/*
 tests/target/
 tests/fixtures/*.so
 vendor-src/
+web/node_modules

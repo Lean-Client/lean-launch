@@ -292,6 +292,7 @@ fn main() {
         let mut c = Chain::new(&builds[0].1, Venue::Amm, &root);
         random_run(&mut r, &mut c, steps, seed);
     }
+    fixtures::write();
     println!("\n{} passed, {} failed", r.passed, r.failed);
     std::process::exit(if r.failed == 0 { 0 } else { 1 });
 }

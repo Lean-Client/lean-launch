@@ -1,0 +1,94 @@
+// node web/test/launch.mjs [web/test/fixtures.json]
+// web/launch.js against the LiteSVM run of the builds that wrote the fixtures (`make web-fixtures`): every program
+// instruction that went through is built again from what a page has (the launch record, the user's accounts) and must
+// be the same accounts, flags and bytes; and every figure launch.js computes (the phase, the shares, the fee, the
+// vesting, the record after Announce) must be what the program did.
+import { readFileSync } from 'fs';
+import { PublicKey } from '@solana/web3.js';
+import * as L from '../launch.js';
+
+const fx = JSON.parse(readFileSync(process.argv[2] ?? new URL('./fixtures.json', import.meta.url), 'utf8'));
+const keysJson = JSON.parse(readFileSync(new URL('../../tests/keys.json', import.meta.url), 'utf8'));
+let passed = 0, failed = 0;
+const check = (what, ok, detail = '') => { ok ? passed++ : failed++; if (!ok || !process.env.QUIET) console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${!ok && detail ? ` (${detail})` : ''}`); };
+const unhex = (h) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const rd = (d, o, n = 8) => { let x = 0n; for (let i = n - 1; i >= 0; i--) x = (x << 8n) | BigInt(d[o + i]); return x; };
+const same = (i, e) => i.programId.toBase58() === e.program && hex(i.data) === e.data && i.keys.length === e.keys.length
+  && i.keys.every((k, n) => k.pubkey.toBase58() === e.keys[n][0] && k.isSigner === e.keys[n][1] && k.isWritable === e.keys[n][2]);
+const NAMES = ['AnnounceSol', 'AnnounceUsdc', 'ContributeSol', 'ContributeUsdc', 'Finalize', 'ClaimSol', 'ClaimUsdc', 'RefundSol', 'RefundUsdc', 'Reclaim', 'TeamClaim'];
+
+// the build's addresses in launch.js are Keys.lean's
+const pairs = { usdc: 'usdcMain', treasury: 'treasuryMain', buyback: 'buybackMain', treasuryUsdc: 'treasuryUsdcMain', buybackUsdc: 'buybackUsdcMain', amm: 'ammMain',
+  cpmm: 'cpmmMain', cpmmConfig: 'cpmmConfigMain', cpmmAuth: 'cpmmAuthMain', cpmmFee: 'cpmmFeeMain', damm: 'damm', dammAuth: 'dammAuth', dammEvent: 'dammEvent' };
+for (const [net, sfx] of [['mainnet', 'Main'], ['devnet', 'Dev']])
+  for (const [k, v] of Object.entries(pairs)) { const kk = v.endsWith('Main') ? v.replace('Main', sfx) : v; check(`NETS.${net}.${k} is Keys.lean's ${kk}`, L.NETS[net][k] === keysJson[kk]); }
+
+const net = L.NETS.mainnet;
+const seen = {};
+for (const e of fx) {
+  const k = e.keys.map((x) => x[0]), d = unhex(e.data), tag = d[0], now = BigInt(e.now), name = `${e.venue} ${NAMES[tag]}${tag === 4 && k.length > 24 ? ' (protocol)' : ''}`;
+  const b = e.before, a = e.after, L0 = L.decodeLaunch(unhex(b[0].data), k[0]), L1 = L.decodeLaunch(unhex(a[0].data), k[0]);
+  const tok = (s, i) => BigInt(s[i].token), lam = (s, i) => BigInt(s[i].lamports);
+  const n = (seen[name] = (seen[name] ?? 0) + 1);
+  const label = `${name} #${n}`;
+  if (tag <= 1) {
+    const table = []; for (let i = 0; i < 6; i++) table.push([d[46 + 9 * i], rd(d, 47 + 9 * i)]);
+    const proto = !d.slice(100, 132).every((x) => x === 0) ? { program: new PublicKey(d.slice(100, 132)), hash: d.slice(132, 164), seed: d.slice(164, 164 + d[44]), bump: d[45], mintMode: d[42], lpMode: d[43] } : null;
+    const args = { program: e.program, launch: k[0], launcher: k[1], launcherToken: k[2], mint: k[4], tokenProgram: k[6], team: k[7], quote: tag, usdc: k[9],
+      start: rd(d, 2), end: rd(d, 10), soft: rd(d, 18), hard: rd(d, 26), poolBps: rd(d, 34), table: table.filter(([kk]) => kk), protocol: proto };
+    check(`${label}: the same instruction`, same(L.announce(args), e));
+    const window = L1.deadline - L1.end, nt = window === 600n ? L.NETS.devnet : net;
+    const supply = table.reduce((s, [, x]) => s + x, 0n);
+    check(`${label}: the record is the terms (state, caps, window, totals by kind, the table) and launch.js's checkTerms passes them`,
+      L1.state === 1 && L1.quote === tag && L1.start === args.start && L1.end === args.end && L1.soft === args.soft && L1.hard === args.hard && window === nt.window
+      && L1.announced === now && L1.vest === L.VEST && L1.poolBps === args.poolBps && L1.mint.toBase58() === k[4] && L1.vault.toBase58() === k[3]
+      && JSON.stringify(L1.table.map((x) => [x.kind, String(x.amount)])) === JSON.stringify(args.table.map(([x, y]) => [x, String(y)]))
+      && L.allocations(L1).supply === supply && L.checkTerms({ ...args, now, notice: nt.notice, supply }) === null);
+    if (proto) check(`${label}: the destination is createProgramAddress([seed, [bump]], protocol)`, L.destination(proto.seed, proto.bump, proto.program)?.toBase58() === L1.protocol.destination.toBase58());
+  } else if (tag <= 3) {
+    const amount = rd(d, 1), R0 = L.decodeReceipt(unhex(b[1].data)), R1 = L.decodeReceipt(unhex(a[1].data));
+    check(`${label}: the same instruction`, same(L.contribute({ program: e.program, L: L0, receipt: k[1], contributor: k[2], amount, newReceipt: e.keys[1][1], contributorUsdc: k[3], usdc: k[5] }), e));
+    check(`${label}: phase open, raised and the receipt grow by the amount`, L.phase(L0, now) === 'open' && L1.raised === L0.raised + amount && R1.amount === (R0 ? R0.amount : 0n) + amount
+      && R1.contributor.toBase58() === k[2] && amount >= (tag === 2 ? L.MIN_SOL : L.MIN_USDC));
+  } else if (tag === 4) {
+    const quoteMint = L0.quote ? net.usdc : L.NATIVE_MINT;
+    const venue = L0.venue === 1 ? L.ammVenue({ pool: k[13], ammAuthority: k[14], vaultA: k[15], vaultB: k[16], lpMint: k[17], lpAccount: k[18], quoteFirst: d[1] === 1 })
+      : L0.venue === 2 ? L.cpmmVenue({ net, L: L0, program: e.program, quoteMint }) : L.dammVenue({ net, L: L0, quoteMint, nftMint: k[13] });
+    const m = k.length - 6, protocol = L0.protocol && { programData: k[m + 1], token: k[m + 3], quote: k[m + 4], lp: k[m + 5] };
+    check(`${label}: the same instruction${L0.venue === 3 ? ' (liquidity and price from dammLiquidity)' : ''}`,
+      same(L.finalize({ program: e.program, net, L: L0, finalizer: k[1], tokenProgram: k[5], quoteSource: k[6], venue, protocol }), e));
+    const used = L.usedOf(L0), cut = (i) => (L0.quote ? tok(a, i) - tok(b, i) : lam(a, i) - lam(b, i));
+    check(`${label}: phase finalize; used, state, opened, pool recorded; treasury and buyback got exactly ⌊used/20⌋/2 and the rest`,
+      L.phase(L0, now) === 'finalize' && L1.state === 2 && L1.used === used && L1.opened === now && L1.pool.toBase58() === (venue.pool ?? k[13]).toString()
+      && cut(10) === L.treasuryCut(used) && cut(11) === L.buybackCut(used) && L.treasuryCut(used) + L.buybackCut(used) === used / 20n);
+    if (L0.protocol) {
+      const pq = L0.quote ? tok(a, m + 4) - tok(b, m + 4) : lam(a, m + 2) - lam(b, m + 2);
+      check(`${label}: the protocol got its tokens and its share of the raise (used − fee − pool's)`, tok(a, m + 3) - tok(b, m + 3) === L0.tProtocol && pq === L.protocolQuote(L0, used));
+    }
+  } else if (tag <= 6) {
+    const R0 = L.decodeReceipt(unhex(b[1].data)), s = L.shares(L0, R0.amount);
+    check(`${label}: the same instruction`, same(L.claim({ program: e.program, L: L0, receipt: k[1], contributor: k[2], tokenAccount: k[3], tokenProgram: k[7], contributorUsdc: k[8], usdc: k[10] }), e));
+    const back = tag === 5 ? lam(a, 2) - lam(b, 2) - lam(b, 1) : tok(a, 8) - tok(b, 8);
+    check(`${label}: phase claim; paid ⌊a·t_presale/raised⌋ tokens and ⌊a·(raised−used)/raised⌋ back (${s.tokens}, ${s.back})`,
+      L.phase(L0, now) === 'claim' && tok(a, 3) - tok(b, 3) === s.tokens && back === s.back && L1.claimed - L0.claimed === s.tokens && L1.paidBack - L0.paidBack === s.back
+      && unhex(a[1].data).every((x) => x === 0));
+  } else if (tag <= 8) {
+    const R0 = L.decodeReceipt(unhex(b[1].data));
+    check(`${label}: the same instruction`, same(L.refund({ program: e.program, L: L0, receipt: k[1], contributor: k[2], contributorUsdc: k[3], usdc: k[5] }), e));
+    const got = tag === 7 ? lam(a, 2) - lam(b, 2) - lam(b, 1) : tok(a, 3) - tok(b, 3);
+    check(`${label}: refundable at that time (phase ${L.phase(L0, now)}); the whole amount back`, L.refundable(L0, now) && got === R0.amount && L1.paidBack - L0.paidBack === R0.amount);
+  } else if (tag === 9) {
+    check(`${label}: the same instruction`, same(L.reclaim({ program: e.program, L: L0, launcherToken: k[2], tokenProgram: k[6] }), e));
+    check(`${label}: before the window or refundable; the vault's whole balance to the launcher`, (L.phase(L0, now) === 'notice' || L.refundable(L0, now)) && L1.state === 3
+      && tok(a, 2) - tok(b, 2) === tok(b, 3) && tok(a, 3) === 0n);
+  } else if (tag === 10) {
+    const v = L.vested(L0, now);
+    check(`${label}: the same instruction`, same(L.teamClaim({ program: e.program, L: L0, teamToken: k[1], tokenProgram: k[5] }), e));
+    check(`${label}: paid what vested and was not paid (${v.claimable} of ${L0.tTeam})`, tok(a, 1) - tok(b, 1) === v.claimable && L1.teamClaimed === v.vested);
+  }
+}
+for (const t of NAMES) check(`the fixtures exercise ${t}`, Object.keys(seen).some((x) => x.includes(` ${t}`)));
+check('the fixtures exercise a Finalize with a protocol on every venue', ['Amm', 'Cpmm', 'Damm'].every((v) => seen[`${v} Finalize (protocol)`]));
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

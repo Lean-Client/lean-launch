@@ -3,7 +3,7 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Default)]
-pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest, DammDust }
+pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest, DammDust, PlpOther, PlpFake, PlpNone, PlpGrief, WsolExtra }
 
 #[derive(Default)]
 pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad }
@@ -23,6 +23,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let usdc_fees = l.quote == 1 || o.bad == Bad::QuoteMint;
     let quote_src = if l.quote == 0 { c.token_account_of(&TOKEN, &NATIVE_MINT, &l.auth) } else { l.qvault };
     if o.bad == Bad::Wsol { c.set_u64(&quote_src, 64, 1); }
+    if o.bad == Bad::WsolExtra { let mut a = c.account(&quote_src); a.lamports += 1_000; c.svm.set_account(quote_src, a).unwrap(); }
     let treasury = match (o.bad, usdc_fees) { (Bad::Treasury, _) => Address::new_unique(), (_, false) => c.treasury, (_, true) => TREASURY_USDC };
     let buyback = match (o.bad, usdc_fees) { (Bad::Buyback, _) => c.wallet().pubkey(), (_, false) => c.buyback, (_, true) => BUYBACK_USDC };
     let vault = if o.bad == Bad::Vault { l.launcher_tok } else { l.vault };
@@ -108,6 +109,17 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
         let ptok = c.token_account(&l.mint, &x.dest);
         let pquote = if l.quote == 1 { c.token_account(&USDC, &x.dest) } else { Address::new_unique() };
         let plp = if x.lp_mode == 0 { Address::new_unique() } else if c.venue == Venue::Amm { amm_plp.unwrap() } else { pda(&[x.dest.as_ref(), TOKEN.as_ref(), accounts[16].pubkey.as_ref()], &ATA) };
+        let plp = match o.bad {
+            // the finalizer's own token account of the LP mint
+            Bad::PlpOther => { let m = accounts[if c.venue == Venue::Amm { 17 } else { 16 }].pubkey; if c.venue == Venue::Amm { c.token_account_of(&TOKEN, &m, &f) } else { pda(&[f.as_ref(), TOKEN.as_ref(), m.as_ref()], &ATA) } }
+            // an account of another program whose bytes look like the destination's empty LP account
+            Bad::PlpFake => { let m = accounts[if c.venue == Venue::Amm { 17 } else { 16 }].pubkey; let k = Address::new_unique();
+                let mut d = vec![0u8; 165]; d[0..32].copy_from_slice(m.as_ref()); d[32..64].copy_from_slice(x.dest.as_ref()); d[108] = 1;
+                c.svm.set_account(k, Account { lamports: 10_000_000, data: d, owner: SYSTEM, ..Default::default() }).unwrap(); k }
+            Bad::PlpNone => Address::new_unique(),
+            // a stranger pre-funds the destination's LP ATA address (CPMM) with lamports
+            Bad::PlpGrief => { c.svm.set_account(plp, Account { lamports: 5_000_000, owner: SYSTEM, ..Default::default() }).unwrap(); plp }
+            _ => plp };
         let pdest = if o.bad == Bad::Dest { Address::new_unique() } else { x.dest };
         accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote), w(plp)]);
     }
@@ -308,22 +320,6 @@ const SMAX: u128 = 79226673521066979257578248091;
 fn amount_a(l: u128, sp: u128) -> u128 { ceil_div(&mul(&big(l), &big(SMAX - sp)), &mul(&big(sp), &big(SMAX))) }
 fn amount_b(l: u128, sp: u128) -> u128 { ceil_div(&mul(&big(l), &big(sp - SMIN)), &vec![0, 0, 1]) }
 
-/// The liquidity and the square-root price (Q64.64) that put `xa` of A and `xb` of B (the quote) in a whole-range
-/// position, leaving as little of each as the integers allow: of B, a lamport or two.
-pub fn damm_liquidity(xa: u64, xb: u64) -> (u128, u128) {
-    let two64 = 18446744073709551616f64;
-    let sp = ((xb as f64 / xa as f64).sqrt() * two64) as u128;
-    let (spf, smaxf, sminf) = (sp as f64, SMAX as f64, SMIN as f64);
-    let la = xa as f64 * spf * smaxf / (smaxf - spf);
-    let lb = xb as f64 * two64 * two64 / (spf - sminf);
-    let mut l = (la.min(lb) * (1.0 - 1e-12)) as u128;
-    while amount_a(l, sp) > xa as u128 || amount_b(l, sp) > xb as u128 { l -= l / 1_000_000_000_000 + 1; }
-    // then the highest price at which B still fits: what is left of B is at most a lamport or two (A only shrinks)
-    let (mut lo, mut hi) = (sp, SMAX);
-    while hi - lo > 1 { let m = lo + (hi - lo) / 2; if amount_b(l, m) <= xb as u128 { lo = m } else { hi = m } }
-    (l, lo)
-}
-
 /// A protocol program on the upgradeable loader: its program account and data account (with `elf_len` bytes of
 /// code), frozen (no upgrade authority) unless `authority`; the destination derived from it with the seeds "launch".
 pub fn make_protocol(c: &mut Chain, elf_len: usize, authority: Option<Address>) -> Proto {
@@ -341,4 +337,25 @@ pub fn make_protocol(c: &mut Chain, elf_len: usize, authority: Option<Address>) 
     c.svm.set_account(prog, Account { lamports: rent(36), data: pa, owner: LOADER_UPG, ..Default::default() }).unwrap();
     let (dest, bump) = Address::find_program_address(&[b"launch"], &prog);
     Proto { prog, pdata, hash, seeds: b"launch".to_vec(), bump, dest, tokens: 0, mint_mode: 0, lp_mode: 0 }
+}
+
+/// The liquidity and the square-root price (Q64.64) of a whole-range position holding `xa` of A and `xb` of B (the
+/// quote): the price at which its B/A ratio is xb/xa (both ends of the range counted), by bisection, then the largest
+/// liquidity that fits both.
+pub fn damm_liquidity(xa: u64, xb: u64) -> (u128, u128) {
+    use std::cmp::Ordering::Less;
+    let (mut lo, mut hi) = (SMIN + 1, SMAX - 1);
+    while hi - lo > 1 {
+        let sp = lo + (hi - lo) / 2;
+        let lhs = mul(&mul(&mul(&big(sp - SMIN), &big(sp)), &big(SMAX)), &big(xa as u128));
+        let rhs = mul(&mul(&big(xb as u128), &big(SMAX - sp)), &vec![0, 0, 1]);
+        if cmp(&lhs, &rhs) == Less { lo = sp } else { hi = sp }
+    }
+    let sp = lo;
+    let la = div_floor(&mul(&mul(&big(xa as u128), &big(sp)), &big(SMAX)), &big(SMAX - sp));
+    let lb = div_floor(&mul(&big(xb as u128), &vec![0, 0, 1]), &big(sp - SMIN));
+    let pick = if cmp(&la, &lb) == Less { la } else { lb };
+    let mut l = pick[0] as u128 | ((*pick.get(1).unwrap_or(&0) as u128) << 64);
+    while amount_a(l, sp) > xa as u128 || amount_b(l, sp) > xb as u128 { l -= 1 + l / 1_000_000_000_000_000; }
+    (l, sp)
 }

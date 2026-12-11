@@ -166,9 +166,9 @@ structure Net where
   /-- Seconds from the window's end to the finalize deadline. -/
   window : UInt64
   usdc : Keys.W
-  /-- Where the fee goes: SOL launches pay lamports to these two addresses (System transfers; the buyback one also gets
-  what the venue left of the pool's share), USDC launches to these two token accounts. On mainnet, two addresses the
-  owner controls (`scripts/keys.mjs`). -/
+  /-- Where the fee goes: SOL launches pay lamports to these two addresses (direct moves from the launch; the buyback
+  one also gets what the venue left of the pool's share), USDC launches to these two token accounts. On mainnet, two
+  addresses the owner controls (`scripts/keys.mjs`). -/
   treasury : Keys.W
   buyback : Keys.W
   treasuryUsdc : Keys.W
@@ -918,10 +918,11 @@ lamports. Answers what it left (0 for USDC). -/
 
 /-- The end of every Finalize: (SOL) the temporary wSOL account closed to the authority, with what the venue left
 of it (`left`); with a protocol, its tokens and (USDC) its share of the raise, and the mint authority if the launch
-holds it; then the fee: SOL, `⌊used/20⌋` from the launch to the authority and two System transfers from it, `⌊used/20⌋/2`
-to the treasury and the rest of `⌊used/20⌋` and `left` to the buyback destination; USDC, two token transfers from the
-quote vault; what is left of the authority's lamports back to the finalizer; (SOL) the protocol's share, a lamport
-move; then the measurements: the vault gave the pool its tokens but for at most the dust, and the protocol
+holds it; (SOL) `left` back from the authority to the launch; (USDC) the fee, two token transfers from the quote
+vault; what is left of the authority's lamports back to the finalizer; then, after the last call, (SOL) the fee and
+the protocol's share, direct lamport moves from the launch: `⌊used/20⌋/2` to the treasury, the rest of `⌊used/20⌋`
+and `left` to the buyback destination (credited even if executable, which a System transfer's write-back is not);
+then the measurements: the vault gave the pool its tokens but for at most the dust, and the protocol
 exactly its tokens; the purse paid exactly `used` (SOL), or `used` but for at most the venue's dust (USDC); each fee
 destination got exactly its part (and the buyback destination `left`), the protocol exactly its share, and the mint
 authority is the protocol's destination. -/
@@ -941,17 +942,19 @@ authority is the protocol's destination. -/
     if (← loadU8 d lMintMode) != 0 then
       setMintAuthoritySigned a.tokProg a.mint a.auth (d + lDest) a.launch.keyPtr bump
   if q == 0 then
-    moveLamports a.launch a.auth (feeOf used)
-    transferSigned a.sysProg a.auth a.treasury a.launch (treasuryCut used) bump
-    transferSigned a.sysProg a.auth a.buyback a.launch (buybackCut used + left) bump
+    if left != 0 then transferSigned a.sysProg a.auth a.launch a.launch left bump
   else
     paySigned a.spl a.quoteSrc a.quoteMint a.treasury a.auth (treasuryCut used) (← loadU8 d lQDec) a.launch.keyPtr bump
     paySigned a.spl a.quoteSrc a.quoteMint a.buyback a.auth (buybackCut used) (← loadU8 d lQDec) a.launch.keyPtr bump
   let rest ← AccountView.lamports a.auth
   if rest != 0 then
     transferSigned a.sysProg a.auth a.finalizer a.launch rest bump
-  -- after the last call (a lamport move between accounts a call does not name would unbalance it)
-  if q == 0 && dec then moveLamports a.launch p.dest o.proto
+  -- after the last call (a lamport move between accounts a call does not name would unbalance it), and never a call
+  -- to a fee address: the runtime does not write back the lamports of an executable account a call credits
+  if q == 0 then
+    moveLamports a.launch a.treasury (treasuryCut used)
+    moveLamports a.launch a.buyback (buybackCut used + left)
+    if dec then moveLamports a.launch p.dest o.proto
   -- the measurements
   let vTaken ← checkedSub64 o.vault0 (← AccountView.readDataU64 a.vault 64) E.remainder
   let protoTaken := if dec then ptoks else 0
@@ -976,15 +979,15 @@ authority is the protocol's destination. -/
   if q != 0 then checkCustody a.quoteSrc a.auth
 
 /-- After the calls: the pool is the venue's, its record names `qv` (at `off`) as its vault, a token account of the
-quote mint (SOL: the native mint; USDC: the quote vault's), and `qv` holds the pool's share of the raise (`want`) but
-for at most `solDust` (SOL) or the dust (USDC): the raise reached the pool. (SOL: the wSOL quote source is closed by
-now, its data gone; it is not read.) -/
-@[inline] def poolGot (a : FinAccs) (pool qv : AccountView) (off want : UInt64) : SolanaM Unit := do
+quote mint (SOL: the native mint; USDC: the quote vault's), and `qv` rose from `got0` (what it held before the
+venue's call, `heldOr0`) by the pool's share of the raise (`want`) but for at most `solDust` (SOL) or the dust
+(USDC): the raise reached the pool. (SOL: the wSOL quote source is closed by now, its data gone; it is not read.) -/
+@[inline] def poolGot (a : FinAccs) (pool qv : AccountView) (off want got0 : UInt64) : SolanaM Unit := do
   requireOwner pool a.venueProg.keyPtr E.venue
   requireKey qv (pool.dataPtr + off) E.venue
   let q ← loadU8 a.launch.dataPtr lQuote
   let mintOk ← (if q == 0 then keyIs qv.dataPtr Keys.nativeMint else pubkeyEq qv.dataPtr a.quoteSrc.dataPtr)
-  let got ← AccountView.readDataU64 qv 64
+  let got ← checkedSub64 (← AccountView.readDataU64 qv 64) got0 E.remainder
   SolanaM.require mintOk E.venue
   SolanaM.require (want <= got || want - got <= (if q == 0 then solDust else dust want)) E.remainder
 
@@ -1113,13 +1116,14 @@ the order the instruction says (`ix[1]`: the quote first). Answers that order. -
     buyback, venueProg⟩
   let v : AmmAccs := ⟨pool, ammAuth, vaultA, vaultB, lpMint, lpAcct⟩
   let qFirst ← ammPool a v ix
+  let got0 ← heldOr0 (if qFirst then v.vaultA else v.vaultB)
   let o ← finalizeBegin a p v.pool feeKind progId
   ammDeposit a v qFirst o
   let left ← measureWsol a
   let n ← lpOut a p v.lpAcct v.lpMint
   finalizeEnd a p o left
   lpBurned a p o v.pool 144 v.lpAcct v.lpMint n
-  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 80 else 112) o.quote
+  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 80 else 112) o.quote got0
 
 /-! ## Finalize on Raydium CPMM -/
 
@@ -1198,6 +1202,7 @@ mint is made by the same instruction). -/
     buyback, venueProg⟩
   let v : CpmmAccs := ⟨config, cpmmAuth, pool, lpMint, lpAcct, vault0, vault1, feeRecv, observation, ataProg, rent⟩
   let qFirst ← cpmmPre v ix
+  let got0 ← heldOr0 (if qFirst then v.vault0 else v.vault1)
   let o ← finalizeBegin a p v.pool feeKind progId
   cpmmInit a v qFirst o
   let left ← measureWsol a
@@ -1205,7 +1210,7 @@ mint is made by the same instruction). -/
   let n ← lpOut a p v.lpAcct v.lpMint
   finalizeEnd a p o left
   lpBurned a p o v.pool 136 v.lpAcct v.lpMint n
-  poolGot a v.pool (if qFirst then v.vault0 else v.vault1) (if qFirst then 72 else 104) o.quote
+  poolGot a v.pool (if qFirst then v.vault0 else v.vault1) (if qFirst then 72 else 104) o.quote got0
 
 /-! ## Finalize on Meteora DAMM v2 -/
 
@@ -1324,13 +1329,14 @@ order of the mints (`ix[1]`: the quote first). -/
     buyback, venueProg⟩
   let v : DammAccs := ⟨nftMint, nftAcct, dammAuth, pool, position, vaultA, vaultB, t22, event⟩
   let qFirst ← dammPre a v ix
+  let got0 ← heldOr0 (if qFirst then v.vaultA else v.vaultB)
   let o ← finalizeBegin a p v.pool feeKind progId
   dammInit a v qFirst ix
   dammLock a v ix
   let left ← measureWsol a
   finalizeEnd a p o left
   checkLocked a v
-  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 232 else 264) o.quote
+  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 232 else 264) o.quote got0
 
 /-! ## Entrypoint -/
 

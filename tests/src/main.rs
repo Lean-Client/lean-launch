@@ -22,6 +22,7 @@ mod chain;
 mod venues;
 mod redteam;
 mod redteam2;
+mod redteam3;
 use chain::*;
 use venues::*;
 
@@ -292,6 +293,7 @@ fn main() {
     let only = std::env::var("ONLY").unwrap_or_default();
     if only.is_empty() || only == "redteam" { redteam::run(&mut r, &root, &builds); }
     if only.is_empty() || only == "redteam2" { redteam2::run(&mut r, &root, &builds, &mains); }
+    if only.is_empty() || only == "redteam3" { redteam3::run(&mut r, &root, &builds, &mains); }
     let mut c = Chain::new(&builds[1].1, Venue::Cpmm, &root);
     if only.is_empty() || only == "announce" { announce_tests(&mut r, &mut c); table_tests(&mut r, &mut c); devnet_notice(&mut r, &read("cpmm_devnet"), &root); }
     if only.is_empty() || only == "cost" { hash_cost(&mut r, &builds, &root); }

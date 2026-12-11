@@ -78,7 +78,7 @@ variable {pid : Key} {as : List AccountView} {s0 : SvmState}
 set_option maxHeartbeats 2000000 in
 theorem finalizeEnd_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {left : UInt64} {t0 t t' : SvmState} {R : Nat}
     (hc : Ctx as s0) (hI : Inv pid as a.launch s0 t0 R t) (hR : 100000 ≤ R)
-    (hL : a.launch ∈ as) (hA : a.auth ∈ as) (hD : p.dest ∈ as)
+    (hL : a.launch ∈ as) (hD : p.dest ∈ as) (hT : a.treasury ∈ as) (hB : a.buyback ∈ as)
     (h : finalizeEnd a p o left t = .ok () t') :
     Inv pid as a.launch s0 t0 (R - 100000) t' ∧ EndFacts a p o left t t' := by
   unfold finalizeEnd at h
@@ -86,8 +86,8 @@ theorem finalizeEnd_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {left : UInt64}
   unfold EndFacts
   cases hq : (t.readU8 (a.launch.dataPtr + lQuote) == 0) <;>
     cases hd : (!decide (Kit.key t (a.launch.dataPtr + lProto) = (0, 0, 0, 0))) <;>
-    simp only [hq, hd, bne, Bool.not_false, Bool.not_true, ite_true, ite_false, Bool.false_eq_true, jp_unit,
-      jp_val] at h ⊢ <;>
+    simp only [hq, hd, bne, Bool.not_false, Bool.not_true, ite_true, ite_false, Bool.false_eq_true, jp_unit]
+      at h ⊢ <;>
     (repeat (any_goals fstep))
   all_goals refine ⟨Inv.weaken (by omega) hI, ⟨by assumption, fun hx => by first | exact absurd hx (by decide) | assumption⟩, m_vault ‹_› ‹_› ‹_› ‹_›, m_purse ‹_› ‹_› ‹_›, (m_rose2 ‹_›).1,
     (m_rose2 ‹_›).2, ?_⟩

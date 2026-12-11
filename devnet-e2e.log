@@ -1155,3 +1155,697 @@ over the hard cap, finalized by a third party, claims, team claims); refund-amm,
 usdc-amm; proto-amm, proto-cpmm (LP handed over; on CPMM the protocol's LP account is made inside the Finalize). cpmm-a's
 first team-claim check stopped on the RPC answering null for the landed transaction (script fixed: txOf); its TeamClaim was
 checked again by the teamclaim scenario. 95 test wallets swept, 0 lamports left. Deployer 1.5689 -> 0.8551 SOL.
+
+== v4 (2026-12-11): the fee paid by direct lamport moves; builds deployed --final at 6dBM48nu… (cpmm), EFen8qeo… (damm), 9ZdUWupi… (amm)
+
+== bounds: Announce refuses t_presale < 10^6, t_pool < 10^4, a window opening or lasting over 30 days; at the bounds it passes (2026-12-11T07:36:48.290Z)
+[bounds 1949998 mint BxkbfDixBhwozWNRMXJjN12hoXwVtL3bm6askvJmJrBo] f6cPCxamDTNwhDHh513t9QkWxQ62jaMJLryJvNYUioxfaRHgMGbcx6aE7GCVZZjp6LRUx5kMmmNqV5D3Vepb6c1 (585 bytes)
+[bounds amm: t_presale = 10^6 - 1: Announce] 429SuLqGaBk5dCYnmKghTbxw7t2KuGqTu9e95XGRQMdddF2z72NHHYT1kvye9fsxNYwDDgxuNoktHnZrjZpwHUgg refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds amm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds cpmm: t_presale = 10^6 - 1: Announce] 3QYhaNxtLGyTUGuQEfvTapueqWiUHCXJ48mHkr52mBDH7wCSKhKh8TfPwpXwNaQFVHqaDQbiXarXAdpXcY75j8Ao refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds cpmm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds damm: t_presale = 10^6 - 1: Announce] YgwW7RqwVHp1bTxHk67wjtJtnjmBcgzWYPRQ8MBaLTB2ayMbqd6M3EEra8cVEucL8q2paB1Tgh7gaeFzxJcEsua refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds damm: t_presale = 10^6 - 1: refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds 1950000 mint AX1gq2itDQoGHJqTWgmgeoLCPQKTrzEDmsFEdHNkGP9z] 2UynQb1JEZqhVNwqBMzSYC8FUQxTk6GvZVhUoBNyWbMz6QFvnC95Ri1PERau7uWPyKhfvDWXjsHZRf1tusmmGqKZ (585 bytes)
+  ok   bounds amm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: t_presale = 10^6: Announce passes (simulated), launch.js checkTerms agrees
+[bounds 3009800 mint ANNZta2MzVAux3Vk3r4gv8DiKcCjRs9ip1SWbd7NGaKi] H3MjpMmfukPvrwhtc885z1SshY3DiRMBBawqs7THU9wsfJa4F1fzNHqsKKtZwPa37HqRbczWFeHvWkz6qMC4PN3 (585 bytes)
+[bounds amm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] Ne1Dg1369RPGa4PGSVfXtt86HX4d3sa9CMp8skQunCi9WqWTeXCDaKDuTmWmzjXLgANqXFhbvWXCRqwus5t98W4 refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds amm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds cpmm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] 2UQFDodnctdpDneJhk4kQZfSGEiAm8qGxc1ZWS8DVvkZePwx2yfp5CXG1sdTP4eFvMWFXy8KrkDKEvqbco8PP1kR refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds cpmm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds damm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): Announce] 4qHRjkNB37yo8carVNasv7kXayKsxTbvTrN9ionNTc7rQM8faVMc1brgtSkNkfBDLh6qeHYgbFCkeQrcTYVxJJUk refused {"InstructionError":[2,{"Custom":16}]}
+  ok   bounds damm: t_pool = 9,800 < 10^4 (poolBps 49, a protocol): refused with 16 (the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4) by the Announce instruction, launch.js checkTerms says 16 (got 16 at instruction 2)
+[bounds 3010000 mint CbxjHeHvcDJhTPxKUgm1ASbSUezifo8gxN76kSCsspoe] VBopjpipFukyib2UGf4NSm83fv3cBsXFQhnLNUp6SjV387ppQUAnstsFVsMrqJhQ49rWXCsGFxRioxzptYQtQyE (585 bytes)
+  ok   bounds amm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: t_pool = 10^4 (poolBps 50, a protocol): Announce passes (simulated), launch.js checkTerms agrees
+[bounds 780000000000000 mint HFeFmyjQ23jKLjbpvMhpcsGgsQsHmn6uTbmuGBmrFFr] Aa6d8EQwXcnc99QZMMhD568eY77TXEv9tcQ6rKrXgKuhGFesU57eTdrEit7FDoacYE1iMBgvcwZXsgCy1nGC7GA (585 bytes)
+[bounds amm: the window lasts 30 days + 1 s: Announce] 5LZZ5y9UTak6bKZX6Gyisg21nkQnKQ8P4NeNgKoq44iJLHkxgL1LHms21Cyn8XygWWaAsF8Fs4Y9M7rXCqodKqE6 refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds amm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds cpmm: the window lasts 30 days + 1 s: Announce] qxm6azDQwBahkTz7JfQFG8VYALjNEDoRwA9AizFRU5EMTMCWZnHoq2ne2SAVEy9SwPkyiiLScgNS7sQW8NxrVf8 refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds cpmm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds damm: the window lasts 30 days + 1 s: Announce] RhDzVRaDEK5YAAHKxrQCi33sLmWuKXQd9FdTfZDPDbqv4rLo8uU8bPz3arouyaYe1SK6C4T1kL1Uh8QfSrcxQAP refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds damm: the window lasts 30 days + 1 s: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+  ok   bounds amm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: the window lasts 30 days: Announce passes (simulated), launch.js checkTerms agrees
+[bounds amm: the window opens 30 days + 100 s ahead: Announce] 5QEUtMXTWakdEWFBKPPnhVtJP4pr5kaiUB5Ft6pau21g2oGhwkmXyQyvuhpGdneevJbC4phKNhHpuc1jcsDUsSa7 refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds amm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds cpmm: the window opens 30 days + 100 s ahead: Announce] 5GYZsBHA3p4CjppAnJVPaBPivRcDdnyV2Tk9NMNRfMoW6SMnqoG1wuTKFcCiZjxSsyTszVarifwubAvakqUAuLdf refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds cpmm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+[bounds damm: the window opens 30 days + 100 s ahead: Announce] 3P8CKZrGZRuiw76YxmoK127axLZeyDbgRhNWdQhvgqjeY6b3arFNinS7t1LkSgMHBZe51FzxeXGsUXPhW9neQqtj refused {"InstructionError":[2,{"Custom":3}]}
+  ok   bounds damm: the window opens 30 days + 100 s ahead: refused with 3 (the terms are out of the rules) by the Announce instruction, launch.js checkTerms says 3 (got 3 at instruction 2)
+  ok   bounds amm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds cpmm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+  ok   bounds damm: the window opens 30 days - 100 s ahead: Announce passes (simulated), launch.js checkTerms agrees
+
+== amm-a: SOL launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T07:37:08.457Z)
+[amm-a mint 5XDQS8mWqBDBqcTLRVmwPMNgLM6bFQV2Y3wTasb8DQeu] 3yssyfAaNqnoVXogG9Z47NG6Rh7nHvr5mdzVV75isGyBPvmPZtrxkVn5mhz68jcadoixqDt5XkyCX6ZP2RR9nEhW (585 bytes)
+  ok   amm-a: launch.js checkTerms passes the terms
+amm-a: launch 9MQVnckEmN3Mf8LujWUnJkjebf4jMUJJt5uqhZpLPvBs on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 5XDQS8mWqBDBqcTLRVmwPMNgLM6bFQV2Y3wTasb8DQeu, launcher 4rZEWHCgVkQafNL31bEY8Ge4KzW8fCwpaCaGKro674tV, team 7RAYj2aGpXkRcHcPp334pDagiHwbG32dz4enhMmphjfG, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a AnnounceSol] 5rxiHHkszpnvpqjYga9usjCf2e5JoFuLCzpYcVdvpXHAW3f23KWvpGmyTz1tXU4cF1f7mGNYC341oixEcyYXJJrT (894 bytes)
+  ok   amm-a: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a close the launcher's empty token account] FAILED before landing: Simulation failed. 
+Message: Transaction simulation failed: Blockhash not found. 
+Logs: 
+[]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+
+
+== amm-a: SOL launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T07:37:59.145Z)
+[amm-a mint GxNzzVLDE8jVC264jreGrT5dVCudG2V321tjmpot4vij] 4oXtADBe5kEtQ19ywDE9xwa24U4MNiMN491AxWaNBrS1JPFN1ivSASxB7JSPY3qJoBoJN7DfP6mbq6NfzJwFryva (585 bytes)
+  ok   amm-a: launch.js checkTerms passes the terms
+amm-a: launch 6kMdAouJ1JzRcqqn4RoiTkAMhEMdKjpv7xUhRRDaZLn7 on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint GxNzzVLDE8jVC264jreGrT5dVCudG2V321tjmpot4vij, launcher EMgMpBbbwzdphifDXs5esuy5RRQ1FUznhqHgH9yRWsZN, team 8rsDMNLhRMfPi8qW8Lj3SSZJ4MzF8PtaNEAWUmRpUQBr, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a AnnounceSol] pipa1RBjvhP38qaCBwH8VMjYz7t9ngxUnvHorqyxtKcdXYxAYhrD7UqgBFxVa3KdFL66AHQiQcBnECCC2cRd2rC (894 bytes)
+  ok   amm-a: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a close the launcher's empty token account] 29AfMRTGUTFfhzKH2cB1K9tvXdLRpHG84mmETAcykc1heRuUQ45P1PY36UJ87HPAzqksPprhzFx7kU4Bmepp1v5Y (303 bytes)
+  waiting for amm-a window (cluster time 1796974760)
+[amm-a ContributeSol 10000000 from 4qz7rtiLcDWynZGwgLoc98thekMuL7CFLRY8aram2nPp] 2N4NF43S4AjZMb8JFGmsj1DkcTGJ88iVodDLhAcrCWCkn1zjSLybxUqmT9tiNoYT4Uz6AaBhFs4EGnE3eKZbxJE2 (514 bytes)
+[amm-a ContributeSol 10000000 from AJPRxz3Xt7iueGCfcwDfSBNEK55YcEMx2hkjPq55aHPg] 31fNqugXXB3YAQyxLZZWQWHWjVjZh5xTWaLzRUbfNdSbqjMCNJm1duDeGBb8Mrp11coqncLE8qnXAFZZYRj2K3KB (514 bytes)
+[amm-a ContributeSol 10000000 from EZScos3PPGdiNJZvCNZi4Eta5oSrFgxnwS8kNTTRWVTs] 4tNrUWW1dwN3QEbx3CZyVnvyZNUD4y82b87Fpx45MCdyLAsrLLVTqnKo7Vs4sxfySC1x6qok938J7oRLwoDN9Bzh (514 bytes)
+  ok   amm-a: raised = the contributions (30000000)
+  waiting for amm-a end (cluster time 1796974799)
+[amm-a ammPrepare (pool 5fcV6zVkerfEn4kECGDuW269NEvpBM5Hjj6ZxzGUSBT1)] 3RGMNbdtBJa3hYi1DuBvYpT5b1WCZsyB7UakvaHkWQaamv2Npcr2HRt7GwAUGs9NWJs9b49MAt8oWCuXocj8EnrT (884 bytes)
+[amm-a Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 5sQ1mY1rocttwyqQtvmop3en5F3vyrDyPKrX9BqBVyuLESUkUQwFa6YGsTnnXLRC5bZeA1YPzpEp5rvbFhmUS2DD (853 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 10000 lamports (fees, venue rent)
+  ok   amm-a: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   amm-a: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   amm-a: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 754475 (wSOL rent), back 754475; the venue took 0 lamports (rent); quote vault HvwMoTf6EPiuarAnmbthFVAzvi6U5qGcz7mnDRJePjqf
+  ok   amm-a: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 10000)
+  ok   amm-a: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   amm-a: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   amm-a: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   amm-a: the mint has no mint authority
+[amm-a ClaimSol for 4qz7rtiLcDWynZGwgLoc98thekMuL7CFLRY8aram2nPp] 25kxEAh8PYjpu2a7WrhvP2PeJZ6mrryJ3xXfDKAYsiJ2175CsCNGPVSt7kckhxDw8k4xAJNMAqhnWDyNTuc78TmC (482 bytes)
+  ok   amm-a: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a ClaimSol for AJPRxz3Xt7iueGCfcwDfSBNEK55YcEMx2hkjPq55aHPg] 4CLLN1aCPSyBTZ2jDAF315V4SqVxqa6sFLD4aPaXZtMo9Ph8CvvipZX3nta4vLbYGSu3JhP335oxtBeYmh9dN2dm (482 bytes)
+  ok   amm-a: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a ClaimSol for EZScos3PPGdiNJZvCNZi4Eta5oSrFgxnwS8kNTTRWVTs] 5eZ1JiHc8DjAsxUG6oQc66dt98DixJGqHoGF4d3SLY8wp8Ef1UshySiHgwhLtrnfgrBLhpjoQkXxabxC74txSHbY (482 bytes)
+  ok   amm-a: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+  ok   amm-a: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 2 (rounding 2)
+  waiting for amm-a part of the vest (cluster time 1796974822)
+[amm-a TeamClaim] hE1C7SLxbrV1FAYAoNvDd11rXpy2LkDamXVNjD96yodVx8UUjPNiANxYNh1RqzUPoMPAHk4Quhtq7qh4pDsGKw7 (448 bytes)
+  ok   amm-a: team claim 22s into the 15768000s vest: 111618467 of 80000000000000 tokens = launch.js vested()
+[sweep 4qz7rtiLcDWynZGwgLoc98thekMuL7CFLRY8aram2nPp] 5Z5cNKLDqWkCWABfzA7JL3oZfP8GU9RBMVC39n28vohMQH83HBZUvNiYgfRftkxp7JPSsG3eBUcct5Ao5kLMbhAv (281 bytes)
+[sweep AJPRxz3Xt7iueGCfcwDfSBNEK55YcEMx2hkjPq55aHPg] 3yYcLUghfPyuxqnNUMVgLoc3NgwA7fsnNonkaUkf9XzFudmpavPUzVbq9ZGduehSjYFxmnf36VNKaWS74RDLZSFn (281 bytes)
+[sweep EZScos3PPGdiNJZvCNZi4Eta5oSrFgxnwS8kNTTRWVTs] 13enQcet3xqS4CK54benyNfGfcxeJD5C8NWwknm6xxKWrHgcUb1SDT9YkvqAg2FgGchBdcTkKjdXUePjBFvX6vM (281 bytes)
+
+== amm-a-team0: SOL launch, no team share, over the hard cap, finalized by a third party (2026-12-11T07:40:28.267Z)
+[amm-a-team0 mint 3mY45pWVkU5jJL1nBMg4XAwkAhJBbfF5umcS4Ri5HUTM] 32R8M1sWaKmcWdbDNWQRatGtWhhd7NPPkXGfvkn2PTBN5GT5eZH932PrgXRd1t5qy989x7CPJzycEUryMmaVLGej (585 bytes)
+  ok   amm-a-team0: launch.js checkTerms passes the terms
+amm-a-team0: launch 5MUXP2SG1X1BGAJpCcH5B5XE6cxC5AUM57B1S71H7ZZV on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 3mY45pWVkU5jJL1nBMg4XAwkAhJBbfF5umcS4Ri5HUTM, launcher 9aUH7whtAGid3wE4JuorGUZrBSe8MWezWmSC99qR5d5f, team 9aUH7whtAGid3wE4JuorGUZrBSe8MWezWmSC99qR5d5f, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[amm-a-team0 AnnounceSol] 2yv739eAu8Gex2gdvy43VjyaPRC9xwqL8wBuxD4KDj3axQwMWjj2CQJ3fxV7EqF2gT42bFxtNq4uKLb96Dm96j94 (862 bytes)
+  ok   amm-a-team0: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a-team0 close the launcher's empty token account] 3c36T6KJMsyhxRJ7rP2UrSZALShtruru4GFC84vbWnd812byiybC171rU7w5JGZLqhCTrwDdBYkhGPHtC8AgrdqX (303 bytes)
+  waiting for amm-a-team0 window (cluster time 1796974909)
+[amm-a-team0 ContributeSol 10000000 from DkjSD8pVEXNRE5i9FsrB6PMytzVWtmdEnDDUxtmNvukG] QVNbgqDWgDSBEUNqnWRCmG4CaF9r6FnbXT7gUW29GMwpd4KojWD56pUUE2x6HUizgreonfBL8ajnZdeYpSPU3FX (514 bytes)
+[amm-a-team0 ContributeSol 10000000 from Frkn4rG9r4u5kYTtTWcXeCxPC4AEtLnvTMiAyAZ6n2uB] 4Hurfy95ySAbMPQpJ1LRThmDCxpcQx8JK2adqKvnRX5erRLFjW7vSWfdvsy8qBinAhSKLWb3EkHnQhPMRSJkbJpa (514 bytes)
+[amm-a-team0 ContributeSol 10000000 from 12gmA9Q3QHkGXZqYCrfQkrX4uPu8deBhcZ9cRwYXgvue] 3V6wfRnkXsTyJAdmqWgCEC3wDMvMwvmDdo8WE45rwAp632DvnwNeYgDTYhiWbUKZ3n9fNZZJfekdkarG9hrrq715 (514 bytes)
+  ok   amm-a-team0: raised = the contributions (30000000)
+  waiting for amm-a-team0 end (cluster time 1796974948)
+[amm-a-team0 ammPrepare (pool RupUY7u84qB9MnFnYLj8qUWr8N5CXSZNqUvfRiX9mQY)] 2cDQfirQZYmWAoC6Pz1yQRtpr8VZhtKAaKcD4FBGs8WrSdsnx9SvNhfSioUp1ZzFXCipUw86ucidymH5Nr47uCZW (884 bytes)
+[amm-a-team0 Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 4evhZryVix2LsGXjbzJqwjWAgA1L3FhS3qEpRWAJWNrrWuHG7vFwsewnLVfWwTAX3PgsAXEVHW2GnFz9oBbe1NXw (853 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 10000 lamports (fees, venue rent)
+  ok   amm-a-team0: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   amm-a-team0: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   amm-a-team0: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 754475 (wSOL rent), back 754475; the venue took 0 lamports (rent); quote vault DSq26fpch3rzMYQTWXCHBKntovJTDfYLdprSKiDwih8m
+  ok   amm-a-team0: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 10000)
+  ok   amm-a-team0: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   amm-a-team0: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   amm-a-team0: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   amm-a-team0: the mint has no mint authority
+[amm-a-team0 ClaimSol for DkjSD8pVEXNRE5i9FsrB6PMytzVWtmdEnDDUxtmNvukG] 4DU3eWFyqwb2e5JWbeXU5J6Zq7bBTkjRAey4zBNLVR5w39ugfdXZSRQ8Pqp4HShfLyH7Ge1guFxZDhaGsHiPcmc (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a-team0 ClaimSol for Frkn4rG9r4u5kYTtTWcXeCxPC4AEtLnvTMiAyAZ6n2uB] 2jbxofGwTsdUmVetZN6FCDvFoHNgz2VB9wH8G8wBfLmtTY9fdgF4e8zNCtXbUoCzbmbdW4vaMntHbQ5KVM39s1iu (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a-team0 ClaimSol for 12gmA9Q3QHkGXZqYCrfQkrX4uPu8deBhcZ9cRwYXgvue] 2721gT843EdmF3drJULi336qM1GixtHarukv5bgRHhHqzcRmsL21Q2UN5cdeFfrPqj1ArrwipSLupEypm4UnbhfJ (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+  ok   amm-a-team0: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 2 (rounding 2)
+[sweep DkjSD8pVEXNRE5i9FsrB6PMytzVWtmdEnDDUxtmNvukG] zdm53HJH6dG15hMm2K5KUbDRHEkqkr3MDWg7nVxBB8pmuDgQzpptSXbKrMvQMVB1i57QjFUiRnLdQccQLEMP2XF (281 bytes)
+[sweep Frkn4rG9r4u5kYTtTWcXeCxPC4AEtLnvTMiAyAZ6n2uB] 3iYSGGApAdtMQcNZvyU2rVoxCRdd2ZQid175aHYwJibuebateFUqmzhD8Q7N8FXV3rZRsV4QKhcfKNJc4VyGaxMk (281 bytes)
+[sweep 12gmA9Q3QHkGXZqYCrfQkrX4uPu8deBhcZ9cRwYXgvue] 3YamegtAZgW8xjkKUU8YhaQi7fNPAknqH4ZCUF9F5j1x9rsTjiAwXNUtbc2cEqHUSq1NVdvaQqqjC8n28iCHtzwo (281 bytes)
+
+== cpmm-a: SOL launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T07:42:41.731Z)
+[cpmm-a mint Cx6UeDFxY5JbRpywgDWVUtXyX45bL1n8fCWHkYdDasTx] 2UNrepL9iD79YpbDDxT4dEqxpuee4zZY7SmQt3V2AswtVe6i2gLz4tbtoEZ7XqmcH4dpNU5kEhPax4kChAVjMqbJ (585 bytes)
+  ok   cpmm-a: launch.js checkTerms passes the terms
+cpmm-a: launch G67LxkcdA12oN8kVQ25TKtF4yQRgpyPmYngeFScx5SV3 on 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP (cpmm), mint Cx6UeDFxY5JbRpywgDWVUtXyX45bL1n8fCWHkYdDasTx, launcher 8AZ1DAKTBJyEYLYsYWdbRwTvpWVi49Jw3rYxXCCGXGrF, team AHF3343bXbNNzqvEgjJ1FwuXQfUR3nTtWX23jHMxx8hL, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[cpmm-a AnnounceSol] AXmASAvrE2vfGDTDeeSXV2dZpmUQS7AaXa5angQgnBsjnmcQbpdat15itQecmcJMizJHrWqBHLHDRGNSCab3Mq1 (894 bytes)
+  ok   cpmm-a: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[cpmm-a close the launcher's empty token account] 2rZ9bxLYY3V5sCDdXpneR3qpfw11KQ2D3z6jYCKwHsKrxH957KN4fsFYKcgNtpaxuN58mc4JFTpETLPxryNTMJYw (303 bytes)
+  waiting for cpmm-a window (cluster time 1796975043)
+[cpmm-a ContributeSol 10000000 from ABFaoHNS7SecvgWSPAAtbAtGGtpV1iMaiprjWHzTGu2r] 5FHRjgWyPHV722YssSY5caDTdPZszjNCLMUcEgHQTbC51PpisSfXo5G9sr6mrBXvmDZ8Zr6G5wbWXP2UBaCDkhba (514 bytes)
+[cpmm-a ContributeSol 15000000 from 7NBF5AYBaEmwA55GdPtZAYAyFJiAD1ou3PD1pnxQkjRH] 8VHd1oGQgcvFXZK3R9RjJ6zctniDW1m2akyUvKtaChhK5pJ4QbszY7Y6Ud7nTsFtSaE1UxWdHZ4MnQ57d8ME4gP (514 bytes)
+  ok   cpmm-a: raised = the contributions (25000000)
+  waiting for cpmm-a end (cluster time 1796975082)
+[cpmm-a Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 62FioNbsVJgp7PEZ3TLRWNVstBHWKHuEXpvUCseqkVLAAoNESErbcLGwKGuYKBHBVkB5wifMbSDucSrko2rVmpT5 (880 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 165606775 lamports (fees, venue rent, CPMM pool fee)
+  ok   cpmm-a: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   cpmm-a: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   cpmm-a: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 250754475 (wSOL rent + lend), back 85157700; the venue took 165596775 lamports (rent, pool fee); quote vault xF6sj8MZXYVfn53kzgo4hz1Tg6ZNckKKBffgn7ZT24J
+  ok   cpmm-a: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 165606775)
+  ok   cpmm-a: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   cpmm-a: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   cpmm-a: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   cpmm-a: the mint has no mint authority
+[cpmm-a ClaimSol for ABFaoHNS7SecvgWSPAAtbAtGGtpV1iMaiprjWHzTGu2r] 4Pc79kQoWEQUYhTywzdbQWVyM5NUUWgKFCWLoDxTCqasBXUNWqiYpshqyuoAxE4CX1s5ASBq35XfH9xhierB39Rp (482 bytes)
+  ok   cpmm-a: claim of 10000000: 160000000000000 tokens and 6000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 160000000000000, back 6000000)
+[cpmm-a ClaimSol for 7NBF5AYBaEmwA55GdPtZAYAyFJiAD1ou3PD1pnxQkjRH] 3DHhgig4E2hPCwbgH4zh3wa2fu5QHp8nwQ24Nc6RKyJEeYfZyAYyPBWoHCgd6NteFY7wthLMYZS1wwmvLxvbBHWY (482 bytes)
+  ok   cpmm-a: claim of 15000000: 240000000000000 tokens and 9000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 240000000000000, back 9000000)
+  ok   cpmm-a: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+  waiting for cpmm-a part of the vest (cluster time 1796975104)
+[cpmm-a TeamClaim] 44zCsh8riapP6rVXdCsCtoeANjv9KN46YbovpkcXgYXAqdxLBWt7AtkkZVHHiU7NyYKA52LTBJZJGPuHTQSdnmhU (448 bytes)
+  ok   cpmm-a: team claim 22s into the 15768000s vest: 111618467 of 80000000000000 tokens = launch.js vested()
+[sweep ABFaoHNS7SecvgWSPAAtbAtGGtpV1iMaiprjWHzTGu2r] 4GNm3nMwtvRvJkTzXXpuw5xNPDEnfiUoh4XxWhYbwWjrLyh1qKMgsqn7q12YoWpxpaAdT93iY7Wtcoivq3h5W2ew (281 bytes)
+[sweep 7NBF5AYBaEmwA55GdPtZAYAyFJiAD1ou3PD1pnxQkjRH] 3UfhKzcWFTzujjcJN8LzDBgYdyzac7eGPNaPgtrckkCsWDwjC7N6LzghX2ih6VwPpJE6MC5oFR4QMHi6gkxRBP6R (281 bytes)
+
+== cpmm-a-team0: SOL launch, no team share, over the hard cap, finalized by a third party (2026-12-11T07:45:09.289Z)
+[cpmm-a-team0 mint FY8gnrhXdpiJpnLCAsHS4kCM7c7n8jgtXdVvv1hYyL25] 2fJqg897Xwwp6sfLuADh9brgi1cPJzJXbXBRXcVKQUFYCNkFuFpzS7QYFWs15JhC9iHQMsDHMifJnrYzRo3BynGj (585 bytes)
+  ok   cpmm-a-team0: launch.js checkTerms passes the terms
+cpmm-a-team0: launch FwZZQvS4zehVxn2j3Poa8EDbnoVqvwf1wJsgqjLXeGWr on 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP (cpmm), mint FY8gnrhXdpiJpnLCAsHS4kCM7c7n8jgtXdVvv1hYyL25, launcher 7tCFkQwBUguYiTBoxCGyMJKGsHNDe7jz3uLUWNba1bpC, team 7tCFkQwBUguYiTBoxCGyMJKGsHNDe7jz3uLUWNba1bpC, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[cpmm-a-team0 AnnounceSol] 23p8jkZcpxnWzXSmm2MXZBvbe9Yf7aGhbYz2V2G7TsUHNRKXqtyiY37apPWrHekEJePQYeQTtJfNSTGvJLisGr4d (862 bytes)
+  ok   cpmm-a-team0: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[cpmm-a-team0 close the launcher's empty token account] QSmhCzURfgZ7S9R5kgBm5JRy1b34Mc3CU6au4sJx33SSYSeUMz2MJFkKnfzDkkqXoVeEX8rMs9D4yJHX6q3s84n (303 bytes)
+  waiting for cpmm-a-team0 window (cluster time 1796975190)
+[cpmm-a-team0 ContributeSol 10000000 from 6CJTUccrMPVgnzxQYr3CJj4SxHi8kjTJZ9QqPKAMVbHn] 5MFThFof11eseW5LzuFst941ZQfhkHVqrjR5PmFsihzFCiHGqVpDKHAXosUr2Rx2CkxjuHqu9WQcMq8GQmJadVnN (514 bytes)
+[cpmm-a-team0 ContributeSol 15000000 from HAEqLDUK5vhLsQ6s1qb5Mc4i5om1VpufjCCTwV1Lxie] Fi8LvkkHfjBkXhDdAF15CQJocxoi9i2S68SN8SyMnkgfoJ8mVe4Y6xAgNEJ3CpGptxrankM78LaDqNa2Tea6JtQ (514 bytes)
+  ok   cpmm-a-team0: raised = the contributions (25000000)
+  waiting for cpmm-a-team0 end (cluster time 1796975229)
+[cpmm-a-team0 Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] S8jbuYZYJhtdPYu6Hs9XoypATDVXZZhVSVF5WHKdymYRFqLYdBh2GhUDXLFU7q9E7kwgFeh9TruJRS7Vdw8F3Fr (880 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 165606775 lamports (fees, venue rent, CPMM pool fee)
+  ok   cpmm-a-team0: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   cpmm-a-team0: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   cpmm-a-team0: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 250754475 (wSOL rent + lend), back 85157700; the venue took 165596775 lamports (rent, pool fee); quote vault 4qTSmq5G31XkpCsgJu1GTa6TzA1nRWuHLRawBtEtRfys
+  ok   cpmm-a-team0: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 165606775)
+  ok   cpmm-a-team0: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   cpmm-a-team0: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   cpmm-a-team0: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   cpmm-a-team0: the mint has no mint authority
+[cpmm-a-team0 ClaimSol for 6CJTUccrMPVgnzxQYr3CJj4SxHi8kjTJZ9QqPKAMVbHn] Smpf9hNXimcuzDiZxNiKmmMYE5T5PNfeXnQRnHWGBExGLNP45r6dWguVGfprQCHfH5edRobLLfzmpFY6DeFdfRR (482 bytes)
+  ok   cpmm-a-team0: claim of 10000000: 160000000000000 tokens and 6000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 160000000000000, back 6000000)
+[cpmm-a-team0 ClaimSol for HAEqLDUK5vhLsQ6s1qb5Mc4i5om1VpufjCCTwV1Lxie] 2CDd2bC1i69GCnyTKUTvHSmoFh8Jw957AMRkvRqkduVgbBEtmhERTdwNnDYVXRneWxp2iGacjABUm8uae52Bd13q (482 bytes)
+  ok   cpmm-a-team0: claim of 15000000: 240000000000000 tokens and 9000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 240000000000000, back 9000000)
+  ok   cpmm-a-team0: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+[sweep 6CJTUccrMPVgnzxQYr3CJj4SxHi8kjTJZ9QqPKAMVbHn] 5H9fJatcXPAaihfAaH4njAgbk9q9ZqaPtTw61oSEE8gXd7YrthbS6j5sUJEgW8XC9wjvh8YfybRonaHNV6XsyEL2 (281 bytes)
+[sweep HAEqLDUK5vhLsQ6s1qb5Mc4i5om1VpufjCCTwV1Lxie] XzvFzQHAseZ9aJGtZ9Gm2A2Ch2roFF3CDwWHMxKNsdRPxHQu6Zrmj38orXCRLm1X8EpF9zpKjsGYEXPzu2znWrW (281 bytes)
+
+== damm-a: SOL launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T07:47:18.888Z)
+[damm-a mint F1NCduSdnLUJAWbrRVZyykjJsVELwhoX4RDuYT44BCuh] 5cenEBspjWRCh8kdTujHxuE2dHA2JNgC6Q9SG6wZwqJBVNqdU4ejG57gD3S1VMbDhLQFKC2RoFLJjMY2iAJFdrdY (585 bytes)
+  ok   damm-a: launch.js checkTerms passes the terms
+damm-a: launch BAYUbT7TgcwymB8SEyWi4JDCxZYqTzZH5pxTj4ACwsfU on EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg (damm), mint F1NCduSdnLUJAWbrRVZyykjJsVELwhoX4RDuYT44BCuh, launcher GXMMF3n5boKVEZyuYrdFsUE7PMLc4cKsCeb5J6AEygQf, team ErptMkwhgAsPNxeYFNFZjhWhzbPBoqbmHSEQhmSNMDcb, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[damm-a AnnounceSol] 46Dbw1oVtC3Gp4ct54iUUj6vtUpvafi8oEAgGWgkpdmbkwpWqGW4mgjbNAKyi1B8sXmQzSYLHkk158yuZWoSQnW1 (894 bytes)
+  ok   damm-a: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[damm-a close the launcher's empty token account] YBq12KC5MCPRHgzY1FxgHnM7DBC8pV1BEQGSBdN9i7XCd8BTd6MZ8YePuWXTyi6fxts93vHFtYXXrcgX4nTSW7w (303 bytes)
+  waiting for damm-a window (cluster time 1796975320)
+[damm-a ContributeSol 10000000 from AA1ZKDMVVMik3mAor4ni3KmxZZdb1EX81Hj3GXoy8kJa] 3MB2NR9k6ootjVvdu1jWwCHWkrrWfhsxw2XUxD1Gf12nG1CBjxHywHiRWgFqTr2NRMzyGnuuREs3PxUjPn98ByXV (514 bytes)
+[damm-a ContributeSol 15000000 from qGMmTQnaBzs73JPeokV4Kpz4GJwBX3tx3tTMk9KUE2s] 2xf6MssbKLjbAL3x6o1Gayme99n4YQtayVDWkDMu2sR2Z1tZ9JVM5EhjuYFoeFGmxbV43FmpCqW3KLhhkauJ5DFy (514 bytes)
+  ok   damm-a: raised = the contributions (25000000)
+  waiting for damm-a end (cluster time 1796975359)
+[damm-a Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 62xuWDaZafcV3DpA51tYQtV3joKRft85n2WkqPMYBxs51BQpv4wj5MWHad1TdVwiRQ8U1RNAPF7g52a1Hto2hJpn (972 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 8378600 lamports (fees, venue rent)
+  ok   damm-a: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   damm-a: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   damm-a: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 15000, lent 80754475 (wSOL rent + lend), back 72390875; the venue took 8363600 lamports (rent); quote vault 3khC8Hdggg12pNm2nSvLv4bxgLA6DZ7nA2HPLmhakA6j
+  ok   damm-a: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 8378600)
+  ok   damm-a: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   damm-a: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  DAMM v2 position 7iX13xBgP4DWGws7KzcJdUNzpUffqBNb4yVybAMtLcTV: unlocked 0, vesting 0, permanently locked 1108341623115011563016237578201
+  ok   damm-a: the position is permanently locked (no unlocked liquidity)
+  ok   damm-a: the mint has no mint authority
+[damm-a ClaimSol for AA1ZKDMVVMik3mAor4ni3KmxZZdb1EX81Hj3GXoy8kJa] 5xHTPXrsRCBbBtwLU46KCTwprcFzy7QobbuG5MRScEg8cm6SLgNmhjs2sc3QKimXayXxjTagQRzZmYN7ehahjKKy (482 bytes)
+  ok   damm-a: claim of 10000000: 160000000000000 tokens and 6000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 160000000000000, back 6000000)
+[damm-a ClaimSol for qGMmTQnaBzs73JPeokV4Kpz4GJwBX3tx3tTMk9KUE2s] 4F6ae43r8BheWogPzcntA32dqo8zJPgKKGpUXSLZezYokxwtpBLAra6deGhKNLrUPMSui2GKuiURAoemz5JTa6LP (482 bytes)
+  ok   damm-a: claim of 15000000: 240000000000000 tokens and 9000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 240000000000000, back 9000000)
+  ok   damm-a: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+  waiting for damm-a part of the vest (cluster time 1796975381)
+[damm-a TeamClaim] Nx5kYuUZdV6JGVb1QBk3z2pnpq8ASH3cK6LMgWR9UScmybUjfrTxquvvW2Hk8GCfNSJ1SVEdFVzmb3B78ekxSLN (448 bytes)
+  ok   damm-a: team claim 23s into the 15768000s vest: 116692034 of 80000000000000 tokens = launch.js vested()
+[sweep AA1ZKDMVVMik3mAor4ni3KmxZZdb1EX81Hj3GXoy8kJa] YQXfCPrg14om6GJv8rTcwcKj1tST8BTpxbqmznbXAdENFYUttiPa944p2zkUbRvnpFem3MZkpopvzffXyNeHAX8 (281 bytes)
+[sweep qGMmTQnaBzs73JPeokV4Kpz4GJwBX3tx3tTMk9KUE2s] 5VhA2WqxZhj2Y6dFMwh5djRLWwCvqkaPBzBhA6zDCBVfkqiS1LrQxmUMN9i4PWdR29jeqvmJXEfM8x1svr819moK (281 bytes)
+
+== damm-a-team0: SOL launch, no team share, over the hard cap, finalized by a third party (2026-12-11T07:49:47.237Z)
+[damm-a-team0 mint BL5zG7wz6YHUU22nCTf6fHUb9KPoYoxbDV8gPhYA98Uh] 53eNGBFbPCKqtR9iYQwU8sjUaZaz8wWg1KUXnc1dZSAHQK3YRDXsYYdyFR6cVHeZ7VF2QaJ6G6k8sMH51rZAFVvS (585 bytes)
+  ok   damm-a-team0: launch.js checkTerms passes the terms
+damm-a-team0: launch 8b9V769qG4VuQMdzEQDSwVvGWT41tHRJrZfD2nDxaKTd on EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg (damm), mint BL5zG7wz6YHUU22nCTf6fHUb9KPoYoxbDV8gPhYA98Uh, launcher HerBTRFsEUcH5MbnubKa7WFkurtLoA6yKZLMYQkETETp, team HerBTRFsEUcH5MbnubKa7WFkurtLoA6yKZLMYQkETETp, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[damm-a-team0 AnnounceSol] 3wLzj6hiGgeZwv7pdiDq297cAHBJjxZPwqWUUAdG22xpyQo7twfuT5ip6eWw4sn1KMqw91FUgUo1xU2xivPuLajf (862 bytes)
+  ok   damm-a-team0: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[damm-a-team0 close the launcher's empty token account] 4sHYEKy9BaXYaSz9S4pSHgz9SeTMj8nT1cDcqooTzvhDAVDPTuzuogqYMMJ3Ubcvq2rc45jgSyWCjvqwkyrwM9wB (303 bytes)
+  waiting for damm-a-team0 window (cluster time 1796975468)
+[damm-a-team0 ContributeSol 10000000 from 5dktm1sj251PHWeny8iJYjCcB82srY3UiwbwZwJn8TdU] 4zs5suH3HUGQQpoFti7BLnnw6wiRa4ktLsqPtFD28kcV1HUN6G6Yjo1buMuZzJgUK9DuDHchmHC2UYUb1NDjsB7U (514 bytes)
+[damm-a-team0 ContributeSol 15000000 from 9hqJUFVcodT3UdQufYuf2UvDR5v32PAeYYspA6iCQJFV] 5Z2nJHpCcmuB92kX9VYsLeuzgTJX3ji6g456NjEfLdzTyp6peNWCARVoW13hTju7A3RnFcu8Xt6sVV5pvNvY5Yhk (514 bytes)
+  ok   damm-a-team0: raised = the contributions (25000000)
+  waiting for damm-a-team0 end (cluster time 1796975507)
+[damm-a-team0 Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 2pmbSn6Uvxb5XAcaZmU9XajKgvSaJMvidhra9bYvMnawLHvWMRyZr1ihX4NiKvWNBY5JMYx6bHPXmJQrJhizJhPL (972 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 8378600 lamports (fees, venue rent)
+  ok   damm-a-team0: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   damm-a-team0: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   damm-a-team0: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 15000, lent 80754475 (wSOL rent + lend), back 72390875; the venue took 8363600 lamports (rent); quote vault FQo32HtiWDYgYyMA34KU8eW1P7Pk3eNG9XEFUJKvbHVZ
+  ok   damm-a-team0: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 8378600)
+  ok   damm-a-team0: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   damm-a-team0: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  DAMM v2 position GHAnxYCV6Sj5piLgMFg2nYn8F5FLwjNL1ZC4jaaHBogP: unlocked 0, vesting 0, permanently locked 1108341623115011563016237578201
+  ok   damm-a-team0: the position is permanently locked (no unlocked liquidity)
+  ok   damm-a-team0: the mint has no mint authority
+[damm-a-team0 ClaimSol for 5dktm1sj251PHWeny8iJYjCcB82srY3UiwbwZwJn8TdU] 4Z5wF4yqYu2eow5fzCf3auoAPxxdM7Hdd79dDew5m4QPXTKExS7Tg8mUGmKcpQzve91BszK7srxUvc6TUZCLpcvw (482 bytes)
+  ok   damm-a-team0: claim of 10000000: 160000000000000 tokens and 6000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 160000000000000, back 6000000)
+[damm-a-team0 ClaimSol for 9hqJUFVcodT3UdQufYuf2UvDR5v32PAeYYspA6iCQJFV] sggd6p7vXBvXw9U5rBT9pbVfGiqnE5eRCrJSuhWpvihFz27qeEUKcnh9p1Lh8gQVPk77Fsiid2uGEmnYMqi4Rr1 (482 bytes)
+  ok   damm-a-team0: claim of 15000000: 240000000000000 tokens and 9000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 240000000000000, back 9000000)
+  ok   damm-a-team0: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+[sweep 5dktm1sj251PHWeny8iJYjCcB82srY3UiwbwZwJn8TdU] 5Mf8cfmfPotsBmHzpcwW8NCpV7azRGBbVkNycSHGz8c6kMgU1wDKdJeSFrhnAYKXTWr8n5drvKhqJWznDZY7Y73c (281 bytes)
+[sweep 9hqJUFVcodT3UdQufYuf2UvDR5v32PAeYYspA6iCQJFV] 2BryybTFzv2fjAtjnWfQzrRoQ9izUd91XuExZBdGdXtEVqEMbi1fs8ToHcVUa6Vf1CJGVw1aKQLVN3mPCHfgP9kA (281 bytes)
+
+== damm-low: DAMM v2 at an extreme low price: 1B tokens at 9 decimals, half for the presale, 0.1 SOL raised (2026-12-11T07:51:55.936Z)
+[damm-low mint BQpfFqJfhViuyy5ZC1MBUgnbh2mrVqgoEKTcfyErkKVq] e98BUnQGHQrLir5sWeh67jWPzNigxGdu2H6oMXsryLpnF7yS8ECybG5u295LaSekkjFQB8y6zii35QjFfJjPFSz (585 bytes)
+  ok   damm-low: launch.js checkTerms passes the terms
+damm-low: launch UEhG9AWm1RWarDgk3BfFN1cK3zZEP3yyRAsyaTgL3Db on EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg (damm), mint BQpfFqJfhViuyy5ZC1MBUgnbh2mrVqgoEKTcfyErkKVq, launcher C2RT4hj4bYUpmqcybSbCKmm6TS1LiM35jk6zHuf74E6U, team FR8gAcpsVZQNh5NiQvszbzpdmkGvz148y5yyuP9jCJV2, supply 1000000000000000000, presale 500000000000000000, pool 475000000000000000, team 25000000000000000, protocol 0
+[damm-low AnnounceSol] 41WgUUbEJAJtKnZnGT9RXA7oEs8UFaSVwjSM8zaw9C3XYtifw6JPxacD5Wi3wfS3uSqbiHrdXe8oU2dpkEAmJwxq (894 bytes)
+  ok   damm-low: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[damm-low close the launcher's empty token account] 41FbJtoVfbRbGNrPsmMkBBWmgkTyCQs5FT98bPwaT8PDZDAzUmnDARYGLp8PUJqTAgp3iCPzhamUuaXep6VcDJ2T (303 bytes)
+  waiting for damm-low window (cluster time 1796975597)
+[damm-low ContributeSol 100000000 from GPJ56y8PihdZuk3PhLWx5RvQadYw3SqGkbM5qmXXoWLq] 5r8M4qFDBh3f79yedoBXiFcZ1UsmCStd7Wc8Qo7nDnGCqsk2CuSY5HM5jSNirmf1BNQyg3XoLdLAsYutEn6kT595 (514 bytes)
+  ok   damm-low: raised = the contributions (100000000)
+  waiting for damm-low end (cluster time 1796975636)
+[damm-low Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 3fVuwe91VVHi6mrTM4HVyu9QgLoc9pcpdmP4SfhKBemNZ8vgB5KxCmfRmwF6DyHzbJQVVmR53Cc2h7XmwR1FSMG6 (972 bytes)
+  used 100000000 lamports, fee 5000000: treasury +2500000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +2500000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 95000000, the venue took 95000000, left 0; finalizer spent 8378600 lamports (fees, venue rent)
+  ok   damm-low: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   damm-low: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   damm-low: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (2500000 + 2500000 + 0)
+  finalizer: tx fee 15000, lent 80754475 (wSOL rent + lend), back 72390875; the venue took 8363600 lamports (rent); quote vault 9dczmWP7rp6QJZtaXXTJuiyNrrbhJzMQ7wqKZyJQbTNe
+  ok   damm-low: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 8378600)
+  ok   damm-low: the launch account paid exactly used
+  pool reserves: 475000000000000000 tokens, 95000000 lamports; presale price 100000000/500000000000000000; pool price 95000000/475000000000000000 (relative difference 0.000e+0)
+  ok   damm-low: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  DAMM v2 position FtQC7M6yxyhxRL3ezcUv7dfSAS2pqUVvhGidZoBbhwtb: unlocked 0, vesting 0, permanently locked 123917289418763858036279342222209
+  ok   damm-low: the position is permanently locked (no unlocked liquidity)
+  ok   damm-low: the mint has no mint authority
+[damm-low ClaimSol for GPJ56y8PihdZuk3PhLWx5RvQadYw3SqGkbM5qmXXoWLq] DYXbZfxcQ7RBdFRrE7Z9kvs5fcCJEyJQFzSUZi5YcnkdaXmgJKdMxWraHz5Efiem4fa5SZeXevBGJ1QQyxsu4sp (482 bytes)
+  ok   damm-low: claim of 100000000: 500000000000000000 tokens and 0 lamports back (pro rata), receipt closed (its rent to the contributor) (got 500000000000000000, back 0)
+  ok   damm-low: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+[sweep GPJ56y8PihdZuk3PhLWx5RvQadYw3SqGkbM5qmXXoWLq] 1xFuQVCPTKufd25qAXevcdFihbzxFNgTkC9dmbq17SvwuRZKKXCzmCmysn21gvWXQLKzygSV3jJxHAZD8uChfBv (281 bytes)
+
+== amm-refund: soft cap missed, permissionless refunds, then Reclaim (2026-12-11T07:54:02.781Z)
+[amm-refund mint 33Z7exHSstUN1TnXkYwaSpAR6ayMYp2N1X5owZdQkHd4] 4o8p6pq8vwKaaeaJuegpKUpbFCHeNEjd36ffv2FAm4dBYssz5YBkjWHXEX72exPyvC5uLhX6owpqCK8B12T3aKto (585 bytes)
+  ok   amm-refund: launch.js checkTerms passes the terms
+amm-refund: launch 5BedPTrg8tpUKGoDwhmGp6QCkWFvVbxaLoCD6z6wvWFT on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 33Z7exHSstUN1TnXkYwaSpAR6ayMYp2N1X5owZdQkHd4, launcher gBstYAV19WjeqUh413koCt1FKGYMKzus2fD8TBHUjA5, team gBstYAV19WjeqUh413koCt1FKGYMKzus2fD8TBHUjA5, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[amm-refund AnnounceSol] 4aaSHCo8DZpyN9uzwMF5iVnxWy8zuxrnfMEwjACc1jfBQ6n7K84XnxFfbiRCvezfGMLCDdqTFbyQ51QDunFsKXJD (862 bytes)
+  ok   amm-refund: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  waiting for amm-refund window (cluster time 1796975724)
+[amm-refund ContributeSol 10000000 from 28iowRv56ciEivr2jL4ZpRcczPnQCG5qJ1ZcCCXM9dxy] 4Ho4nM2iStLLzXNTqPX6C1Az6ztsmcWAdsXgSDg65q2szQe3qhjRcP8jYLLjjvmF4r2ZCLECL4EuuWwXb8nPNdBg (514 bytes)
+[amm-refund ContributeSol 10000000 from AXkGbxqRM9M4AUGNP5oHM4sFDnXTfjofpi5pgqvQFLYJ] 3TUzecDKZPbQSNV5Uam8REV2VVC5RAMwfduZDXhZddEZmM5jbPxTgz9s1ntBSDv1KpDnwqnG67gx9dMvWnJ6Fwj5 (514 bytes)
+  ok   amm-refund: raised = the contributions (20000000)
+  waiting for amm-refund end (cluster time 1796975753)
+  ok   amm-refund: launch.js says refund (raised 20000000 < soft 50000000)
+[amm-refund RefundSol for 28iowRv56ciEivr2jL4ZpRcczPnQCG5qJ1ZcCCXM9dxy (third party)] 4ScJzqDPnAdzqPFZ7GqRxzHeHwdZpkTyAJxUGC6ASKiWJq5kqa4rHVdGNP4bE4fhj8iuFbR7NrV4QRtPSg2gpF2i (271 bytes)
+  ok   amm-refund: refund of 10000000 in full, receipt closed
+[amm-refund RefundSol for AXkGbxqRM9M4AUGNP5oHM4sFDnXTfjofpi5pgqvQFLYJ (third party)] 2BPynHStKNu6T2MTfbkmcxjwGk9eGVxgqmYfiUToSyMbpRG5eMKRhyWrY9Xr9aA1w2TXzMKzpmwm3dKBCyDudmTM (271 bytes)
+  ok   amm-refund: refund of 10000000 in full, receipt closed
+[amm-refund Reclaim] TisNw1vigSpAntTVojWFtSHc8G2Eczx9z8aW23LZst8Ske7NrvqcpXNUZJEyyAr2bwQknJYobidLdto2vmt5FEE (470 bytes)
+  ok   amm-refund: RECLAIMED, the supply back to the launcher, the vault empty, nothing owed
+[sweep 28iowRv56ciEivr2jL4ZpRcczPnQCG5qJ1ZcCCXM9dxy] hi3ufUQqYJSohSypz6C4PxPy81NUSsdDrn1Uj58WrKd7sPKvHX5YygtY8TtcxPPW6n9c9jorZyoHNUTgvcfi7NB (281 bytes)
+[sweep AXkGbxqRM9M4AUGNP5oHM4sFDnXTfjofpi5pgqvQFLYJ] 22rFfEatjdPrzqHH7bbt2jjHGqScCYrweut5EwNMW4JJKhK7VgHtEPUZ1U13C6QYXrZB2nLYEKieoma6cmPpvnUW (281 bytes)
+
+== cpmm-refund: soft cap missed, permissionless refunds, then Reclaim (2026-12-11T07:56:01.110Z)
+[cpmm-refund mint BzW5NwVHAsrXdHyRPzZ1CrPbBZ7TWRJ4RhVuv12r5vch] 4FiX1Jef7L1FDDhbW31o2bX3S8U8y9jfos9ZtKt9cav4oo4LKQUvhoF469PYZWy8sAfX95T1rUeiz8Zpate5fZge (585 bytes)
+  ok   cpmm-refund: launch.js checkTerms passes the terms
+cpmm-refund: launch CdLkKZC8ugVMXvStnh5yqN2BZDgLmz4wkwtddEcscrti on 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP (cpmm), mint BzW5NwVHAsrXdHyRPzZ1CrPbBZ7TWRJ4RhVuv12r5vch, launcher DucXvGkGivw4TKdoF5cXmwApfsCspvkeHvEyAWsodSdu, team DucXvGkGivw4TKdoF5cXmwApfsCspvkeHvEyAWsodSdu, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[cpmm-refund AnnounceSol] zfFkSYXZzxkvXymNZSDKGL1dYKjnNqDfKrscKzrezmBnNGHjHMqmsue1Pfr3wkEjbEtmx8N8DrruUSjSAbSHZBy (862 bytes)
+  ok   cpmm-refund: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  waiting for cpmm-refund window (cluster time 1796975842)
+[cpmm-refund ContributeSol 10000000 from FrpVF4DGni4NZc2BsqjqtWyhEfGhwsq2fJdSoUnK3t6t] 5TMM1j7o4z17Z2RcT7K6FgDhHQDZCrEtRW7JUTN6PxpWHR1sZJrQuZsYR2VtiMYs2srva3zmyvo4ZuvUD8zhSEBo (514 bytes)
+[cpmm-refund ContributeSol 10000000 from 6o1ZfNVZUPgfstBUTJmc1t7TfoRtEG4Eti1XG9H3NRQ4] 3BmDoexC4AYYNyZbvsCHtGQDZXVw4tYpLpGUfSDFtknHDsa93AdRgEwzbJq4WA7VkwC5YxxgyiRjJPJcfVkWw4Bx (514 bytes)
+  ok   cpmm-refund: raised = the contributions (20000000)
+  waiting for cpmm-refund end (cluster time 1796975871)
+  ok   cpmm-refund: launch.js says refund (raised 20000000 < soft 50000000)
+[cpmm-refund RefundSol for FrpVF4DGni4NZc2BsqjqtWyhEfGhwsq2fJdSoUnK3t6t (third party)] 2CKCvBw9LsAvgqLwA2UqvPsTrMSqbYVyDEHYTbuQ8MapWc16cJ8Tn3TvnAhkUzJKNnNTqiCjDTV4J5NeK1EAvrd3 (271 bytes)
+  ok   cpmm-refund: refund of 10000000 in full, receipt closed
+[cpmm-refund RefundSol for 6o1ZfNVZUPgfstBUTJmc1t7TfoRtEG4Eti1XG9H3NRQ4 (third party)] 5EPKsdkfyQuouYVK4CvGBZxz92YPDW31Aota3eCU8rLLBtqqbgjMbFbnUoUFSgKfpgW8FPMp2vBc9g9Pc6Cskjaq (271 bytes)
+  ok   cpmm-refund: refund of 10000000 in full, receipt closed
+[cpmm-refund Reclaim] RTmFht6T7SPUR6XbwzZkTehWmxKmBzGGa58KfjKaSufABkeiCYdPWd2D8QE4ewNQx2UJLEzySdYCmsHFJMeBd6v (470 bytes)
+  ok   cpmm-refund: RECLAIMED, the supply back to the launcher, the vault empty, nothing owed
+[sweep FrpVF4DGni4NZc2BsqjqtWyhEfGhwsq2fJdSoUnK3t6t] 2hKjty3xU6gdPfuE89ajshaHRPn5mfSt9rhze8b1tDTRPsqCyfXzY7AF1viFWSXx3qVHg1qEc9HrZm2koW4WxtFj (281 bytes)
+[sweep 6o1ZfNVZUPgfstBUTJmc1t7TfoRtEG4Eti1XG9H3NRQ4] An2cPxk2jXZ6tJ8ZemvqcrQUUik3btri9fQLMdQ9Tz6EuNmc29YqRMLbSpoiA2CDSfo2W5rhG1zh42pm4BxBPNh (281 bytes)
+
+== damm-refund: soft cap missed, permissionless refunds, then Reclaim (2026-12-11T07:57:58.783Z)
+[damm-refund mint 3rALGPT1X9YHWoGwwsKPAWXWXU9eQuWXhBwA7DZr35eQ] 5Z4YMc6oETh7jSdkXcGy8ZWMXR9igy6he8SzAQj46QyS4WmFJjLfGg5BtCR4xopHS1vGx3iXJHBQRp5FwvAbHrac (585 bytes)
+  ok   damm-refund: launch.js checkTerms passes the terms
+damm-refund: launch 2JidpdLwoqoBHGVoQbvC5m6kAs9ofrTu9qMAkq9mpL1c on EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg (damm), mint 3rALGPT1X9YHWoGwwsKPAWXWXU9eQuWXhBwA7DZr35eQ, launcher GtbG26zj94tH5PXtRSPCRsXwqAALGMs3bXVkTi1JyfoQ, team GtbG26zj94tH5PXtRSPCRsXwqAALGMs3bXVkTi1JyfoQ, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[damm-refund AnnounceSol] 3oAjqLyvZrkn3YWh5s3nj8zTLTMgaSMFVF3LafE39r7fQ7PQ29q8dkyv26ubAMgK2nWs662ZzfdAqCtzgcrPioXW (862 bytes)
+  ok   damm-refund: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  waiting for damm-refund window (cluster time 1796975960)
+[damm-refund ContributeSol 10000000 from CyeiFvEYfY1BsnwRWXk6VRaqCsSesFeLfESNWf21Tny] 5r4XQuqHMsjxYaGWuiCu2zgPxqrbrHwAjFDk7G9B8mag6iuRLqtTzpbMQX4xSJycnY5nbGDnZ2hqwALQgN8LUyRp (514 bytes)
+[damm-refund ContributeSol 10000000 from BQADzFMAJmMQiWziwMJKjXVbC31beF3KMgV96w5XdAru] 21reeLHnzLyX1hZQuoDr4bsmrvM7xnbw4iWgE7hbsZW7BJPtFKd8uPDzaX4RNUAmETXa3PmB6gFoD5BE8WARCArS (514 bytes)
+  ok   damm-refund: raised = the contributions (20000000)
+  waiting for damm-refund end (cluster time 1796975989)
+  ok   damm-refund: launch.js says refund (raised 20000000 < soft 50000000)
+[damm-refund RefundSol for CyeiFvEYfY1BsnwRWXk6VRaqCsSesFeLfESNWf21Tny (third party)] bR5eXmDr7SKRTAPrxGeTF2uFPe496ueztoNbtm7w9A3pgKY4HsivsZeeEkWC23CQidADWWcngP1sudgo84CZ9jK (271 bytes)
+  ok   damm-refund: refund of 10000000 in full, receipt closed
+[damm-refund RefundSol for BQADzFMAJmMQiWziwMJKjXVbC31beF3KMgV96w5XdAru (third party)] 5XHBXp6g9rudmwsvCkBhXUsYrgLYwCzV6pnTqdjMFVRjHbzYrT49S2aQiMTNefXy8TjwWHrVdebwrK85U45Vgsia (271 bytes)
+  ok   damm-refund: refund of 10000000 in full, receipt closed
+[damm-refund Reclaim] 66GLSXQkuzxoVWaDNEVd15TD2u9a7xzEAwMfqeKUZ5iBHVHdcn5FBnLRSaJtmKqwmHUSGNuE8ZvYNGVqWKwsPeGS (470 bytes)
+  ok   damm-refund: RECLAIMED, the supply back to the launcher, the vault empty, nothing owed
+[sweep CyeiFvEYfY1BsnwRWXk6VRaqCsSesFeLfESNWf21Tny] 4fNuyHPhA4iSyjNbbGjHUwQ8Aos5qXuFm3WoLqKBh1KRxmoBP62YBzDT2hanPwHTCG8uT9zRnfigz2jpewRfNFZj (281 bytes)
+[sweep BQADzFMAJmMQiWziwMJKjXVbC31beF3KMgV96w5XdAru] 2PtyxmdKej2THWEvkWNfqKsCxfbdS9yRhMivueFYXNqxvWJjLMHesUcaNS2CcouXxzdqYAdYwvhD8mVCW2epNV5R (281 bytes)
+[swap 30000000 lamports for devnet USDC on CPMM pool CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm (expect ~77914)] 4WuKFzNy6pRWLb6b3E4g3pXAj4mGbpREfCozHCeBPL3sJB3Jox7rQ13VwnCzLtX8cecYsMX17FyMGKn7JSCkqmYA (583 bytes)
+  the deployer's USDC account BvHqJhpiC1aHMtwgURbByLnwewRsSe9sXkLAe5H7B7sn: 1865602 -> 1943342
+
+== amm-a-usdc: USDC launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T07:59:58.538Z)
+[amm-a-usdc mint G4xvJDiZvQW1Yb1Rt2RaxMazTwUgDiGqrH3TXaPVxSmY] 4X5ZYdfugE1JLHJ9V2VuhfLzdnEczqTesphQfikc6psdisG7rvUGVcRBi3Tu7aumRSR8KACPx1w1pu4ss5iWM9wP (585 bytes)
+  ok   amm-a-usdc: launch.js checkTerms passes the terms
+amm-a-usdc: launch D6o6N6B7pijwjGHtGAk7VAjXW4H4Ce2re1raEnS5HbEn on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint G4xvJDiZvQW1Yb1Rt2RaxMazTwUgDiGqrH3TXaPVxSmY, launcher 8yjfz1PR9kG2T5C54WykdgGxEsiNbyx4wrkt8unbsjog, team 67gT4qVhwhQN1A5TK77UxUUBHcZ85XHcDtEyGZz2tmuC, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a-usdc AnnounceUsdc] 41i48RSoG47inApr5QA5KeyjPeqA5dfU2swfUPWxwMG3anFx6h2Jzpi48FjA1qrTp31UP6UH3yDJjXJ2PpiagzoC (939 bytes)
+  ok   amm-a-usdc: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a-usdc close the launcher's empty token account] 2qZvhr2GbUJC7jSqmfSHjk1JADjVAaYjxj7yQUwwXCS6EDhxpHpkTPT3Di9w4VLDQ8PLW4EMHPd6DkNkmn1h1iei (303 bytes)
+  waiting for amm-a-usdc window (cluster time 1796976079)
+[amm-a-usdc ContributeUsdc 1000000 from Hcbo3F2t5cYEweMVPjAk7yCACLQ3oAGAAq3fAJcNwoMc] 5d2xE6uL1CGQSDX1wWaqohG8iQY9D41Rza1iFeKRGFj3VwV6K9RWMMSiJLboKSN4YCKkRXkYFiq9Zpuo1dvBeTkY (737 bytes)
+[amm-a-usdc ContributeUsdc 1500000 from 8tMqUUJkU5LJURoJac3NdMXnpeqAKBy8tcGjDuyGJ44P] FAILED before landing: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x1. 
+Logs: 
+[
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 233 of 588373 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+  "Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL consumed 18014 of 605850 compute units",
+  "Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL success",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+  "Program log: Error: insufficient funds",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 181 of 587836 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL invoke [1]
+    Program log: CreateIdempotent
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 179 of 595923 compute units
+    Program return: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA pQAAAAAAAAA=
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program log: Initialize the associated token account
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 37 of 590834 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 233 of 588373 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL consumed 18014 of 605850 compute units
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]
+    Program log: Error: insufficient funds
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 181 of 587836 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1
+
+== refundall: the receipts of D6o6N6B7pijwjGHtGAk7VAjXW4H4Ce2re1raEnS5HbEn (amm) (2026-12-11T08:02:24.646Z)
+  waiting for D6o6N6B7pijwjGHtGAk7VAjXW4H4Ce2re1raEnS5HbEn deadline (cluster time 1796976718)
+[refundall RefundUsdc 1000000 for Hcbo3F2t5cYEweMVPjAk7yCACLQ3oAGAAq3fAJcNwoMc] 4QGhuHCRLyv8mHaAsmSizrgQo467G7Bnanr2QUYKzrDUkmJJMGkP4yoe3nVXRcUgWngJXiD3AfwJYE2BcKdnkDnS (408 bytes)
+  ok   refundall: every receipt refunded (open 0, paid back = raised)
+[sweep 1000000 USDC base units from Hcbo3F2t5cYEweMVPjAk7yCACLQ3oAGAAq3fAJcNwoMc] 4ycgozxpTcroAsfKVwea3nsEPQ6Q48LqDhjxBcjnr1qMXtz8MSeNJe3f8Egk1KjEmkKPTwm69hKpR3B3YzQSegPN (350 bytes)
+[sweep Hcbo3F2t5cYEweMVPjAk7yCACLQ3oAGAAq3fAJcNwoMc] 2hJNA6vUwCvJ9sh9BwqPFTEhDj9jSuwCn5j8EcRQ5w27jKWLLwa4waLMVDAtRh8Xan6Kujt9mX5JqYMRmpZcoSe6 (281 bytes)
+
+== amm-a-usdc: USDC launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T08:12:02.412Z)
+[amm-a-usdc mint 62z7onCYDgfybNLM6irLLtPoJ6SLGGMmxHBvyAKufwh9] 43aP6gqgAKyvC865XmG4aJsyL1yzGTiFe8UayF5XhwnSE2uNDWQ6WadzyKTnexP8NMtJ2E4oca4C8z27njVfh5nY (585 bytes)
+  ok   amm-a-usdc: launch.js checkTerms passes the terms
+amm-a-usdc: launch G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165 on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 62z7onCYDgfybNLM6irLLtPoJ6SLGGMmxHBvyAKufwh9, launcher BEE8mQGhszKd2GtJ6MMF48beHFcQJ22j1DBU9AUfj8pm, team 2Tg21Z7HZ3rWv9XW6x4dTv2GCT7WUvu8VgFiifE9BZ5W, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a-usdc AnnounceUsdc] 3CmFYXtqKYyF8iUMai4VwoCVq7YhWFAHtGMG2ut3Cd5MraYu27T9QRpWTcRB7S7deeTC2bGywQRws5zem52zQBbZ (939 bytes)
+  ok   amm-a-usdc: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a-usdc close the launcher's empty token account] 4rFHgk5FNfmMJjEntufCYBXELSxp3RMkmk55KKmZuQ9UH6ZHGvr5356nVquK1xuom4UShhbddrxxZtDxL8MYRZEe (303 bytes)
+  waiting for amm-a-usdc window (cluster time 1796976804)
+[amm-a-usdc ContributeUsdc 1000000 from 92HHWomr9mb8QHvoCDw7KjYqiDbX8uvZxad4MWqeiEpH] 2U5v2pMEh3C6uv36UbmxTow96VPqG2APEDDzMtefYXL9Cd8qqj2UzCsNpmSZPu52PFdGBGqMjoRWc3WZKvXNvHYo (737 bytes)
+[amm-a-usdc ContributeUsdc 500000 from AK3QFpyJQGJNw6kVqeBqz6M9QQcca3R4fH6Z35vK2Tsg] FAILED before landing: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 4: custom program error: 0x8. 
+Logs: 
+[
+  "Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL consumed 15014 of 605850 compute units",
+  "Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL success",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 76 of 590836 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J invoke [1]",
+  "Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J consumed 548 of 590610 compute units",
+  "Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J failed: custom program error: 0x8"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL invoke [1]
+    Program log: CreateIdempotent
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 179 of 598923 compute units
+    Program return: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA pQAAAAAAAAA=
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 11111111111111111111111111111111 invoke [2]
+    Program 11111111111111111111111111111111 success
+    Program log: Initialize the associated token account
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 37 of 593834 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 233 of 591373 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL consumed 15014 of 605850 compute units
+    Program ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 76 of 590836 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J invoke [1]
+    Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J consumed 548 of 590610 compute units
+    Program 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J failed: custom program error: 0x8
+
+== exec-amm: the build at CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t, whose treasury address 2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg is a program account (executable true, owner BPFLoaderUpgradeab1e11111111111111111111111) (2026-12-11T08:13:59.936Z)
+  ok   exec-amm: the treasury address is executable
+
+== amm-a-team0: SOL launch, no team share, over the hard cap, finalized by a third party (2026-12-11T08:13:59.937Z)
+[amm-a-team0 mint 4NXvAAV2emsLMjv2JEANnkM5fbCtEy5WLnvLioqVZKum] 2ZRAJy1FFyhJuHNCZ5go1WfwzRfjoetRYkUUBW1Dx1Tfe2MpTEr6uVFQv5Bx6seXZkzYZRtzemarEpedGcV6PpT2 (585 bytes)
+  ok   amm-a-team0: launch.js checkTerms passes the terms
+amm-a-team0: launch XGJrTU8hYpKTGGAKYQm6xQ2oTSWnY3Mdg96D15UJakE on CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t (amm), mint 4NXvAAV2emsLMjv2JEANnkM5fbCtEy5WLnvLioqVZKum, launcher CiwNumVUN6pRoPbb1G1HoYiry9V9XaQhKh6EKe1g5shP, team CiwNumVUN6pRoPbb1G1HoYiry9V9XaQhKh6EKe1g5shP, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[amm-a-team0 AnnounceSol] 4u15jgeB7aw8DGdxmfyL2hzSP5GrMS9EKn8LHU412axzV8pnN43XytycyYc38tYJorwRr7Y5CTEEx7vVUQVPT42p (862 bytes)
+  ok   amm-a-team0: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a-team0 close the launcher's empty token account] 3RErSfsC6ZigexxjjRTmKWan1CxCMLfVGdR7mGBwASTvUZihkTCtMiRFFxLBUdDPs9X1win4YHwHBSC62reunGtt (303 bytes)
+  waiting for amm-a-team0 window (cluster time 1796976921)
+[amm-a-team0 ContributeSol 10000000 from 3hejdeFuWPNkCE7hCAt9eHDYE8X1AimttfnfMcuUny6D] 5Rvu8hnKLqdhhVSR9JTAyNxNfMuKpZyTgp6BLRDymgx4bgPYsoKix7u1vp2A3HfP7s3Z7e9dvkHbZxZzoqAGyuiU (514 bytes)
+[amm-a-team0 ContributeSol 10000000 from 3xVPLzrLFE2um3jeFyYAmrunRguhcjjjAJXWzKou5drM] 2jcRY72AGyCz3baWpnNKSAovQuwhGbX7nLF2wes88tNeN8HdLb9hzLk3EK3E19b2D71DBCD7yGk8EFsj4nwJbKom (514 bytes)
+[amm-a-team0 ContributeSol 10000000 from 3ZdBaesTQPWBUj9zBCaR644LcWh6cRm7SKBqpT5QpHcX] 2QJwA6VhuvacXrC5tMZ8Ri2YQjqGFBagwWvXhTGxQXsCRYoA6Y5tCrQhzuyDF2RW6cLdetbwdVzLaEpagawpmQir (514 bytes)
+  ok   amm-a-team0: raised = the contributions (30000000)
+  waiting for amm-a-team0 end (cluster time 1796976960)
+[amm-a-team0 ammPrepare (pool 3zUpXgXncZKSZnGK7mH5Hd7c9VVMWyciC6eiqpR3uHpU)] 2kU64G7mTDxst2gPaM4SdBgc9JnNiMs43aJeVAgjLdMH6e1KQ3zMeWJYomgfpVyYn7pBKSWhp8aex3wgf745Xzth (884 bytes)
+[amm-a-team0 Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] nFSaLDE9rTagvDVMH76E1riQ2aRtEsTz5gFG5nw1CKTtLcktLTD5xqwzXBTZhxTXcnsPAp7UV9vQRhprAhXg3cM (884 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 9500000, the venue took 9500000, left 0; finalizer spent 10000 lamports (fees, venue rent)
+  ok   amm-a-team0: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   amm-a-team0: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   amm-a-team0: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 754475 (wSOL rent), back 754475; the venue took 0 lamports (rent); quote vault 96KrbC1ho2AAfgTvZn27q6XT7jv4cq78UzEAWw8MmodG
+  ok   amm-a-team0: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 10000)
+  ok   amm-a-team0: the launch account paid exactly used
+  pool reserves: 380000000000000 tokens, 9500000 lamports; presale price 10000000/400000000000000; pool price 9500000/380000000000000 (relative difference 0.000e+0)
+  ok   amm-a-team0: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   amm-a-team0: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   amm-a-team0: the mint has no mint authority
+[amm-a-team0 ClaimSol for 3hejdeFuWPNkCE7hCAt9eHDYE8X1AimttfnfMcuUny6D] 4he3BB2HWiWGQL9T559ZLWrM6RN2UGiYn5NyqjmQMyByq1v7SZe1UCdagEZEc1vJeAd6ys29oZa2gfHBmWxLBjtz (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a-team0 ClaimSol for 3xVPLzrLFE2um3jeFyYAmrunRguhcjjjAJXWzKou5drM] 3E5tfpuVdUDm4f8mms8MC2Kdt2ZJEgUxXbASnPy6eGMBEfTTMBh6D1Pe4ckQEVftuNfJsqx4HTDx8xxHdDaf5cBv (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+[amm-a-team0 ClaimSol for 3ZdBaesTQPWBUj9zBCaR644LcWh6cRm7SKBqpT5QpHcX] 5jzJ2uYJRDCrFTKo2P5gyVUyswEicQenb6sLREvXGTTgiuH2By6EWKvs6WYBDEq6PnsE6xX36MJ2jFB5apTPsRgg (482 bytes)
+  ok   amm-a-team0: claim of 10000000: 133333333333333 tokens and 6666666 lamports back (pro rata), receipt closed (its rent to the contributor) (got 133333333333333, back 6666666)
+  ok   amm-a-team0: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 2 (rounding 2)
+[sweep 3hejdeFuWPNkCE7hCAt9eHDYE8X1AimttfnfMcuUny6D] 4NkrkSkHTm9CpDKgnh2vvWX49L4MxWXsb9beqa6msnUdmHDyH8rVQNbsbWq3rE39ZuCiNzvt4NGFiBvAyLLnYVbV (281 bytes)
+[sweep 3xVPLzrLFE2um3jeFyYAmrunRguhcjjjAJXWzKou5drM] 433ew3DqnsP7dUuJqL71yyia5Gx88y7sqHFfEXBrP2pdkRSBPJBkRYqmsf5Mk9RFKaK3vPYRBf7Uc719QcweK2Wr (281 bytes)
+[sweep 3ZdBaesTQPWBUj9zBCaR644LcWh6cRm7SKBqpT5QpHcX] Y9K3TfAm2gAgcgsf2wwFY1kXYTMS34LfZLMJLNwao4PjHvJfPtkkd7wytqLNsny9vbC3qjbEtBbj13qKfmSVP9u (281 bytes)
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 0.555852764 -> 0.536471537 SOL (exec=amm:CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t:2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg: 0.019381227 SOL spent); 0 failed checks
+
+== amm-proto: SOL launch pinning a protocol (frozen devnet program EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg), mint authority and LP handed over, no team share (2026-12-11T08:16:30.148Z)
+[amm-proto mint 3y54Ubew7xeXWtznhdJ7XMH21cnJw2aLeeBqLHZL8yHR] 5ojE76NoJ6sc1bWpTi7dHWKmiNXgyQjMc5JbFAWJ6YUQC3bf7BZp9tGxcknxot8s4vZUZ44c9R8v1vYT2rgtEteX (617 bytes)
+  ok   amm-proto: launch.js checkTerms passes the terms
+amm-proto: launch 8vqEsMfRYb7Rz8tAb9tU5TTs1whsWujg4Jypossg7pVW on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 3y54Ubew7xeXWtznhdJ7XMH21cnJw2aLeeBqLHZL8yHR, launcher BmTuudiY4pDb8q2FGBC8BUWKSJT8Dd7GXHFgsVHEwVv, team BmTuudiY4pDb8q2FGBC8BUWKSJT8Dd7GXHFgsVHEwVv, supply 700000000000000, presale 400000000000000, pool 200000000000000, team 0, protocol 100000000000000
+[amm-proto AnnounceSol] 5d4P7ennoMVh6zJwq8AumhAfQxQkrxYwH2s9n3NCRn8kPSY1HBcGRZ2bZEnb7zNGCpkgBWkHWKjDZHxwKABJ1Mf8 (928 bytes)
+  ok   amm-proto: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  ok   amm-proto: the destination is createProgramAddress([seed, [bump]], protocol) = 3xW641oGzESz3ecGzHtDV5MkZECpLGe4T1oSKntLjjD2
+[amm-proto close the launcher's empty token account] 3ZjQs5wArfCJXn6qV9kJM8w3AMiYMsMGs4mb4ULWD1KrQDFtRtvY8gnUToiLFjnXG1LZpRsvACxvfXE1GwtqhBRC (303 bytes)
+[amm-proto the destination's token account] 65VwKm1SyGDJEJUcBNnL8UPaXWEMRviWrLNeD8TrUwRcuzqXBMmkkWZ4nvrLXh5cZ45wFLRuW488ihAx3bNUvM3o (310 bytes)
+  waiting for amm-proto window (cluster time 1796977071)
+[amm-proto ContributeSol 10000000 from EzAHkg1kiPfdjHkDAUVHJzHNUozhWCzA3AYx9ChR6e2X] 5SLGLzyaJindSXb2PycJ9hjFxcy2ApFNHziop1JPjynXe5r2nq3f7XfG2JZpS8RX7dSKG4zUkcPdnEpL1dC9uXhz (514 bytes)
+[amm-proto ContributeSol 10000000 from aoikEHX3pnv2VdpXVLn3XAQnsFz4Nt1rv87U7iQEuDr] 2vFTydRGKjcQ6C7vCDf4vcbsqhkhCFAcfhvRoaSN3UpLpj3FjYeRkQoLXUsgP7kuxc44Q8xJNwXAEfW2dYDUyhpB (514 bytes)
+  ok   amm-proto: raised = the contributions (20000000)
+  waiting for amm-proto end (cluster time 1796977110)
+[amm-proto ammPrepare (pool 4Bt3XTAZKFUmAn6mBNHhMyKg6WkWhFsHyCdRcbarhhQ4)] 43WrxUXgbEJmEpdpgsdzMwqKyt7y5Cjfgzaaf2PomsP17J4CGpYoB9KjptC4F65jnotQbDK5PFKueksf8R93gCWw (958 bytes)
+[amm-proto Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 4sqBGUJbNj9swEvzyuPjyNoSdbJ3y8AR8WJrdBsnhv8VdyxPMX3dzF29EQgzWUGAYUnfrKtVf1i3q2zGcPrDf5mh (1051 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 5000000, the venue took 5000000, left 0; finalizer spent 10000 lamports (fees, venue rent)
+  ok   amm-proto: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   amm-proto: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   amm-proto: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 754475 (wSOL rent), back 754475; the venue took 0 lamports (rent); quote vault DKzyHT3zjCjdEjpmwc6exXG5FC3HAc2iZVt4FxGaqCd1
+  ok   amm-proto: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 10000)
+  ok   amm-proto: the launch account paid exactly used
+  pool reserves: 200000000000000 tokens, 5000000 lamports; presale price 10000000/400000000000000; pool price 5000000/200000000000000 (relative difference 0.000e+0)
+  ok   amm-proto: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   amm-proto: the LP handed to the protocol: its account holds the whole LP supply (31621812860 of 31621812860)
+  ok   amm-proto: the protocol's destination got its tokens, its share of the raise, and the mint authority (100000000000000 tokens, 4500000 lamports to 3xW641oGzESz3ecGzHtDV5MkZECpLGe4T1oSKntLjjD2)
+[amm-proto ClaimSol for EzAHkg1kiPfdjHkDAUVHJzHNUozhWCzA3AYx9ChR6e2X] 66U7b8mD9wnWmXhk9SrozBbPqLAcDt9ppjvWNxLnrP4w2FH2KPJCBG1k1ruQYg4KMu17FvjYmkdo3MH6TnkC17LH (482 bytes)
+  ok   amm-proto: claim of 10000000: 200000000000000 tokens and 5000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 5000000)
+[amm-proto ClaimSol for aoikEHX3pnv2VdpXVLn3XAQnsFz4Nt1rv87U7iQEuDr] vRR9EZEMbYxJmqLJiGYGgBpC7NVrm1SRW9JMg7KPpDJoVdYH9bLfaLtJBYY8KF78V3iSZuPBc52idZxHLdCCP28 (482 bytes)
+  ok   amm-proto: claim of 10000000: 200000000000000 tokens and 5000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 5000000)
+  ok   amm-proto: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+[sweep EzAHkg1kiPfdjHkDAUVHJzHNUozhWCzA3AYx9ChR6e2X] 5XoDCZKAmDHoDABGwBxVptxohdkjkYXXHmeQKjh8R8QpfCN1ZPajMm9GEsjZMqYC9gc8JEPji6ADsBMVXWadxRqF (281 bytes)
+[sweep aoikEHX3pnv2VdpXVLn3XAQnsFz4Nt1rv87U7iQEuDr] 5zssLZgoeK9WHfYqhgu27xdQUB9TX6bEPi1YkJ6cdzQj8yHXQVbAyzXSRjasc5EfVMWSc2t1L95dbrBbQJLxhdxj (281 bytes)
+
+== cpmm-proto: SOL launch pinning a protocol (frozen devnet program EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg), mint authority and LP handed over, no team share (2026-12-11T08:18:41.297Z)
+[cpmm-proto mint E6r2pS8RtCGizBXrBQkw4X3i1RPmexAfqmbGVQn6LXVd] 4SPgWqqFJKfVVU3qSHEnMb759Kkp4RDuNmfR7z4BYb35un2gaqc9wayLhEN22HPJA2E3Sh5RzsfBXTWs7znhb3Ra (617 bytes)
+  ok   cpmm-proto: launch.js checkTerms passes the terms
+cpmm-proto: launch GbMDeSKbLzXxSPk484J9L59n9nyz99DU1Dd1D7RvvTwG on 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP (cpmm), mint E6r2pS8RtCGizBXrBQkw4X3i1RPmexAfqmbGVQn6LXVd, launcher 8JsFTqY3EC5qsXW1GiKgy3hxtKCDtUXy9UWvhnGhnFwn, team 8JsFTqY3EC5qsXW1GiKgy3hxtKCDtUXy9UWvhnGhnFwn, supply 700000000000000, presale 400000000000000, pool 200000000000000, team 0, protocol 100000000000000
+[cpmm-proto AnnounceSol] 5dMJYoykhc6xwWu7jYmL6ghd67ZQsese16nPh62bfKRv77KTKjhYvSCDsmgUDWsVmnwbHopqP4ahNy8ocwbGaktR (928 bytes)
+  ok   cpmm-proto: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  ok   cpmm-proto: the destination is createProgramAddress([seed, [bump]], protocol) = 3xW641oGzESz3ecGzHtDV5MkZECpLGe4T1oSKntLjjD2
+[cpmm-proto close the launcher's empty token account] eWhYHiH1RG1v8kxpNGEQKp9Ceq5wnUkFuRm9YAJ6Ln2KE1TgmPsNAogBsSmkvEwtA63z3htzVYUXQEu7VPWHBog (303 bytes)
+[cpmm-proto the destination's token account] 3tpqPLekD8B7yrEP1dhRWPpZZYJnLbHcSgNNbq1D7Hp5f6Lfub45PszGVrKgszRHdnxmpMrCZWbZX2DPpNiDiMSB (310 bytes)
+  waiting for cpmm-proto window (cluster time 1796977202)
+[cpmm-proto ContributeSol 10000000 from 6QJM3rXKEveM5M8pL59gEwnHaA4dpFGZQeuRXFiGJQFC] 4vBBxyAaHR9FBj8Euq2myH6jJTiaufiLCyXvTbgbujiri7p4cts51Bdhq7oEmQZXCY4QU3FBsz3dVcVtcRSvCQ8A (514 bytes)
+[cpmm-proto ContributeSol 10000000 from AXuqeqcQKfNbXjRpj2disfG8YwDStUoF9WyrKWMHo7GD] 3xqCx1Mf2qXi6fRhj1Gzgdftg1oHzazMdYYbXZnxQqq3Q3vtsXR7wa5jitV2ab2ybcHY4wWqtH63juAZKFZTsinV (514 bytes)
+  ok   cpmm-proto: raised = the contributions (20000000)
+  waiting for cpmm-proto end (cluster time 1796977241)
+[cpmm-proto Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] FAILED before landing: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 5: custom program error: 0x7. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 229 of 1399550 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP invoke [1]",
+  "Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP consumed 1684 of 1399115 compute units",
+  "Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP failed: custom program error: 0x7"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    Program ComputeBudget111111111111111111111111111111 invoke [1]
+    Program ComputeBudget111111111111111111111111111111 success
+    Program ComputeBudget111111111111111111111111111111 invoke [1]
+    Program ComputeBudget111111111111111111111111111111 success
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 229 of 1399550 compute units
+    Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success
+    Program 11111111111111111111111111111111 invoke [1]
+    Program 11111111111111111111111111111111 success
+    Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP invoke [1]
+    Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP consumed 1684 of 1399115 compute units
+    Program 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP failed: custom program error: 0x7
+
+== resume-cpmm: Finalize and claims of GbMDeSKbLzXxSPk484J9L59n9nyz99DU1Dd1D7RvvTwG (2026-12-11T08:21:16.813Z)
+  waiting for resume-cpmm end (cluster time 1796977244)
+[resume-cpmm Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 5iDn91Q67f8x5S1KyETiA38Wr91p9MBgXgLtXGjSiwZ9bULkBwAnXDcKGSVba1CyuXJuF612Qpp7jo6D99YRjoUA (1078 bytes)
+  used 10000000 lamports, fee 500000: treasury +250000 (9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4), buyback +250000 (Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG); pool quote 5000000, the venue took 5000000, left 0; finalizer spent 166361250 lamports (fees, venue rent, CPMM pool fee)
+  ok   resume-cpmm: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   resume-cpmm: the venue left at most SOL_DUST (16) lamports of the pool's share: 0
+  ok   resume-cpmm: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (which also gets what the venue left) (250000 + 250000 + 0)
+  finalizer: tx fee 10000, lent 250754475 (wSOL rent + lend), back 84403225; the venue took 166351250 lamports (rent, pool fee); quote vault 2bmXJmUHHVDbm9gvig9hqR1eus7QgeeAd56oVQm2MVpM
+  ok   resume-cpmm: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 166361250)
+  ok   resume-cpmm: the launch account paid exactly used
+  pool reserves: 200000000000000 tokens, 5000000 lamports; presale price 10000000/400000000000000; pool price 5000000/200000000000000 (relative difference 0.000e+0)
+  ok   resume-cpmm: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   resume-cpmm: the LP handed to the protocol: its account holds the whole LP supply (31622776501 of 31622776501)
+  ok   resume-cpmm: the protocol's destination got its tokens, its share of the raise, and the mint authority (100000000000000 tokens, 4500000 lamports to 3xW641oGzESz3ecGzHtDV5MkZECpLGe4T1oSKntLjjD2)
+[resume-cpmm ClaimSol for AXuqeqcQKfNbXjRpj2disfG8YwDStUoF9WyrKWMHo7GD] 8JvKQyqMugQ8XesYPGQBWMAvuReahdQc9v9VySGHijBSu3m9wUXZ4YoBb8DcZ9evKTF7x4PhyCgcYWL54PJfBhG (482 bytes)
+  ok   resume-cpmm: claim of 10000000: 200000000000000 tokens and 5000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 5000000)
+[resume-cpmm ClaimSol for 6QJM3rXKEveM5M8pL59gEwnHaA4dpFGZQeuRXFiGJQFC] aziPtFDXsoP7tx27x43SPKRSWsk1XM63RQaSCH9Nmnc5tHniLJx6kkbrhouSj3c7YS1KjHGm649EWCWcCpczG6F (482 bytes)
+  ok   resume-cpmm: claim of 10000000: 200000000000000 tokens and 5000000 lamports back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 5000000)
+  ok   resume-cpmm: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0)
+[sweep AXuqeqcQKfNbXjRpj2disfG8YwDStUoF9WyrKWMHo7GD] 5vheJ4rYnt3niXinWgMMJNjte5b3STypAN247QCUBAL8EWjqUS1ZxxMk28BLzQ8fn1Ryf5Zs5ZecPK7eR3Hqe1yC (281 bytes)
+[sweep 6QJM3rXKEveM5M8pL59gEwnHaA4dpFGZQeuRXFiGJQFC] 7UwHbtMUMCmBfnqQ1tHv5GPsbkRxEmCb92t9NbdtkJaG2rHMubPJiFma6APoQQmzR24qLtyX5ohXiXnqwUP3Sii (281 bytes)
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 0.658034612 -> 0.501205612 SOL (resume=cpmm:GbMDeSKbLzXxSPk484J9L59n9nyz99DU1Dd1D7RvvTwG:250000000: 0.156829 SOL spent); 0 failed checks
+
+== refundall: the receipts of G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165 (amm) (2026-12-11T08:21:36.394Z)
+  waiting for G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165 deadline (cluster time 1796977443)
+[refundall RefundUsdc 1000000 for 92HHWomr9mb8QHvoCDw7KjYqiDbX8uvZxad4MWqeiEpH] fCrZoiMCFobP7BvZJCoNNBjLCXifwzu6dSgdauSGbWv8SH9Je3eMn1FLcABxh7dNX9jm71UER8nSuGNcc2P1hKM (408 bytes)
+  ok   refundall: every receipt refunded (open 0, paid back = raised)
+[sweep 1000000 USDC base units from 92HHWomr9mb8QHvoCDw7KjYqiDbX8uvZxad4MWqeiEpH] 3rDvh7zfzNqQ6PoEJoTaHqGMFrFBNFK8a84pwycmJiwrzKFayyYvwWFPonTXa2U3huRLMyceQBsMTR8m8uaGavsF (350 bytes)
+[sweep 92HHWomr9mb8QHvoCDw7KjYqiDbX8uvZxad4MWqeiEpH] miTLD9NHs9QpPMX72Mq5ZRS9ZWwsg3iS3JB2FdyeUVFb62PdE96LnH92VxUyS5tV2Li4HfXpYvAwfPaRAv8QazM (281 bytes)
+[swap 40000000 lamports for devnet USDC on CPMM pool CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm (expect ~101859)] 4ULeQ5nCXh5TZjEtjDJi28hLKCvvXx3kNvQEbbva9hKiJw56A1i9TsDKTxZxFEguQsre3DVU4MT6KQGpSxAtxDWQ (583 bytes)
+  the deployer's USDC account BvHqJhpiC1aHMtwgURbByLnwewRsSe9sXkLAe5H7B7sn: 1943342 -> 2044974
+
+== amm-a-usdc: USDC launch, team share 9.3% vesting, over the hard cap, finalized by a third party (2026-12-11T08:24:09.522Z)
+[amm-a-usdc mint 3XSDdWT7ggi3Qi1pQwacH4d3KRRmRfhn8nSTWSc1VKhc] JUT969QQpkaasakM9SeDx7rEd1FnwzwyNPuM1XsmcTH767WanuwJEsgrA95TaqbEFFjJQm8ttEeV6gLxF9JuNpw (585 bytes)
+  ok   amm-a-usdc: launch.js checkTerms passes the terms
+amm-a-usdc: launch 5SpdaJVL6ZuENwLr8sdHddEurtVaQfXQT2NeUDUCELbG on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint 3XSDdWT7ggi3Qi1pQwacH4d3KRRmRfhn8nSTWSc1VKhc, launcher 7ige1nfxdefiUKNqPCNUCMUkvz1wLF8D72SEBpPp1iYq, team BLsjnqHMGGw8FRFUp1u1cABWJjFzcph39mRCohgifMYZ, supply 860000000000000, presale 400000000000000, pool 380000000000000, team 80000000000000, protocol 0
+[amm-a-usdc AnnounceUsdc] 3QSdy4VMzJ3JjJCaT1hqYHSPgKvb18fJTJiisrBQwdxRb5fgwDSRQbVjPYgW9BXP6iMSvsfgC5A6DPMXc4zAWZjG (939 bytes)
+  ok   amm-a-usdc: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+[amm-a-usdc close the launcher's empty token account] 5cx6G8M2rvuD55CWZXd13G1ys5eSmsaRBitSkXBxFXguenKDftRcBeoXsqLrddscGxoe5xkhxFHBEir8aHD6Rt8w (303 bytes)
+  waiting for amm-a-usdc window (cluster time 1796977530)
+[amm-a-usdc ContributeUsdc 1000000 from HXSgxA2nmR1oubf3GW61r3B331uLpcX6rqykHgk27pbA] 4A8JDUTqo9EXpaFCMwmqZtwneNMmLbFa5oLqz4y96ERu6opmErtfCCF58jC3GLJiLwjsk9jUS12s8UC8ujAxkC1p (737 bytes)
+[amm-a-usdc ContributeUsdc 1000000 from 4CfTpDzHW2jiu9k4i7fqCHga2zHDJWrZHKdU1fWasZ2F] 5Ko68gyzv2cwjnJmet8g6RvEXvfFSTU9kMr4CZr9YXj65QJKwhC8iCh6cPuhWfZCvt1iSn9XwvycbgWX2mjUGhRk (737 bytes)
+  ok   amm-a-usdc: raised = the contributions (2000000)
+  waiting for amm-a-usdc end (cluster time 1796977572)
+[amm-a-usdc ammPrepare (pool Cv7VP8euQhMbFDkEL2dafVYhibUCZ4FFgGkPKCaAWARm)] 5fFzazozg3qCeexsE1NWxXNU7fHeaJryW5A9awxQqSaHELMSLogkEbPXB2RHHYunR6B5fEeh7o9BdhKKR4Yrkvxq (884 bytes)
+[amm-a-usdc Finalize (third party GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8)] 18W4uESFmcKrU5mQzdyTcBEDsyAvtt78f4g5ZE7YATizGoqL4NpHCaSmhfBZsMckypAF3saMTtpKptChSRCrNZw (632 bytes)
+  used 1000000 USDC base units, fee 50000: treasury +25000 (GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL), buyback +25000 (AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD); pool quote 950000, the venue took 950000; finalizer spent 5000 lamports (fees, venue rent)
+  ok   amm-a-usdc: state FINALIZED, used = min(raised, hard), pool recorded
+  ok   amm-a-usdc: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot (25000 + 25000)
+  finalizer: tx fee 5000, lent 0 (wSOL rent), back 0; the venue took 0 lamports (rent); quote vault A4e3KLkHZ8v7fPugSYf4L4X1veiosMWj8whWAPkhR3q4
+  ok   amm-a-usdc: the finalizer gained nothing beyond the return of its lend: spent = tx fee + the venue's rent and fee, back ≤ lent; the authority and the wSOL account hold nothing (spent 5000)
+  ok   amm-a-usdc: the quote vault paid used, but for the venue's dust (0)
+  pool reserves: 380000000000000 tokens, 950000 USDC base units; presale price 1000000/400000000000000; pool price 950000/380000000000000 (relative difference 0.000e+0)
+  ok   amm-a-usdc: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price
+  ok   amm-a-usdc: the LP is burned (the LP mint's supply 0, the authority's LP account empty) (supply 0)
+  ok   amm-a-usdc: the mint has no mint authority
+[amm-a-usdc ClaimUsdc for HXSgxA2nmR1oubf3GW61r3B331uLpcX6rqykHgk27pbA] 5xV9QmNenfn2y4GMpYezzz2Apo6Rngge3c5cBNCP8aasJ8MMM49WTrEjdZ7Q1kzTHiwKWoAneEcZFbwTXi8AKc1X (551 bytes)
+  ok   amm-a-usdc: claim of 1000000: 200000000000000 tokens and 500000 USDC base units back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 500000)
+[amm-a-usdc ClaimUsdc for 4CfTpDzHW2jiu9k4i7fqCHga2zHDJWrZHKdU1fWasZ2F] hXoSeM1UCN8odaBgpptzUyL6wJ3nMhWETobCaeUGubjF5xHHigvNJ75PyGxBnBYQcxEM6fD9owVMb9bUEWD8Bki (551 bytes)
+  ok   amm-a-usdc: claim of 1000000: 200000000000000 tokens and 500000 USDC base units back (pro rata), receipt closed (its rent to the contributor) (got 200000000000000, back 500000)
+  ok   amm-a-usdc: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: 0 (rounding 0, the rest the venue's dust)
+  waiting for amm-a-usdc part of the vest (cluster time 1796977595)
+[amm-a-usdc TeamClaim] 5WMJjFsQTMSj3nbskUQdhoT69udv2MT91xNAmsBqtwudSgKMb3yan7wnJ23jWcXmrbWkENaasD3GG2UpgFVNgs1V (448 bytes)
+  ok   amm-a-usdc: team claim 22s into the 15768000s vest: 111618467 of 80000000000000 tokens = launch.js vested()
+[sweep 500000 USDC base units from HXSgxA2nmR1oubf3GW61r3B331uLpcX6rqykHgk27pbA] 3wgF5Bvs51MugMG3iG9KagPJmc5dj3naUPMuPegoEEVSMhA5V7QwPAq3rzKayrrW5AKE3sCqHAG77LDcMinKjEmh (350 bytes)
+[sweep HXSgxA2nmR1oubf3GW61r3B331uLpcX6rqykHgk27pbA] 4mG48oqvG4vGEHH3ZBCbWGTAc3p3WSRTNUnkj5ojCMaXn423AxqdB8xW5mh8aKM8NFFdPAtFNhv3cMiC98TpmoN6 (281 bytes)
+[sweep 500000 USDC base units from 4CfTpDzHW2jiu9k4i7fqCHga2zHDJWrZHKdU1fWasZ2F] 3ug5KMwL7Lm8QFZa7CBM6yCVz6vq6Hu7xVR12mmsC2X1JzYRA5scTegCwetKvrowc6A522WVQndJgSLPhp9F5QjG (350 bytes)
+[sweep 4CfTpDzHW2jiu9k4i7fqCHga2zHDJWrZHKdU1fWasZ2F] 5fe3PYCDPyjvQGXoZjq95SgnbFSSTgsxSudQuB3kKMdAypM9dCqqDnm8qiMPmd3i5ZQLPhGvE7E34NRkqroQhf9k (281 bytes)
+
+== amm-usdc: AnnounceUsdc (devnet USDC 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU), then Reclaim during the notice (2026-12-11T08:26:42.462Z)
+[amm-usdc mint BPfcrD6g7JnngH3mmUAYT1Gf2JXSWX71kLSxBQfBENti] 2ywa5ghuQc3mhmJsdBeeGZg2ZqSbrwo6EqpwQXAJqJmemFvPu6DKzGj4N7WgLviuKUn5xggt7Q6Dqe1sk9DWrgYD (585 bytes)
+  ok   amm-usdc: launch.js checkTerms passes the terms
+amm-usdc: launch 5umvWVJX47Fp4xTXyqWDzcedzNLqH1FDDp62jKzz2vUW on 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (amm), mint BPfcrD6g7JnngH3mmUAYT1Gf2JXSWX71kLSxBQfBENti, launcher 2yrFejFx7mk7vj8faLgoeQnvwhhsjT3hMEr2o5HQEdL2, team 2yrFejFx7mk7vj8faLgoeQnvwhhsjT3hMEr2o5HQEdL2, supply 780000000000000, presale 400000000000000, pool 380000000000000, team 0, protocol 0
+[amm-usdc AnnounceUsdc] 5jqzfo7Aq9FLJhFY58kepFdgB59QMviwwtE5HSVi5t4YMKjngkh8sLbY7XJJNUw3kqc66GnjnYVazBLS2fwDRqY7 (907 bytes)
+  ok   amm-usdc: the record is the terms (state 1, caps, times, totals, the vault holds the supply)
+  ok   amm-usdc: quote USDC, quote vault the authority's USDC account
+[amm-usdc Reclaim (notice)] 3yQrA8UUD7TCsLdUFxVK8g6J5XEvW7DAdtznSsxYm17dnbT3BYutcz3DXwn7Wap1yePYLYoeLPAM5ftDes5XAiVd (470 bytes)
+  ok   amm-usdc: RECLAIMED, the supply back to the launcher
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 0.501205612 -> 0.447621212 SOL (refundall=amm:G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165 swap=CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm:40000000 usdcfull-amm usdc-amm: 0.0535844 SOL spent); 0 failed checks
+deployer GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8: 0.447621212 -> 0.447621212 SOL (sweep: 0 SOL spent); 0 failed checks
+
+== v4 deployment (before the runs above), each --final by GS9oLBwq…, checked: Authority: none, the dump's bytes = the build
+cpmm 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP (programData 44ctVeCy…) c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da deploy 2tNvCkHQSFwjhJv8rk5gkVRBS7RywrrR4yG2uqB2QDVyQ5C38VSN2cQx6borG9Pmb5gNP7SjeLSexw2NbBYnZJ9g
+damm EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg (programData WTbsDREV…) 017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c deploy sErUo1yfmb4CmHBxyJQTGUiEmMyejaobfimiiR5LKagVgk69aAJRn9hmePYJcjc7x2jCbpmXukaAZpP2nZRRSa7
+amm  9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J (programData Gw5azyij…) ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c deploy 4cnzsnMJKKKfpsPX1hAMhSasYBK4rimezkk9BuMdAVPQMeNWeKn5g2RbZy2yuThTT7pm4u5qwiJX9aHgyVibwmjf
+Lean AMM copy HahrVLi2… reused; lookup table 9T4ks5mB… reused (altOk). Top-up 1.0 SOL from APZHcFXN… (67583d9Uxfm8E5FZXGni5nXWdtLrnKuS5oKd8JrGnFvmx5z9PkUCeDHxk6CBgKtxN17dqjFZqrR5z6hrrKZz3Pza).
+exec-amm: the AMM devnet build with its treasury set to 2hBNXjjw… (the v3 launch program: executable, loader-v3), deployed
+upgradeable at CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t (add90634…, 32 bytes from the v4 AMM build: the key), a SOL
+launch finalized (nFSaLDE9…): the executable treasury +250,000 lamports, exactly its cut; then the program closed (0.1667 SOL back).
+
+== PASSED (2026-12-11): 259 checks, 0 failed, on the v4 builds: bounds (3 builds); amm, amm=0, cpmm, cpmm=0, damm, damm=0;
+damm-low (1B tokens at 9 decimals, half for the presale, 0.1 SOL: the venue left 0 lamports); refund-amm, refund-cpmm,
+refund-damm; usdcfull-amm (two 1 USDC contributions: each must be at least 1 USDC), usdc-amm; proto-amm, proto-cpmm;
+exec-amm. Stops, none a check: a blockhash the RPC had not seen (retried now; that amm-a launch 9MQVnck… was left
+announced, no contributions), devnet USDC short twice (launches D6o6N6B7… and G8Kw4kvH… refunded in full by refundall),
+and cpmm-proto's first Finalize simulated a second early (7, not now: the Clock sysvar lagged the block time; the
+script now waits 3 s past the end; it was finalized by resume before its deadline). Every test wallet swept.
+Deployer 1.8551 (after the top-up) -> 0.4476 SOL.

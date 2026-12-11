@@ -12,7 +12,7 @@ pub fn run(r: &mut Report, root: &std::path::Path, builds: &[(Venue, Vec<u8>); 3
     claim_mint(r, root, &builds[1].1);
 }
 
-/// Mainnet code: the fee goes to the owner's two addresses as System transfers. The red team's case (one address
+/// Mainnet code: the fee goes to the owner's two addresses as direct lamport moves from the launch. The red team's case (one address
 /// empty, the other a System account with lamports) is now the intended one: each gets exactly its part. An empty
 /// address and a part below the rent-exempt minimum make Finalize fail (the runtime's rent rule), hence DEPLOY.md's
 /// 0.001 SOL in each before the first Finalize; once funded, the same Finalize goes through.

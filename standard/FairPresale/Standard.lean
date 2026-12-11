@@ -52,6 +52,8 @@ def Signed : Prop := s.mem (a + 1) ≠ 0
 def tokenAmount : Nat := word s a 64
 def tokenOwner : Key := keyAt s a 32
 def tokenMint : Key := keyAt s a 0
+/-- What a token account holds; 0 if it is not one yet (under 72 bytes). -/
+def held : Nat := if 72 ≤ dataLen s a then tokenAmount s a else 0
 end
 
 /-- SPL Token (`Tokenkeg…`) and Token-2022 (`TokenzQd…`). -/
@@ -385,7 +387,8 @@ the pool's share offered to the venue — what the venue left of it, at most `so
 destination (F4) — and the protocol's share) or, USDC, `used` but for at most the dust of the pool's share, which
 stays in the quote vault; and the raise reached the pool: the pool the launch records is the venue's (`venue`), and
 its record names (at `vaOff` or `vbOff`) a vault of the quote mint (SOL: the native mint; USDC: the quote vault's)
-that holds the pool's share but for at most `solDust` (SOL) or the dust (USDC). -/
+whose amount rose (from what it held before the step, 0 if it was not a token account yet) by the pool's share but
+for at most `solDust` (SOL) or the dust (USDC). -/
 def F6.Body (venue : Key) (vaOff vbOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
@@ -399,9 +402,10 @@ def F6.Body (venue : Key) (vaOff vbOff : UInt64) (pid : Key) (s s' : SvmState) (
       tokenAmount s q - tokenAmount s' q ≤ used ∧ used - (tokenAmount s q - tokenAmount s' q) ≤ K.dust pq) ∧
     (∃ pl ∈ as, ∃ qv ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧
       (keyAt s' pl vaOff = keyOf s qv ∨ keyAt s' pl vbOff = keyOf s qv) ∧
-      (isSol A s l → tokenMint s' qv = nativeMintId ∧ pq ≤ tokenAmount s' qv + K.solDust) ∧
+      held s qv ≤ tokenAmount s' qv ∧
+      (isSol A s l → tokenMint s' qv = nativeMintId ∧ pq ≤ tokenAmount s' qv - held s qv + K.solDust) ∧
       (¬ isSol A s l → (∃ q ∈ as, keyOf s q = keyAt s l A.quoteVaultAt ∧ tokenMint s' qv = tokenMint s' q) ∧
-        pq ≤ tokenAmount s' qv + K.dust pq))
+        pq ≤ tokenAmount s' qv - held s qv + K.dust pq))
 
 def F6 (venue : Key) (vaOff vbOff : UInt64) : Prop :=
   ∀ pid s s' as, Run P pid s s' as → F6.Body K A venue vaOff vbOff pid s s' as

@@ -19,7 +19,7 @@ Program ids (`PROGRAM_IDS` in launch.js; their keypairs are generated, the progr
 | | Lean AMM build | CPMM build | DAMM v2 build |
 |---|---|---|---|
 | mainnet | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
-| devnet | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` |
+| devnet | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` |
 
 A page lists launches per program id (`getProgramAccounts`, §3).
 
@@ -34,7 +34,7 @@ Addresses each build pins (launch.js `NETS`):
 | CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` |
 | CPMM create-pool fee receiver | `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` | `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` |
 | DAMM v2 / its pool authority / event authority | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` / `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` / `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` | same |
-| Fee destinations, SOL: treasury share, buyback share (System transfers; the buyback one also gets what the venue left of the pool's share, at most 16 lamports) | two addresses the owner controls, each funded with 0.001 SOL before the first Finalize: treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (`scripts/keys.mjs`, the one place they are set; `NETS.mainnet` must equal them: `make web-test`) | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
+| Fee destinations, SOL: treasury share, buyback share (direct lamport moves from the launch account, after the last call: an executable address is paid too; the buyback one also gets what the venue left of the pool's share, at most 16 lamports) | two addresses the owner controls, each funded with 0.001 SOL before the first Finalize: treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (`scripts/keys.mjs`, the one place they are set; `NETS.mainnet` must equal them: `make web-test`) | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
 | Fee destinations, USDC (two token accounts) | none yet: **the mainnet builds take no USDC launch** (`NETS.mainnet.usdcLaunches` false; AnnounceUsdc fails with 9). Turning USDC on needs the two addresses' associated USDC accounts (created) in `scripts/keys.mjs` and its `usdc` flag, then new builds | `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`, `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` |
 
 Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
@@ -253,13 +253,14 @@ What a finalizer sends:
    165 bytes owned by SPL Token + InitializeAccount3(native mint, owner = authority)); CPMM and DAMM v2 lend the
    authority lamports for the venue's rent and pool fee (a System transfer finalizer → authority; launch.js uses 1
    SOL; what is not spent, and the wSOL account's rent, come back in the same instruction); then Finalize. DAMM v2's
-   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`, which raises the price
-   to the highest at which the quote still fits, so that the venue leaves at most a lamport or two: a SOL Finalize is
+   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`: the square-root price at which
+   the whole-range position's quote/token ratio is the offer's, both ends of the range counted, found by bisection,
+   then the largest liquidity that fits; the venue leaves at most a lamport or two, down to the lowest prices: a SOL Finalize is
    refused (12) if the venue leaves more than 16 lamports of the pool's share, and what it leaves goes to the buyback
    address, not the finalizer). If a mainnet fee address was emptied (below its rent-exempt minimum) and its part is
    small, the Finalize fails until someone funds it: a finalizer may put a System transfer of 0.001 SOL to it first.
    Finalize also checks, after its calls, that the pool is the venue's, that its record names the LP mint (Lean AMM,
-   CPMM) and, on the quote side, a vault of the quote mint holding the pool's share (13, 11, 12 otherwise).
+   CPMM) and, on the quote side, a vault of the quote mint whose amount rose by the pool's share (13, 11, 12 otherwise).
    **Send it as a v0 transaction with the cluster's address lookup table** (`ALTS`, its contents `altAddresses(net)`:
    the token programs, System, ATA, Rent, the native mint, USDC, the fee destinations (each address once), the three venues and their
    fixed accounts). Without it a Finalize with a protocol is over 1,232 bytes on CPMM and DAMM v2; with it the largest

@@ -154,14 +154,15 @@ def PoolAt (K : Consts) (venue : Key) (va vb : UInt64) (s s' : SvmState) (as : L
     Prop :=
   ∃ pl ∈ as, ∃ qv ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
     (keyAt s' pl va = FairPresale.keyOf s qv ∨ keyAt s' pl vb = FairPresale.keyOf s qv) ∧
+    held s qv ≤ tokenAmount s' qv ∧
     (isSol adapter s L → tokenMint s' qv = nativeMintId ∧
       poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L)) (FairPresale.word s L adapter.bpsAt)
-        (decide (Declared adapter s L)) ≤ tokenAmount s' qv + K.solDust) ∧
+        (decide (Declared adapter s L)) ≤ tokenAmount s' qv - held s qv + K.solDust) ∧
     (¬ isSol adapter s L → (∃ q ∈ as, FairPresale.keyOf s q = keyAt s L adapter.quoteVaultAt ∧
         tokenMint s' qv = tokenMint s' q) ∧
       poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L)) (FairPresale.word s L adapter.bpsAt)
           (decide (Declared adapter s L)) ≤
-        tokenAmount s' qv + K.dust (poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L))
+        tokenAmount s' qv - held s qv + K.dust (poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L))
           (FairPresale.word s L adapter.bpsAt) (decide (Declared adapter s L))))
 
 theorem FD.eqL {pid : Key} {as : List AccountView} {s s' : SvmState} {L : AccountView} (D : FD pid as s s' L)

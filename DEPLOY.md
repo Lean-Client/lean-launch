@@ -26,12 +26,12 @@ make features test    # first, so that LiteSVM runs with the features both clust
 
 | File | Bytes | sha256 |
 |---|---|---|
-| `build/lean_launch_amm_devnet.so` | 64,320 | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` |
-| `build/lean_launch_cpmm_devnet.so` | 66,376 | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` |
-| `build/lean_launch_damm_devnet.so` | 64,888 | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` |
-| `build/lean_launch_amm.so` (mainnet) | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` |
-| `build/lean_launch_cpmm.so` (mainnet) | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` |
-| `build/lean_launch_damm.so` (mainnet) | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` |
+| `build/lean_launch_amm_devnet.so` | 64,584 | `ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c` |
+| `build/lean_launch_cpmm_devnet.so` | 66,592 | `c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da` |
+| `build/lean_launch_damm_devnet.so` | 65,144 | `017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c` |
+| `build/lean_launch_amm.so` (mainnet) | 58,152 | `7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449` |
+| `build/lean_launch_cpmm.so` (mainnet) | 60,160 | `de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75` |
+| `build/lean_launch_damm.so` (mainnet) | 58,680 | `bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344` |
 | `tests/programs/lean_amm.so` (the Lean AMM build to deploy frozen; = `/home/ubuntu/lean-amm/build/lean_amm.so`) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` |
 
 Check a file before deploying it: `sha256sum <file>` must print the hash above.
@@ -46,9 +46,9 @@ destinations are compiled into the builds (`LeanLaunch/Keys.lean`, written by `s
 |---|---|---|
 | `deployer.json` (fee payer) | `GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8` | not used (the owner's wallet pays) |
 | `lean_amm.json` (the frozen Lean AMM copy) | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
-| `lean_launch_amm.json` (devnet: `v3/lean_launch_amm.json`) | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
-| `lean_launch_cpmm.json` (devnet: `v3/lean_launch_cpmm.json`) | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
-| `lean_launch_damm.json` (devnet: `v3/lean_launch_damm.json`) | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| `lean_launch_amm.json` (devnet: `v4/lean_launch_amm.json`) | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
+| `lean_launch_cpmm.json` (devnet: `v4/lean_launch_cpmm.json`) | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
+| `lean_launch_damm.json` (devnet: `v4/lean_launch_damm.json`) | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
 
 The mainnet fee destinations are not keys of this project: two addresses the owner controls (§4.0), treasury
 `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` and buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (their
@@ -67,12 +67,12 @@ one per kilobyte or so.
 | Program | ELF bytes | Program data | Buffer (returned) | **Stays** | **Needed while it deploys** |
 |---|---|---|---|---|---|
 | frozen Lean AMM copy (each cluster) | 22,408 | 0.0581 | 0.0581 | **0.0586** | **0.1167** |
-| `lean_launch_cpmm_devnet` | 66,376 | 0.1714 | 0.1713 | **0.1718** | **0.3431** |
-| `lean_launch_damm_devnet` | 64,888 | 0.1675 | 0.1675 | **0.1680** | **0.3355** |
-| `lean_launch_amm_devnet` | 64,320 | 0.1661 | 0.1660 | **0.1665** | **0.3325** |
-| `lean_launch_cpmm` (mainnet) | 59,944 | 0.1548 | 0.1548 | **0.1552** | **0.3100** |
-| `lean_launch_damm` (mainnet) | 58,424 | 0.1509 | 0.1509 | **0.1513** | **0.3022** |
-| `lean_launch_amm` (mainnet) | 57,888 | 0.1495 | 0.1495 | **0.1499** | **0.2994** |
+| `lean_launch_cpmm_devnet` | 66,592 | 0.1719 | 0.1719 | **0.1723** | **0.3442** |
+| `lean_launch_damm_devnet` | 65,144 | 0.1682 | 0.1682 | **0.1686** | **0.3368** |
+| `lean_launch_amm_devnet` | 64,584 | 0.1667 | 0.1667 | **0.1672** | **0.3339** |
+| `lean_launch_cpmm` (mainnet) | 60,160 | 0.1554 | 0.1553 | **0.1558** | **0.3111** |
+| `lean_launch_damm` (mainnet) | 58,680 | 0.1515 | 0.1515 | **0.1520** | **0.3035** |
+| `lean_launch_amm` (mainnet) | 58,152 | 0.1502 | 0.1502 | **0.1506** | **0.3008** |
 
 Also: the lookup table 0.0020 SOL (devnet, 19 addresses) / 0.0019 SOL (mainnet, 17); an associated SPL
 token account 0.00075 SOL; a Token-2022 associated account with the immutable-owner extension 0.00077 SOL.
@@ -86,7 +86,7 @@ spends); USDC fees to the associated USDC accounts of the treasury admin
 (`GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`) and of that treasury's authority `Fx5djnXx…`
 (`AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD`). Notice 60 s, finalize window 10 minutes.
 
-**SOL needed:** the programs leave 0.5648 SOL of rent and need **0.7309 SOL** at the worst moment (the last launch
+**SOL needed:** the programs leave 0.5667 SOL of rent and need **0.7334 SOL** at the worst moment (the last launch
 build's buffer on top of everything deployed before it, in the order below); the table and the two USDC accounts
 add 0.0035. **Transfer 0.7600 SOL** to the devnet deployer (a 0.025 SOL margin for fees and retries), and about
 0.8 SOL more for the end-to-end runs (§3.6: each CPMM pool costs its 0.15 SOL fee). (A `--final` program cannot be
@@ -126,12 +126,12 @@ check "$RPC" HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ tests/programs/lean_am
 **3.3 The launch programs**, each `--final`, largest first so that the smallest buffer comes last:
 
 ```sh
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
-check "$RPC" BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD build/lean_launch_cpmm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_damm.json build/lean_launch_damm_devnet.so
-check "$RPC" GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd build/lean_launch_damm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v3/lean_launch_amm.json build/lean_launch_amm_devnet.so
-check "$RPC" 2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg build/lean_launch_amm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
+check "$RPC" 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP build/lean_launch_cpmm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_damm.json build/lean_launch_damm_devnet.so
+check "$RPC" EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg build/lean_launch_damm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_amm.json build/lean_launch_amm_devnet.so
+check "$RPC" 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J build/lean_launch_amm_devnet.so
 ```
 
 If a deploy stops part way: `$SOL program show -u "$RPC" --buffers --keypair $D` lists the buffer; resume with
@@ -172,7 +172,7 @@ tried here.
 ## 4. Mainnet
 
 **Not before:** (a) counsel's review of the product (DESIGN.md §10.1); (b) devnet §3 done (done: devnet.json, the
-third deployment); (c) the owner's approval of the builds below. Nothing in this section has been run: no mainnet
+fourth deployment); (c) the owner's approval of the builds below. Nothing in this section has been run: no mainnet
 transaction has been sent.
 
 **4.0 The fee addresses and the builds (done 2026-12-11).** The owner's two addresses, compiled into the mainnet
@@ -183,8 +183,10 @@ builds (`scripts/keys.mjs` `MAINNET`, `LeanLaunch/Keys.lean`, `tests/keys.json`,
 | treasury (2.5%) | `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` | 0.002 SOL |
 | buyback (2.5%, and a SOL Finalize's venue rounding, at most 16 lamports) | `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` | 0.002 SOL |
 
-Each must hold at least 0.001 SOL before the first Finalize (the fee arrives as a System transfer; an empty address
-receiving less than its rent-exempt minimum, 329,600 lamports, makes the Finalize fail): both do. If the owner ever
+Each must hold at least 0.001 SOL before the first Finalize (the fee arrives as a direct lamport move from the launch account, after
+the last call, so a program deployed at an address does not stop it; but an empty address receiving less than its
+rent-exempt minimum, 329,600 lamports, makes the Finalize fail, and its contributors wait out the finalize window to
+be refunded): both do. If the owner ever
 empties one, fund it again (`$SOL transfer $U --keypair $O --allow-unfunded-recipient <address> 0.001`).
 
 The builds were made and checked with:
@@ -196,17 +198,18 @@ make mainnet test sums check-built proofs web-test web-fixtures   # web-fixtures
 
 | File | Bytes | sha256 |
 |---|---|---|
-| `build/lean_launch_amm.so` | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` |
-| `build/lean_launch_cpmm.so` | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` |
-| `build/lean_launch_damm.so` | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` |
+| `build/lean_launch_amm.so` | 58,152 | `7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449` |
+| `build/lean_launch_cpmm.so` | 60,160 | `de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75` |
+| `build/lean_launch_damm.so` | 58,680 | `bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344` |
 | `tests/programs/lean_amm.so` (the frozen Lean AMM copy; rebuilt from lean-amm 80794fa: the same bytes) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` |
 
-`make test` (1092 passed, 0 failed, with the clusters' features, `tests/features.txt` refreshed: unchanged) runs these
+`make test` (1121 passed, 0 failed, with the clusters' features, `tests/features.txt` as refreshed for eba9d2d) runs these
 very files (each also equal, byte for byte, to its `…_main_test.so`): on each venue a whole SOL launch (Announce;
 four contributions, 152 SOL against a 100 SOL hard cap; Finalize by a stranger as a v0 transaction with the lookup
 table; each claim's tokens and excess back; the team's vesting to its end), refunds by anyone and Reclaim on a missed
 soft cap, a launch past its deadline refunded, a cancel, a protocol handover (Lean AMM and CPMM: the LP to the
-protocol; DAMM v2: the position stays locked, the handover staged), and a USDC launch refused. The fee of each
+protocol; DAMM v2: the position stays locked, the handover staged), a USDC launch refused, and a program deployed
+at a fee address (or both), an address owned by another program, an emptied one: each paid exactly. The fee of each
 Finalize: used 100 SOL, **+2.5 SOL to `5nz2dk…` and +2.5 SOL to `5PHS2H…`**, the venue leaving 0 lamports. USDC
 launches are off on mainnet; turning them on later needs the two addresses' associated USDC accounts in
 `MAINNET.treasuryUsdc` / `.buybackUsdc` with `usdc: true` (and `NETS.mainnet`), and new builds at new program ids.
@@ -227,12 +230,12 @@ Rent `(128 + bytes) × 2,575` lamports, as above:
 | Step | Stays | Needed while it runs |
 |---|---|---|
 | 4.2 frozen Lean AMM copy | 0.0586 | 0.1167 |
-| 4.3 `lean_launch_cpmm` | 0.1552 | 0.3100 |
-| 4.3 `lean_launch_damm` | 0.1513 | 0.3022 |
-| 4.3 `lean_launch_amm` | 0.1499 | 0.2994 |
+| 4.3 `lean_launch_cpmm` | 0.1558 | 0.3111 |
+| 4.3 `lean_launch_damm` | 0.1520 | 0.3035 |
+| 4.3 `lean_launch_amm` | 0.1506 | 0.3008 |
 | 4.4 lookup table (17 addresses: create 0.000474 + extend 0.001401) | 0.0019 | 0.0019 |
 | fees (about 200 write transactions at 5,000 lamports, priority 20,000 µlamports/CU) | under 0.005 | |
-| **In all** | **0.5169 + fees** | **0.6645 at the worst moment** (the last program's buffer on top of all before it) |
+| **In all** | **0.5188 + fees** | **0.6671 at the worst moment** (the last program's buffer on top of all before it) |
 
 The wallet is left with about 4.41 SOL. A deploy that stops part way leaves its buffer (the "needed" minus "stays"
 column) until resumed or closed (below).
@@ -310,9 +313,9 @@ for `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`: at least 0.001 SOL each (0.0
 `T` of §4.4, to be filled after it is created and frozen:
 
 ```js
-    "mainnet-beta": { amm: { program: "3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG", build: "a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0", size: 57888 },
-      cpmm: { program: "AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt", build: "2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa", size: 59944 },
-      damm: { program: "3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx", build: "912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3", size: 58424 },
+    "mainnet-beta": { amm: { program: "3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG", build: "7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449", size: 58152 },
+      cpmm: { program: "AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt", build: "de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75", size: 60160 },
+      damm: { program: "3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx", build: "bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344", size: 58680 },
       alt: "<T: the frozen mainnet lookup table, §4.4>" },
 ```
 

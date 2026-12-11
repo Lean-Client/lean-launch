@@ -233,6 +233,28 @@ Gaps that want a treasury change, proposed here and not built:
 - **Small.** The window opens within 30 days of Announce and lasts at most 30 days. DAMM v2 fees on the locked
   position are left as they are: they accrue and are never claimed (README).
 
+### A.9 The third review's findings (2026-12-11) and what changed
+
+- **Blocking: a fee address could brick Finalize.** A SOL Finalize paid the two fee shares by System transfers from
+  the authority. Agave does not write back to the caller the lamports of an executable account a call credited, so
+  if anyone holding a fee key deployed a program at that address, `finalizeEnd`'s measurement read the old balance
+  and every SOL Finalize failed for ever (`E.moved`). Now both shares, and the buyback's share of what the venue
+  left (`left`, sent back from the authority to the launch by one System transfer when not 0), are **direct lamport
+  moves from the launch account, after the last call**, like the protocol's share; crediting an account the program
+  does not own, even an executable one, is allowed and read correctly. The amounts are unchanged. The rent rule
+  still applies: an empty address and a share below its rent-exempt minimum fail the Finalize (refunds open after
+  the finalize window), hence the 0.001 SOL in each (DEPLOY.md §4.0). Tests: each venue's mainnet build with the
+  treasury, or both addresses, executable (paid exactly), owned by another program, or emptied; on devnet, a build
+  whose treasury is a deployed program.
+- **F6 literal.** Finalize reads the pool's quote vault with `heldOr0` before the venue's call and checks its
+  increase, not its balance; F6 says the vault's amount rose (from `held`, 0 if not yet a token account) by the
+  pool's share but for the slack.
+- **`dammLiquidity`** (web/launch.js and the tests) ignored the range's lower bound and failed at low prices (1B
+  tokens at 9 decimals, half for the presale, 0.1 SOL): it now bisects the square-root price so that the position's
+  B/A ratio is the offer's with both ends counted, then takes the largest liquidity that fits.
+- The review's other tests (the LP handed to a wrong account, extra lamports in the wSOL source, DAMM v2 at extreme
+  ratios) pass unchanged and are in the suite (`tests/src/redteam3.rs`).
+
 ## 0. Summary
 
 A launch is **announced** with every parameter fixed. After a **notice period** of at least `NOTICE` slots, a

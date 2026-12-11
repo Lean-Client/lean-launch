@@ -16,10 +16,10 @@ period (one day on mainnet builds), anyone can contribute **SOL or USDC** during
 There is no admin, no pause, no parameter setter, and no instruction that moves the raise or the LP otherwise.
 The vaults stay held by the launch's authority (an address only the program can sign for, by the runtime's rule),
 with no delegate and no close authority, checked before and after every call. DESIGN.md is the design; its §A says what the build changed, what
-the owner decided, and what the red team found (§A.7).
+the owner decided, and what the reviews found (§A.7, §A.8, §A.9).
 
-**Mainnet:** the 5% fee goes to two addresses the owner controls (2.5% each, as System transfers; the buyback one
-also gets a SOL Finalize's venue rounding, at most 16 lamports): treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`,
+**Mainnet:** the 5% fee goes to two addresses the owner controls (2.5% each, as direct lamport moves from the launch
+account; the buyback one also gets a SOL Finalize's venue rounding, at most 16 lamports): treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`,
 buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`. They are set in one place, `scripts/keys.mjs`, and compiled
 into the mainnet builds. Each must hold 0.001 SOL before the first Finalize (DEPLOY.md §4.0; each holds 0.002). The mainnet builds take **SOL launches
 only** for now; turning USDC on needs only the two addresses' USDC accounts. Devnet takes both.
@@ -53,7 +53,7 @@ are the same source; the devnet one has a 60-second notice, a 10-minute finalize
 make            # the devnet builds and the LiteSVM-only ones
 make mainnet    # the mainnet builds (refused while the fee addresses are placeholders)
 make venues     # dump Raydium CPMM and Meteora DAMM v2 from mainnet into tests/fixtures/ (HELIUS_RPC_URL; not committed)
-make test       # LiteSVM: 1092 checks (build/test.log)
+make test       # LiteSVM: 1121 checks (build/test.log)
 make check-built  # the .so are build/SHA256SUMS, the proven source rebuilt byte for byte, and the ones tested
 make web-test   # web/launch.js against the LiteSVM fixtures
 make proofs     # the standard and the program's theorems, and what each rests on
@@ -68,7 +68,7 @@ argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
 
 `tests/` (Rust, LiteSVM 0.18 = Agave 4.3, with the runtime features active on devnet and mainnet: `tests/features.txt`,
 `make features`) runs the builds against the real SPL Token, Token-2022 and associated token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
-**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1092 checks, among them:
+**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1121 checks, among them:
 
 - every instruction and its refusals, for SOL and USDC (a USDC mint with a freeze authority: a frozen contributor
   account is refused and the refund goes to another account of the contributor's; a frozen quote vault stops refunds
@@ -126,9 +126,9 @@ standard, not the adapter.
 | F1 | Announced with notice; no step changes a parameter byte | proven |
 | F2 | Frozen, this build | a chain fact (no Lean statement) |
 | F3 | Every claim pays the one-price formula, exactly, into accounts of the contributor's of the launch's mint (USDC back: of the quote vault's mint) | proven |
-| F4 | The fee is exactly ⌊used/20⌋, split ⌊⌋/2 and the rest; SOL: the buyback address also gets what the venue left of the pool's share, at most 16 lamports | proven |
+| F4 | The fee is exactly ⌊used/20⌋, split ⌊⌋/2 and the rest; SOL: the buyback address also gets what the venue left of the pool's share, at most 16 lamports (paid by direct lamport moves from the launch account after the last call, so an executable fee address is paid too) | proven |
 | F5, T1 | The whole supply in a vault held by an account that did not sign, no delegate, no close authority; the table disclosed and summing to it, team ≤ 10%, mint modes, the derived destination | proven |
-| F6 | The vault and the purse paid the pool's share (tokens within the dust; SOL exactly `used`); and the raise reached the pool: the recorded pool is the venue's, and its record names a vault of the quote mint holding the pool's share but for 16 lamports (USDC: the dust) | proven |
+| F6 | The vault and the purse paid the pool's share (tokens within the dust; SOL exactly `used`); and the raise reached the pool: the recorded pool is the venue's, and its record names a vault of the quote mint whose amount rose by the pool's share but for 16 lamports (USDC: the dust) | proven |
 | F7 | The LP burned, its mint's supply 0, that mint the one the recorded pool's record names, the pool the venue's (Lean AMM, CPMM) / the position locked, of the recorded pool, the venue's (DAMM v2); the LP account or the NFT held by the vault's holder | proven |
 | F8a, F8b, F8f | The purse covers what is owed, step by step; receipts and counters move together; Finalize on covering counters | proven |
 | F8r | A SOL refund of a refundable launch goes through, whoever sends it (hypotheses: the launch holds the amount, its counters cover it, its open-receipt count is at least 1: that the count matches the open receipts is an invariant over sequences, not proven) | proven |
@@ -190,13 +190,13 @@ owner's approval to deploy (DEPLOY.md §4); nothing is on mainnet yet.
 
 | File | Bytes | sha256 | Program id |
 |---|---|---|---|
-| `build/lean_launch_amm.so` (mainnet) | 57,888 | `a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
-| `build/lean_launch_cpmm.so` (mainnet) | 59,944 | `2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
-| `build/lean_launch_damm.so` (mainnet) | 58,424 | `912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| `build/lean_launch_amm.so` (mainnet) | 58,152 | `7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
+| `build/lean_launch_cpmm.so` (mainnet) | 60,160 | `de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
+| `build/lean_launch_damm.so` (mainnet) | 58,680 | `bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
 | `tests/programs/lean_amm.so` (the frozen Lean AMM copy, mainnet) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
-| `build/lean_launch_amm_devnet.so` | 64,320 | `b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85` | `2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg` |
-| `build/lean_launch_cpmm_devnet.so` | 66,376 | `5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915` | `BrshD1zxda84WwEufn99r9z4JqvEazM9ngfy4cJYTvWD` |
-| `build/lean_launch_damm_devnet.so` | 64,888 | `1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5` | `GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd` |
+| `build/lean_launch_amm_devnet.so` | 64,584 | `ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c` | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` |
+| `build/lean_launch_cpmm_devnet.so` | 66,592 | `c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da` | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` |
+| `build/lean_launch_damm_devnet.so` | 65,144 | `017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c` | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` |
 
 `make check-built` checks that these are the source's, the ones in `build/SHA256SUMS`, and the ones the last `make test`
 ran.
@@ -207,6 +207,6 @@ DEPLOY.md has the steps and the SOL each needs. Devnet (done): fund the generate
 AMM copy and the three launch programs `--final`, make and freeze the lookup table, make the two USDC fee accounts,
 run launches through the page. Mainnet, in addition: counsel's review (DESIGN.md §10.1) and the owner's approval;
 the fee addresses are in, the builds made, recorded and tested, each address funded (0.002 SOL); all from the owner's
-wallet: about 0.5169 SOL stays (four programs and the lookup table), 0.6645 SOL at the worst moment, plus under
+wallet: about 0.5188 SOL stays (four programs and the lookup table), 0.6671 SOL at the worst moment, plus under
 0.005 SOL of fees.
 DAMM v2's position handover and loader-v4 protocols are staged (DESIGN.md §A.4).

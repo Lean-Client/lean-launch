@@ -126,6 +126,17 @@ for (const [quote, proto] of [[0, false], [1, false], [0, true], [1, true]]) {
   const n = txSize(Keypair.generate().publicKey, r.instructions, [alt]);
   check(`ammPrepare (${quote ? 'USDC' : 'SOL'}${proto ? ', LP handed over' : ''}): ${n} bytes with the lookup table, within 1232`, n <= 1232);
 }
+// dammLiquidity at extreme prices (as tests/src/redteam3.rs runs them on the program): what it puts in fits, and leaves
+// at most 16 lamports of the quote and the dust (1/100,000) of the tokens
+{
+  const SMIN = 4295048016n, SMAX = 79226673521066979257578248091n, cd = (a, b) => (a + b - 1n) / b;
+  for (const [tp, raise] of [[10n ** 6n, 500n * 10n ** 9n], [9n * 10n ** 18n, 10n ** 7n], [10n ** 6n, 10n ** 7n], [9n * 10n ** 18n, 500n * 10n ** 9n], [5n * 10n ** 17n, 10n ** 8n]]) {
+    const xa = tp * 19n / 20n, xb = raise - raise / 20n, { liquidity: l, sqrtPrice: sp } = L.dammLiquidity(xa, xb);
+    const ua = cd(l * (SMAX - sp), sp * SMAX), ub = cd(l * (sp - SMIN), 1n << 128n);
+    check(`dammLiquidity: presale ${tp} units, raise ${raise} lamports: fits, at most 16 lamports and the dust of the tokens left (${xb - ub}, ${xa - ua})`,
+      l < 1n << 128n && ua <= xa && ub <= xb && xb - ub <= 16n && xa - ua <= xa / 100000n);
+  }
+}
 console.log('largest Finalize transactions (bytes, with the table):', JSON.stringify(sizes));
 for (const t of NAMES) check(`the fixtures exercise ${t}`, Object.keys(seen).some((x) => x.includes(` ${t}`)));
 check('the fixtures exercise a Finalize with a protocol on every venue', ['Amm', 'Cpmm', 'Damm'].every((v) => seen[`${v} Finalize (protocol)`]));

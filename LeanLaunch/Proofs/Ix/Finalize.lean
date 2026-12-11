@@ -117,9 +117,9 @@ theorem lp_parts (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool fee
 theorem pool_part {net : Net} (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool feeKind pidp s o t)
     {x y : AccountView} {va vb : UInt64} (hx : x ∈ as) (hy : y ∈ as) (hpool : pool ∈ as) (hvp : a.venueProg ∈ as)
     (hqs : a.quoteSrc ∈ as) (poolK : keyAt s' a.launch adapter.poolAt = FairPresale.keyOf s pool)
-    (kv : FairPresale.keyOf s a.venueProg = keyBytes net.venueProg) (F : PoolFacts a pool x y va vb o.quote s') :
+    (kv : FairPresale.keyOf s a.venueProg = keyBytes net.venueProg) (F : PoolFacts a pool x y va vb o.quote s s') :
     PoolAt (consts net) (keyBytes net.venueProg) va vb s s' as a.launch := by
-  obtain ⟨qv, hqv, f1, f2, f3, f4⟩ := F
+  obtain ⟨qv, hqv, f1, f2, f0, f3, f4⟩ := F
   have mq : qv ∈ as := by rcases hqv with rfl | rfl <;> assumption
   have qs : s'.readU8 (a.launch.dataPtr + lQuote) = s.readU8 (a.launch.dataPtr + lQuote) :=
     D.kdL.byte (o := 9) (by nwt)
@@ -130,7 +130,7 @@ theorem pool_part {net : Net} (D : FD pid as s s' a.launch) (B : BeginOut pid as
   rw [decB, used_toNat] at pq
   replace pq : o.quote.toNat = poolQuote (usedOf (raisedOf adapter s a.launch) (hardOf adapter s a.launch))
       (FairPresale.word s a.launch adapter.bpsAt) (decide (Declared adapter s a.launch)) := pq
-  refine ⟨pool, hpool, qv, mq, poolK.symm, f1.trans ((D.keyOf hvp).trans kv), ?_, fun hs => ?_, fun hs => ?_⟩
+  refine ⟨pool, hpool, qv, mq, poolK.symm, f1.trans ((D.keyOf hvp).trans kv), ?_, f0, fun hs => ?_, fun hs => ?_⟩
   · rcases f2 with e | e
     · exact Or.inl (e.symm.trans (D.keyOf mq))
     · exact Or.inr (e.symm.trans (D.keyOf mq))

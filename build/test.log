@@ -1,19 +1,19 @@
-build/lean_launch_amm_test.so sha256 11c2690f2ff33087ce9f410d9902cb0daa3b6ee413c882d82e69a7c8b5fb2d63
-build/lean_launch_cpmm_test.so sha256 2a361e649259e557ea859dbd3c89f9bc6e77d31b04ec60d64b0d9906015b78bd
-build/lean_launch_damm_test.so sha256 b657d5d05e8d9615862df5d2543642dd0ee2ed297dc27043ad289b32211acbc2
-build/lean_launch_amm_main_test.so sha256 a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0
-build/lean_launch_cpmm_main_test.so sha256 2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa
-build/lean_launch_damm_main_test.so sha256 912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3
-build/lean_launch_amm.so sha256 a4b4e61ca460d81db0bcc27b95aa2269f6e3ea64184a3ee16cc1012f63c658a0
-build/lean_launch_cpmm.so sha256 2212482699797212b2901b4b5c502bce7cecc73fde1ab8934addb6f84c589ffa
-build/lean_launch_damm.so sha256 912ffca6cd28f00fd2900456c76df11276821b3bd40d4554a9070ce3dd7ac9a3
+build/lean_launch_amm_test.so sha256 738b0b5ac748e288640683ae6616231d5220994e365d93be02b5f7662e48887f
+build/lean_launch_cpmm_test.so sha256 c5f85780aa2381602052b63dcd12ba07c74870a9b43f59d35e5699579277aeb3
+build/lean_launch_damm_test.so sha256 b4a9887365583fea92f21e2a3989a108a9efcd7ddd4948653993fdbf4247f883
+build/lean_launch_amm_main_test.so sha256 7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449
+build/lean_launch_cpmm_main_test.so sha256 de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75
+build/lean_launch_damm_main_test.so sha256 bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344
+build/lean_launch_amm.so sha256 7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449
+build/lean_launch_cpmm.so sha256 de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75
+build/lean_launch_damm.so sha256 bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344
 ok    Amm: the mainnet build is the main_test build, byte for byte
 ok    Cpmm: the mainnet build is the main_test build, byte for byte
 ok    Damm: the mainnet build is the main_test build, byte for byte
 the mainnet builds' fee addresses: treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8
-lean_launch_Amm.so: 57888 bytes
-lean_launch_Cpmm.so: 59944 bytes
-lean_launch_Damm.so: 58424 bytes
+lean_launch_Amm.so: 58152 bytes
+lean_launch_Cpmm.so: 60160 bytes
+lean_launch_Damm.so: 58680 bytes
 
 == RED TEAM: DAMM v2 pool squatted single-sided before Finalize
      squat: Some("InstructionError(2, Custom(1))")
@@ -86,6 +86,56 @@ ok    USDC: a claim's tokens to an account of the contributor's of another mint
 ok    USDC: a claim's quote back to an account of the contributor's that is not USDC
 ok    USDC: the claim to the right accounts
 
+== RED TEAM 3: LP handover on Amm (mainnet build)
+      -> Err("InstructionError(2, Custom(19))")
+ok    Amm: LP handed to the finalizer's own LP account: refused
+      -> Err("InstructionError(2, ExternalAccountDataModified)")
+ok    Amm: LP handed to a look-alike account (System-owned) with the destination as owner: refused
+      -> Err("InstructionError(2, InvalidAccountData)")
+ok    Amm: LP handed to an account that does not exist (heldOr0 gives 0): refused
+
+== RED TEAM 3: LP handover on Cpmm (mainnet build)
+      -> Err("InstructionError(3, InvalidSeeds)")
+ok    Cpmm: LP handed to the finalizer's own LP account: refused
+      -> Err("InstructionError(3, InvalidSeeds)")
+ok    Cpmm: LP handed to a look-alike account (System-owned) with the destination as owner: refused
+      -> Err("InstructionError(3, InvalidSeeds)")
+ok    Cpmm: LP handed to an account that does not exist (heldOr0 gives 0): refused
+ok    Cpmm: a stranger pre-funding the destination's LP ATA does not stop Finalize
+
+== RED TEAM 3: extra lamports in the wSOL source
+      -> Err("InstructionError(3, Custom(12))")
+ok    Cpmm: 1,000 extra lamports in the wSOL source: refused (more than 16 left)
+
+== RED TEAM 3: fee address states (Amm, mainnet build)
+ok    Amm: treasury is an executable loader-v3 program account: Finalize pays each exactly
+ok    Amm: both are executable loader-v3 program accounts: Finalize pays each exactly
+ok    Amm: treasury is owned by another program, with data: Finalize pays each exactly
+ok    Amm: treasury emptied, raise 1 SOL: Finalize pays each exactly
+
+== RED TEAM 3: fee address states (Cpmm, mainnet build)
+ok    Cpmm: treasury is an executable loader-v3 program account: Finalize pays each exactly
+ok    Cpmm: both are executable loader-v3 program accounts: Finalize pays each exactly
+ok    Cpmm: treasury is owned by another program, with data: Finalize pays each exactly
+ok    Cpmm: treasury emptied, raise 1 SOL: Finalize pays each exactly
+
+== RED TEAM 3: fee address states (Damm, mainnet build)
+ok    Damm: treasury is an executable loader-v3 program account: Finalize pays each exactly
+ok    Damm: both are executable loader-v3 program accounts: Finalize pays each exactly
+ok    Damm: treasury is owned by another program, with data: Finalize pays each exactly
+ok    Damm: treasury emptied, raise 1 SOL: Finalize pays each exactly
+
+== RED TEAM 3: an empty fee address and a tiny raise
+ok    mainnet Cpmm: an empty treasury address, 0.01 SOL raised: Finalize fails (the rent rule)
+ok    mainnet Cpmm: and a refund before the finalize window is over
+ok    mainnet Cpmm: then, the window over, the refund
+ok    mainnet Cpmm: the whole contribution back, and the receipt's rent
+ok    Damm: Finalize, presale 1000000 units, raise 500000000000 lamports
+ok    Damm: Finalize, presale 9000000000000000000 units, raise 10000000 lamports
+ok    Damm: Finalize, presale 1000000 units, raise 10000000 lamports
+ok    Damm: Finalize, presale 9000000000000000000 units, raise 500000000000 lamports
+ok    Damm: Finalize, presale 500000000000000000 units, raise 100000000 lamports
+
 == Announce
 ok    SOL: Announce of a launch whose parameters pass
 ok    SOL: the vault holds the whole supply, the launcher nothing
@@ -131,7 +181,7 @@ ok    Announce refuses an empty entry with an amount
 ok    Announce accepts the same supply split over entries in any order (two presale entries add up)
 ok    the record holds the table as given, and the totals by kind
 ok    Announce refuses a pool share under 95% with no protocol
-build/lean_launch_cpmm_devnet.so sha256 5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915
+build/lean_launch_cpmm_devnet.so sha256 c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da
 
 == The devnet build: the same program with a minute's notice
 ok    devnet: Announce with sixty seconds of notice
@@ -140,14 +190,14 @@ ok    devnet: fifty-nine seconds are refused
 ok    mainnet: sixty seconds of notice are refused
 
 == What checking a protocol's bytes costs (Finalize, SOL; the largest protocol a launch pins, 1 MiB, on every venue)
-ok    Amm: Finalize with a protocol of 0 KB: 17903 compute units (0 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 50 KB: 44882 compute units (26979 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 100 KB: 69882 compute units (51979 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 200 KB: 119882 compute units (101979 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 300 KB: 169882 compute units (151979 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Amm: Finalize with a protocol of 1048 KB: 544170 compute units (526267 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Cpmm: Finalize with a protocol of 1048 KB: 621659 compute units (603756 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Damm: Finalize with a protocol of 1048 KB: 639593 compute units (621690 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 0 KB: 15367 compute units (0 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 50 KB: 42347 compute units (26980 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 100 KB: 67347 compute units (51980 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 200 KB: 117347 compute units (101980 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 300 KB: 167347 compute units (151980 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 1048 KB: 541635 compute units (526268 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 634120 compute units (618753 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Damm: Finalize with a protocol of 1048 KB: 641553 compute units (626186 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
 ok    SOL: a contribution before the window opens
@@ -610,7 +660,7 @@ ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and 
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
 ok    Damm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm SOL: the pool opens at the presale price (ratio 1.000000015)
+ok    Damm SOL: the pool opens at the presale price (ratio 1.000000000)
 ok    Damm SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -665,7 +715,7 @@ ok    Damm USDC: the purse kept exactly the excess above the hard cap (USDC: and
 ok    Damm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm USDC: the record names the pool
 ok    Damm USDC: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm USDC: the pool opens at the presale price (ratio 1.000000466)
+ok    Damm USDC: the pool opens at the presale price (ratio 1.000000000)
 ok    Damm USDC: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm USDC: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm USDC: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -1002,7 +1052,7 @@ ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and 
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
 ok    Damm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm SOL: the pool opens at the presale price (ratio 1.000000015)
+ok    Damm SOL: the pool opens at the presale price (ratio 1.000000000)
 ok    Damm SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -1096,7 +1146,7 @@ ok    Damm SOL protocol: Announce refuses an upgradeable protocol
 ok    Damm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Damm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
 ok    Damm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
-build/lean_launch_amm_devnet.so sha256 b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85
+build/lean_launch_amm_devnet.so sha256 ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c
 
 == A launch on Amm devnet SOL
 ok    Amm devnet SOL: Finalize before the window closes
@@ -1153,7 +1203,7 @@ ok    Amm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len�
 ok    Amm devnet SOL: team claim at +30000000 s
 ok    Amm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm devnet SOL: the team got exactly t_team
-build/lean_launch_damm_devnet.so sha256 1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5
+build/lean_launch_damm_devnet.so sha256 017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c
 
 == A launch on Damm devnet SOL
 ok    Damm devnet SOL: Finalize before the window closes
@@ -1168,7 +1218,7 @@ ok    Damm devnet SOL: the purse kept exactly the excess above the hard cap (USD
 ok    Damm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm devnet SOL: the record names the pool
 ok    Damm devnet SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm devnet SOL: the pool opens at the presale price (ratio 1.000000015)
+ok    Damm devnet SOL: the pool opens at the presale price (ratio 1.000000000)
 ok    Damm devnet SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm devnet SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm devnet SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -1215,4 +1265,4 @@ ok    Damm devnet SOL: the team got exactly t_team
 ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
 ok    random run: it reached every instruction
 
-1092 passed, 0 failed
+1121 passed, 0 failed

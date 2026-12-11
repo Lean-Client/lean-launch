@@ -24,7 +24,7 @@ addresses (USDC, the venue's ids, the fee destinations).
 web/INTERFACE.md has every byte: the launch (600 bytes: its terms at 8–256, its counters at 256–352, its allocation
 table and protocol at 352–600; the offsets are the `l…` constants below), the receipt (80 bytes: launch, contributor,
 amount), and the 11 instructions with their data and accounts (tag = first byte; every account distinct but a token
-program's slot that repeats the token's program):
+program's slot that repeats the token's program, and Announce's team recipient, which may be the launcher):
 
     0 AnnounceSol (196 bytes)  1 AnnounceUsdc  2 ContributeSol  3 ContributeUsdc  4 Finalize (`finalizeRun`)
     5 ClaimSol  6 ClaimUsdc  7 RefundSol  8 RefundUsdc  9 Reclaim  10 TeamClaim

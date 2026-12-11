@@ -184,6 +184,12 @@ immutable-owner extension alone: a Token-2022 ATA), empty, not frozen, no delega
 launcher's token account must be owned by the launcher and hold the whole supply (all of it moves to the vault). The
 authority must not sign.
 
+The team recipient is any account: with no team share a page may name the System program's address (no account is
+needed for it: nothing is ever paid; what this site does) or the launcher. The table must equal the supply exactly,
+and `t_pool = ⌊t_presale · poolBps / 10000⌋`: when the supply does not split exactly, the leftover base unit goes to
+the protocol's allocation, or, without a protocol, the Announce transaction first burns that unit (SPL `Burn` by the
+launcher) so that the table equals the supply. The rounding dust of claims stays in the vault for ever.
+
 Typical transaction (launcher pays): SystemProgram.createAccount(launch, 600 bytes, owner program) · ATA create
 (authority, mint) · [USDC: ATA create (authority, USDC)] · Announce. Signers: launcher, the launch keypair.
 

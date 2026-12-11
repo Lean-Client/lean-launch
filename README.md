@@ -45,7 +45,7 @@ are the same source; the devnet one has a 60-second notice, a 10-minute finalize
 ```
 make            # the six builds and the three test builds
 make venues     # dump Raydium CPMM and Meteora DAMM v2 from mainnet into tests/fixtures/ (not committed)
-make test       # LiteSVM: 740 checks (build/test.log)
+make test       # LiteSVM: 976 checks (build/test.log)
 make check-built  # the .so are build/SHA256SUMS, the proven source rebuilt byte for byte, and the ones tested
 make web-test   # web/launch.js against the LiteSVM fixtures
 make proofs     # the standard and the program's theorems, and what each rests on
@@ -60,7 +60,7 @@ argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
 
 `tests/` (Rust, LiteSVM 0.18 = Agave 4.3) runs the builds against the real SPL Token, Token-2022 and associated
 token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
-**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 740 checks, among them:
+**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 976 checks, among them:
 
 - every instruction and its refusals, for SOL and USDC (a USDC mint with a freeze authority: a frozen contributor
   account is refused and the refund goes to another account of the contributor's; a frozen quote vault stops refunds
@@ -68,6 +68,7 @@ token account programs, the Lean AMM build (c4f6e7e8, at the address of its froz
 - pro rata above the hard cap: each claim is exactly `⌊a·t_presale/raised⌋` tokens and `⌊a·(raised−used)/raised⌋`
   back, the same price for everyone, the leftovers below one unit per receipt;
 - the soft cap missed and the deadline passed: refunds by anyone, exact; Reclaim and cancel;
+- every Finalize sent as a v0 transaction with the cluster's frozen lookup table (728 to 980 bytes);
 - Finalize on each venue: the pool opens at the presale price (ratio 1.000000000 on the Lean AMM and CPMM,
   0.9999999 on DAMM v2), the fee is exactly ⌊used/20⌋ split 2.5/2.5, the LP burned or the position locked, the dust
   within one part in 100,000, a second Finalize and a refund after it refused;
@@ -107,30 +108,31 @@ standard, not the adapter.
 | F4 | The fee is exactly ⌊used/20⌋, split ⌊⌋/2 and the rest | proven |
 | F5, T1 | The whole supply in a sealed vault, the table disclosed and summing to it, team ≤ 10%, mint modes, the derived destination | proven |
 | F6 | The raise to the pool, within the dust | proven |
-| F7 | The LP burned, its mint's supply 0 (Lean AMM, CPMM) / the position locked (DAMM v2); the LP account or the NFT held by the vault's holder | PROOF_F |
+| F7 | The LP burned, its mint's supply 0 (Lean AMM, CPMM) / the position locked (DAMM v2); the LP account or the NFT held by the vault's holder | proven |
 | F8a, F8b, F8f | The purse covers what is owed, step by step; receipts and counters move together; Finalize on covering counters | proven |
 | F8r | A SOL refund always goes through | proven |
 | F9 | Finalize is anyone's (liveness under the venues' liveness) | stated in DESIGN.md, **not proven** |
 | F10 | The launcher's powers: Reclaim only, before the window or when refundable | proven |
-| F11, C1 | Custody: the vaults held by the launch's authority, no delegate, no close authority, after every step on the launch | PROOF_C1 |
+| F11, C1 | Custody: the vaults held by the launch's authority, no delegate, no close authority, after every step on the launch | proven |
 | F12, T2 | The team's schedule | proven |
-| H1 | The handover only to the pinned, frozen (upgradeable-loader) program of the pinned bytes; the LP handed over is its mint's whole supply | PROOF_F |
+| H1 | The handover only to the pinned, frozen (upgradeable-loader) program of the pinned bytes; the LP handed over is its mint's whole supply | proven |
 | H2 | Nothing leaves the vault before Finalize but as the slots say | proven |
 
 `dispatch_all` (LeanLaunch/Proofs/Slots.lean) shows that every run of the program is one of its instructions on
-its accounts; each instruction's theorem is in `LeanLaunch/Proofs/Ix/` (Finalize: `finalize_all`, on each venue,
-with and without a protocol). **Witnesses** (`Witness.lean`, `WitnessFin.lean`): Agave's rule as a handler that
-meets `OwnedKept`; a RefundSol run of the CPMM mainnet build evaluated by Lean's kernel on a machine laid out as the
-runtime does; and on such a machine (18 entries, a USDC launch with a frozen loader-v2 protocol of pinned bytes)
-`finalizeBegin` evaluated by the kernel: every check of a Finalize before its calls passes, the hash of the
-protocol's bytes among them, and what it finds is the `BeginOut` the Finalize slots rest on. So the slots are not
-statements about nothing. `make proofs` prints what each theorem rests
-on: Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`) where a slot is proven.
+its accounts; each instruction's theorem is in `LeanLaunch/Proofs/Ix/` (11 of them; Finalize: `finalize_all`, on each
+venue, with and without a protocol). 16 slot theorems (`f1` … `f12`, `f7burn`, `f7lock`, `f8r`, `h1`, `h2`, `c1`).
+C1 reads: every step on a launch that changes its vault or its quote vault leaves it held by the same account, with
+no delegate and no close authority (and Announce leaves both so, held by an account that did not sign); it is stated
+of the accounts that are not the program's and of steps that change the launch's record. **Witness**
+(`Witness.lean`): Agave's rule as a handler that meets `OwnedKept`; a RefundSol run of the CPMM mainnet build
+evaluated by Lean's kernel on a machine laid out as the runtime does: so the slots are not statements about nothing.
+`make proofs` prints what each theorem rests on: Lean's three standard axioms (`propext`, `Classical.choice`,
+`Quot.sound`), for every one.
 
 **Not proven:** the compiled bytes against this source (the bytecode refinement; too heavy for this box); the
 account walk in the entrypoint (the slots start from parsed accounts; it is tested); liveness beyond SOL refunds
-(F9; USDC refunds and claims succeed in the tests); a whole Finalize evaluated in the kernel (its venue call would
-need a model of the venue; the witness stops before the calls).
+(F9; USDC refunds and claims succeed in the tests); a Finalize evaluated in the kernel (a witness of its checks on an
+18-entry machine did not fit this box's 32 GB build cap, and its venue call would need a model of the venue).
 
 ## What is not covered
 
@@ -153,10 +155,26 @@ need a model of the venue; the witness stops before the calls).
 figures; one dependency, @solana/web3.js 1.x), checked against the LiteSVM run (`make web-test`). Every Finalize is
 sent with the cluster's frozen address lookup table; the Lean AMM's pool is opened by a transaction before it.
 
+## Builds deployed
+
+| File | sha256 |
+|---|---|
+| `build/lean_launch_amm.so` | `aabed42af412a64f97df66c256e985ba00e2390174a7cd03a4e736429e10f0b2` |
+| `build/lean_launch_cpmm.so` | `aedca28bf389bfad8ca0345e6305cf2cd73e956269e2040ee47038f5d4805d31` |
+| `build/lean_launch_damm.so` | `093010c2875dd24010a86753508cd89912cf893c3922f56507feb1b10471d339` |
+| `build/lean_launch_amm_devnet.so` | `c638cb49634e31d986e0dcfc75f542ea06ce665f8588409c9cf220795c94335d` |
+| `build/lean_launch_cpmm_devnet.so` | `defb76c889a70dd24ce8f86db08220dcdb92e1681f8e02f814e13776da63136f` |
+| `build/lean_launch_damm_devnet.so` | `48b354d5592a5bc0a3058bad8002a76063858d6f9b6276874005607e5909b31b` |
+
+`make check-built` checks that these are the source's, the ones in `build/SHA256SUMS`, and the ones the last `make test`
+ran.
+
 ## Before devnet, before mainnet
 
-DEPLOY.md has the steps and the costs. Devnet: fund the generated deployer, deploy the four programs frozen, make
-and freeze the lookup table, run launches through the page. Mainnet, in addition: counsel's review (DESIGN.md
-§10.1), and the four mainnet fee destinations decided (they are placeholders: lean-proofs has no mainnet treasury
-yet), then rebuild, test and deploy from the owner's wallet (which needs about 0.63 SOL more for all four programs).
+DEPLOY.md has the steps and the SOL each needs. Devnet: fund the generated deployer (1.95 SOL from the lean-proofs
+devnet wallet), deploy the frozen Lean AMM copy and the three launch programs `--final`, make and freeze the lookup
+table, make the two USDC fee accounts, run launches through the page. Mainnet, in addition: counsel's review
+(DESIGN.md §10.1); the lean-proofs market and its official config on mainnet (the treasury's `Init` requires it);
+the treasury deployed `--final` with its two configs initialized and its admin frozen before any launch is announced
+(DESIGN.md §A.6); all from the owner's wallet (1.74 SOL at the worst moment, 1.49 SOL left in rent).
 DAMM v2's position handover and loader-v4 protocols are staged (DESIGN.md §A.4).

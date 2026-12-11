@@ -1,7 +1,12 @@
 // node scripts/keys.mjs: writes LeanLaunch/Keys.lean, the addresses the builds pin, as the four little-endian
-// words lean-svm compares. Every entry is a real address (or, for the mainnet USDC fee accounts, which no build
-// uses, the zero key): there are no placeholders.
+// words lean-svm compares, and tests/keys.json (which web/launch.js's NETS must equal: make web-test).
 import { writeFileSync } from 'node:fs';
+
+// The mainnet fee destinations, the one place they are set: two addresses the owner controls (wallets or multisig
+// vaults), each funded with at least 0.001 SOL before the first Finalize (DEPLOY.md). Until he gives them they are
+// placeholders, which `make mainnet` refuses to build. USDC launches on mainnet are off; to turn them on, give the
+// two addresses' associated USDC accounts (created first) and set usdc to true.
+const MAINNET = { treasury: null, buyback: null, treasuryUsdc: null, buybackUsdc: null, usdc: false };
 const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(s) {
   let n = 0n; for (const c of s) { const i = A.indexOf(c); if (i < 0) throw new Error(s); n = n * 58n + BigInt(i); }
@@ -9,6 +14,12 @@ function b58(s) {
   for (const c of s) { if (c === '1') out.unshift(0); else break; }
   if (out.length !== 32) throw new Error(`${s}: ${out.length} bytes`); return Buffer.from(out);
 }
+const ZERO = '11111111111111111111111111111111';
+// a placeholder: 32 recognizable bytes, a valid address for the LiteSVM tests, never a real one
+const placeholder = (what) => Buffer.from(`lean-launch placeholder ${what}`.padEnd(32));
+if (MAINNET.usdc && !(MAINNET.treasury && MAINNET.buyback && MAINNET.treasuryUsdc && MAINNET.buybackUsdc))
+  throw new Error('mainnet USDC launches need the two addresses and their associated USDC accounts');
+if (MAINNET.treasury && MAINNET.treasury === MAINNET.buyback) throw new Error('the two mainnet fee addresses must differ');
 const enc = (b) => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let s = ''; while (n > 0n) { s = A[Number(n % 58n)] + s; n /= 58n; } for (const x of b) { if (x === 0) s = '1' + s; else break; } return s; };
 const K = {
   // [name, address or Buffer, comment]
@@ -32,10 +43,10 @@ const K = {
   dammEvent: ['3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet', 'DAMM v2 event authority ["__event_authority"]'],
   ammMain: ['BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', 'the frozen Lean AMM, mainnet (its program keypair: ~/.config/lean-launch/mainnet/lean_amm.json; DEPLOY.md)'],
   ammDev: ['HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', 'the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md)'],
-  treasuryMain: ['Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M', 'the treasury share of SOL fees, mainnet: the lean-proofs treasury program\'s "treasury" config (its fee vault; keypair ~/.config/lean-launch/mainnet/treasury-config.json; DEPLOY.md)'],
-  buybackMain: ['Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi', 'the buyback share of SOL fees, mainnet: the treasury program\'s "buyback" config (its fee vault; keypair ~/.config/lean-launch/mainnet/buyback-config.json)'],
-  treasuryUsdcMain: ['11111111111111111111111111111111', 'none: the mainnet builds take no USDC launch (the treasury program has no USDC account it can spend)'],
-  buybackUsdcMain: ['11111111111111111111111111111111', 'none: the mainnet builds take no USDC launch'],
+  treasuryMain: [MAINNET.treasury ?? placeholder('treasury'), `the treasury share of SOL fees, mainnet: the owner's treasury address${MAINNET.treasury ? '' : ' (PLACEHOLDER)'}`],
+  buybackMain: [MAINNET.buyback ?? placeholder('buyback'), `the buyback share of SOL fees and a SOL Finalize's rounding, mainnet: the owner's buyback address${MAINNET.buyback ? '' : ' (PLACEHOLDER)'}`],
+  treasuryUsdcMain: [MAINNET.usdc ? MAINNET.treasuryUsdc : ZERO, MAINNET.usdc ? 'the treasury share of USDC fees, mainnet: the treasury address\'s associated USDC account' : 'none: the mainnet builds take no USDC launch'],
+  buybackUsdcMain: [MAINNET.usdc ? MAINNET.buybackUsdc : ZERO, MAINNET.usdc ? 'the buyback share of USDC fees, mainnet: the buyback address\'s associated USDC account' : 'none: the mainnet builds take no USDC launch'],
   treasuryUsdcTest: ['zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k', 'the test builds\' (LiteSVM only) treasury share of USDC fees'],
   buybackUsdcTest: ['APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf', 'the test builds\' buyback share of USDC fees'],
   treasuryDev: ['9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', 'the treasury admin, devnet (lean-proofs devnet.json)'],
@@ -59,6 +70,10 @@ for (const [name, [v, c]] of Object.entries(K)) {
   out += `/-- ${c}: \`${enc(b)}\` -/\nabbrev ${name} : W := (${w.join(', ')})\n`;
   json[name] = enc(b);
 }
+out += `/-- Do the mainnet builds take USDC launches? (Their USDC fee accounts above are then the two addresses'.) -/
+abbrev usdcOnMain : Bool := ${MAINNET.usdc}
+`;
+json.usdcOnMain = MAINNET.usdc;
 out += '\nend LeanLaunch.Keys\n';
 writeFileSync(new URL('../LeanLaunch/Keys.lean', import.meta.url), out);
 writeFileSync(new URL('../tests/keys.json', import.meta.url), JSON.stringify(json, null, 1) + '\n');

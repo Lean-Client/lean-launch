@@ -1,5 +1,7 @@
-# make            the six builds: build/lean_launch_{amm,cpmm,damm}.so (mainnet) and *_devnet.so (Lean 4.36,
+# make            the devnet builds build/lean_launch_{amm,cpmm,damm}_devnet.so and the LiteSVM-only ones (Lean 4.36,
 #                 lean-toolchain; lean-solana-kit v0.2.0)
+# make mainnet    the mainnet builds build/lean_launch_{amm,cpmm,damm}.so: refused while the owner's two fee
+#                 addresses are placeholders (scripts/keys.mjs)
 # make test       run them in LiteSVM (tests/, Rust) with the real SPL Token, Token-2022, the Lean AMM build and
 #                 the Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet (make venues): every
 #                 instruction, every refusal, and a long random run (STEPS=, SEED=)
@@ -17,11 +19,20 @@ RUN ?= scripts/run.sh
 SOLANA ?= $(HOME)/.local/share/solana/install/releases/4.3.0/solana-release/bin/solana
 RPC ?= https://solana-rpc.publicnode.com
 VENUES = amm cpmm damm
-BUILDS = $(addprefix build/lean_launch_,$(addsuffix .so,$(VENUES) $(addsuffix _devnet,$(VENUES))))
-# the test builds (LiteSVM only, never deployed): the mainnet builds with USDC launches on
-TESTS = $(addprefix build/lean_launch_,$(addsuffix _test.so,$(VENUES)))
+MAINNET = $(addprefix build/lean_launch_,$(addsuffix .so,$(VENUES)))
+DEVNET = $(addprefix build/lean_launch_,$(addsuffix _devnet.so,$(VENUES)))
+# LiteSVM only, never deployed: the mainnet code as it is (*_main_test.so, whatever the fee addresses) and with USDC
+# launches on (*_test.so)
+TESTS = $(addprefix build/lean_launch_,$(addsuffix _test.so,$(VENUES)) $(addsuffix _main_test.so,$(VENUES)))
+# the builds recorded in build/SHA256SUMS: the mainnet ones once they can be made
+BUILDS = $(DEVNET) $(if $(shell grep -l PLACEHOLDER LeanLaunch/Keys.lean),,$(MAINNET))
 
-all: $(BUILDS) $(TESTS)
+all: $(DEVNET) $(TESTS)
+mainnet: $(MAINNET)
+
+$(MAINNET): | mainnet-keys
+mainnet-keys:
+	@! grep -q PLACEHOLDER LeanLaunch/Keys.lean || { echo "the mainnet fee addresses are placeholders: set them in scripts/keys.mjs, run node scripts/keys.mjs"; exit 1; }
 
 build/lean_launch_%.so: LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain
 	$(RUN) $(LAKE) build LeanLaunch.Program
@@ -38,6 +49,9 @@ entry_damm_devnet = entrypointDammDevnet
 entry_amm_test = entrypointAmmTest
 entry_cpmm_test = entrypointCpmmTest
 entry_damm_test = entrypointDammTest
+entry_amm_main_test = entrypointAmm
+entry_cpmm_main_test = entrypointCpmm
+entry_damm_main_test = entrypointDamm
 
 venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so
 tests/fixtures/raydium_cpmm.so:
@@ -48,18 +62,22 @@ tests/fixtures/damm_v2.so:
 test: all venues
 	nice cargo run --release --manifest-path tests/Cargo.toml | tee build/test.log | tail -1
 
-# the six .so are the ones recorded (build/SHA256SUMS), a build of the source the proofs check gives the same bytes,
-# and the last `make test` (build/test.log) ran those bytes and passed
-check-built: all
+# the recorded .so (build/SHA256SUMS) are the ones a build of the source the proofs check gives, byte for byte, and
+# the last `make test` (build/test.log) ran those bytes and passed
+check-built: $(BUILDS)
 	sha256sum -c build/SHA256SUMS
 	rm -rf build/tmp && mkdir -p build/tmp
-	$(foreach v,$(VENUES) $(addsuffix _devnet,$(VENUES)),$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Program LeanLaunch.$(entry_$(v)) -o build/tmp/lean_launch_$(v).so > /dev/null && cmp build/tmp/lean_launch_$(v).so build/lean_launch_$(v).so &&) true
+	while read h f; do v=$${f#build/lean_launch_}; v=$${v%.so}; e=$$(make -s print-entry V=$$v); \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Program LeanLaunch.$$e -o build/tmp/$$v.so > /dev/null && cmp build/tmp/$$v.so $$f || exit 1; done < build/SHA256SUMS
 	while read h f; do grep -q "$$f sha256 $$h" build/test.log || { echo "$$f: not the build the tests ran"; exit 1; }; done < build/SHA256SUMS
 	grep -q " 0 failed" build/test.log
 	@echo "check-built: the builds are the source's, recorded, and tested"
 
-sums: all
+sums: $(BUILDS)
 	sha256sum $(BUILDS) > build/SHA256SUMS
+
+print-entry:
+	@echo $(entry_$(V))
 
 # the kernel-evaluated witness alone, then the rest
 proofs:
@@ -74,4 +92,4 @@ web-fixtures: all venues
 web-test:
 	node web/test/launch.mjs
 
-.PHONY: all test proofs venues web-fixtures web-test check-built sums
+.PHONY: all mainnet mainnet-keys test proofs venues web-fixtures web-test check-built sums print-entry

@@ -21,6 +21,7 @@ use {
 mod chain;
 mod venues;
 mod redteam;
+mod redteam2;
 use chain::*;
 use venues::*;
 
@@ -273,16 +274,18 @@ fn main() {
         b
     };
     let mut r = Report { passed: 0, failed: 0 };
-    // the suite runs on the test builds (the mainnet builds with USDC launches on); the mainnet builds themselves
-    // run every SOL path below, and refuse USDC launches
+    // the suite runs on the test builds (the mainnet code with USDC launches on); the mainnet code as it is (built
+    // from the same entrypoints as the mainnet builds, whatever the fee addresses in Keys.lean) runs every SOL path
+    // below, and refuses USDC launches
     let builds = [(Venue::Amm, read("amm_test")), (Venue::Cpmm, read("cpmm_test")), (Venue::Damm, read("damm_test"))];
-    let mains = [(Venue::Amm, read("amm")), (Venue::Cpmm, read("cpmm")), (Venue::Damm, read("damm"))];
+    let mains = [(Venue::Amm, read("amm_main_test")), (Venue::Cpmm, read("cpmm_main_test")), (Venue::Damm, read("damm_main_test"))];
     for (v, so) in &mains { println!("lean_launch_{v:?}.so: {} bytes", so.len()); }
     let only = std::env::var("ONLY").unwrap_or_default();
     if only.is_empty() || only == "redteam" { redteam::run(&mut r, &root, &builds); }
+    if only.is_empty() || only == "redteam2" { redteam2::run(&mut r, &root, &builds, &mains); }
     let mut c = Chain::new(&builds[1].1, Venue::Cpmm, &root);
     if only.is_empty() || only == "announce" { announce_tests(&mut r, &mut c); table_tests(&mut r, &mut c); devnet_notice(&mut r, &read("cpmm_devnet"), &root); }
-    if only.is_empty() || only == "cost" { hash_cost(&mut r, &builds[0].1, &root); }
+    if only.is_empty() || only == "cost" { hash_cost(&mut r, &builds, &root); }
     if only.is_empty() || only == "contribute" { contribute_tests(&mut r, &mut c); }
     if only.is_empty() || only == "refund" { refund_tests(&mut r, &mut c, 0); refund_tests(&mut r, &mut c, 1); freeze_tests(&mut r, &mut c); }
     for (v, so) in &builds {
@@ -308,7 +311,7 @@ fn main() {
             let mut c = Chain::new(so, *v, &root);
             let p = params(&c, 100 * 1_000_000, 200 * 1_000_000, 1_000_000_000, 0);
             let l = prepare(&mut c, 1, Tok::Spl, p);
-            r.refused(&format!("{v:?} mainnet build: a USDC launch is refused (the treasury has no USDC account it can spend)"), announce(&mut c, &l), &custom(WRONG_QUOTE));
+            r.refused(&format!("{v:?} mainnet build: a USDC launch is refused (USDC launches are off on mainnet)"), announce(&mut c, &l), &custom(WRONG_QUOTE));
         }
     }
     // the devnet builds (what is deployed first): a whole SOL launch with the devnet addresses (CPMM's devnet
@@ -449,7 +452,7 @@ fn devnet_notice(r: &mut Report, so: &[u8], root: &std::path::Path) {
     p.start = c.now() + 59;
     let l = prepare(&mut c, 0, Tok::Spl, p);
     r.refused("devnet: fifty-nine seconds are refused", announce(&mut c, &l), &custom(BAD_PARAMS));
-    let mut c2 = Chain::new(&std::fs::read(root.join("build/lean_launch_cpmm.so")).unwrap(), Venue::Cpmm, root);
+    let mut c2 = Chain::new(&std::fs::read(root.join("build/lean_launch_cpmm_main_test.so")).unwrap(), Venue::Cpmm, root);
     let mut p = params(&c2, SOL, 2 * SOL, 1_000_000_000, 0);
     p.start = c2.now() + 60;
     p.end = p.start + 600;
@@ -645,11 +648,14 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     r.check(&format!("{name}: Finalize went as a v0 transaction with the cluster's lookup table: {} bytes (≤ 1232)", c.last_size), c.last_size > 0 && c.last_size <= 1232, String::new());
     let pool = pool_of(c, &l);
     let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
-    r.eq(&format!("{name}: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
-    r.eq(&format!("{name}: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋"), (t1 - t0) + (b1 - b0), used / 20);
     let (pq, pt) = (c.balance(&pool.vault_q), c.balance(&pool.vault_t));
-    // SOL: what the venue left of the offer went with the temporary account to the finalizer; USDC: it stays in
-    // the quote vault, beside the excess
+    // SOL: what the venue left of the offer (a few lamports at most) went to the buyback destination; USDC: it stays
+    // in the quote vault, beside the excess
+    let left = if q == 0 { offer - pq } else { 0 };
+    if q == 0 { r.check(&format!("{name}: the venue left at most 16 lamports of the offer ({left})"), left <= 16, String::new()); }
+    r.eq(&format!("{name}: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination"),
+        (t1 - t0, b1 - b0), (tre(used), bb(used) + left));
+    r.eq(&format!("{name}: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋"), (t1 - t0) + (b1 - b0) - left, used / 20);
     let qdust = if q == 0 { 0 } else { offer - pq };
     r.eq(&format!("{name}: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)"), purse0 - purse(c, &l), used - qdust);
     r.eq(&format!("{name}: the record: FINALIZED, used = min(raised, hard), opened = now"), (st(c, &l), c.u64_at(&l.key, 272), c.u64_at(&l.key, 280)), (2, used, c.now()));
@@ -989,9 +995,10 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     if !r.ok(&format!("{name}: Finalize with the protocol frozen and its bytes the pinned ones"), res) { return; }
     r.check(&format!("{name}: Finalize with a protocol went as a v0 transaction with the lookup table: {} bytes (≤ 1232)", c.last_size), c.last_size > 0 && c.last_size <= 1232, String::new());
     let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
-    r.eq(&format!("{name}: the fee is still exactly ⌊used/20⌋, split"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
     let pool = pool_of(c, &l);
     let pq = c.balance(&pool.vault_q);
+    let left = if q == 0 { pool_q - pq } else { 0 };
+    r.eq(&format!("{name}: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: {left})"), (t1 - t0, b1 - b0), (tre(used), bb(used) + left));
     r.check(&format!("{name}: the pool got its share of the raise (60% of what is used), within the dust"), pq <= pool_q && pool_q - pq <= pool_q / 100_000, format!("{pq} {pool_q}"));
     let ptok = c.ata_addr(&l.mint, &frozen.dest);
     let _ = ptok;
@@ -1047,11 +1054,12 @@ fn lp_handed(c: &Chain, l: &Launch) -> bool {
 }
 
 /// The compute cost of the on-chain check of a protocol's bytes (SHA-256 of its program data), against its size.
-fn hash_cost(r: &mut Report, so: &[u8], root: &std::path::Path) {
-    println!("\n== What checking a protocol's bytes costs (Finalize on the Lean AMM build, SOL)");
+fn hash_cost(r: &mut Report, builds: &[(Venue, Vec<u8>); 3], root: &std::path::Path) {
+    println!("\n== What checking a protocol's bytes costs (Finalize, SOL; the largest protocol a launch pins, 1 MiB, on every venue)");
     let mut base = 0;
-    for size in [0usize, 50_000, 100_000, 200_000, 300_000] {
-        let mut c = Chain::new(so, Venue::Amm, root);
+    for (v, so, size) in [0usize, 50_000, 100_000, 200_000, 300_000].map(|n| (Venue::Amm, &builds[0].1, n)).into_iter()
+        .chain(builds.iter().map(|(v, so)| (*v, so, 1_048_576))) {
+        let mut c = Chain::new(so, v, root);
         let x = if size == 0 { None } else { let mut x = make_protocol(&mut c, size, None); x.tokens = 0; Some(x) };
         let mut p = params(&c, 10 * SOL, 20 * SOL, 1_000_000_000, 0);
         if x.is_some() { p.bps = 9000; p.tpool = p.tp * 9 / 10; }
@@ -1064,6 +1072,7 @@ fn hash_cost(r: &mut Report, so: &[u8], root: &std::path::Path) {
         let res = finalize(&mut c, &l, &FinOpts::default());
         let cu = c.last_cu;
         if size == 0 { base = cu; }
-        r.check(&format!("Finalize with a protocol of {} KB: {cu} compute units ({} more than without a protocol)", size / 1000, cu.saturating_sub(base)), res.is_ok(), format!("{res:?}"));
+        r.check(&format!("{v:?}: Finalize with a protocol of {} KB: {cu} compute units ({} more than the Lean AMM without a protocol; at most 1,000,000)",
+            size / 1000, cu.saturating_sub(base)), res.is_ok() && cu <= 1_000_000, format!("{res:?}"));
     }
 }

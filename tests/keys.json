@@ -19,8 +19,8 @@
  "dammEvent": "3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet",
  "ammMain": "BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN",
  "ammDev": "HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ",
- "treasuryMain": "Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M",
- "buybackMain": "Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi",
+ "treasuryMain": "8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2",
+ "buybackMain": "8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh",
  "treasuryUsdcMain": "11111111111111111111111111111111",
  "buybackUsdcMain": "11111111111111111111111111111111",
  "treasuryUsdcTest": "zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k",
@@ -28,5 +28,6 @@
  "treasuryDev": "9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4",
  "buybackDev": "Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG",
  "treasuryUsdcDev": "GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL",
- "buybackUsdcDev": "AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD"
+ "buybackUsdcDev": "AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD",
+ "usdcOnMain": false
 }

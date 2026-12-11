@@ -46,11 +46,11 @@ abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1
 abbrev ammMain : W := (0x05bb8dd593beb19e, 0x0cddb5bbe239ce53, 0xb79462a9838ae9fe, 0x6f379c4287b212af)
 /-- the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
 abbrev ammDev : W := (0xc7f3dd76b6595df6, 0x853f75368635bb81, 0xe6042fb9679438d7, 0xed0607919f5c430c)
-/-- the treasury share of SOL fees, mainnet: the lean-proofs treasury program's "treasury" config (its fee vault; keypair ~/.config/lean-launch/mainnet/treasury-config.json; DEPLOY.md): `Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M` -/
-abbrev treasuryMain : W := (0xeab264ec906c59dd, 0x3c98eda4b91dcfd6, 0x9d9e8d148b2f1e6c, 0x12eebe45f57fe0ff)
-/-- the buyback share of SOL fees, mainnet: the treasury program's "buyback" config (its fee vault; keypair ~/.config/lean-launch/mainnet/buyback-config.json): `Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi` -/
-abbrev buybackMain : W := (0x071f96a0f2c1aed9, 0xc359ecc797541fd7, 0x9a38cd04cb6d387d, 0x0bf0a763eac44bcb)
-/-- none: the mainnet builds take no USDC launch (the treasury program has no USDC account it can spend): `11111111111111111111111111111111` -/
+/-- the treasury share of SOL fees, mainnet: the owner's treasury address (PLACEHOLDER): `8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2` -/
+abbrev treasuryMain : W := (0x75616c2d6e61656c, 0x63616c702068636e, 0x207265646c6f6865, 0x7972757361657274)
+/-- the buyback share of SOL fees and a SOL Finalize's rounding, mainnet: the owner's buyback address (PLACEHOLDER): `8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh` -/
+abbrev buybackMain : W := (0x75616c2d6e61656c, 0x63616c702068636e, 0x207265646c6f6865, 0x206b636162797562)
+/-- none: the mainnet builds take no USDC launch: `11111111111111111111111111111111` -/
 abbrev treasuryUsdcMain : W := (0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000)
 /-- none: the mainnet builds take no USDC launch: `11111111111111111111111111111111` -/
 abbrev buybackUsdcMain : W := (0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000)
@@ -66,5 +66,7 @@ abbrev buybackDev : W := (0xb192dcc91bdaa3e9, 0x5faa7a2354d2a5c4, 0xd467703fc073
 abbrev treasuryUsdcDev : W := (0x20eb1b0aad9d4cec, 0x63a16f081295bd2d, 0xa22c0d191a17daca, 0xbb07a0c5702aaf29)
 /-- the buyback share of USDC fees, devnet: the treasury authority's (Fx5djnXx…) associated USDC account: `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` -/
 abbrev buybackUsdcDev : W := (0x3e761e5410291488, 0x0ecb2f64b433c3ad, 0x2c5b9c35abdcd976, 0xf0a237883d78c500)
+/-- Do the mainnet builds take USDC launches? (Their USDC fee accounts above are then the two addresses'.) -/
+abbrev usdcOnMain : Bool := false
 
 end LeanLaunch.Keys

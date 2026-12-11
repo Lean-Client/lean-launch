@@ -67,12 +67,12 @@ export const NETS = {
 };
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
 export const PROGRAM_IDS = {
-  mainnet: { amm: '3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG', cpmm: 'AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt', damm: '3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx' },
+  mainnet: { amm: 'FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N', cpmm: 'Hg6wmthzWZcsZAK2iq4kRSxYxVKLpyCgQGsfhbd3XLgd', damm: 'C6ajA8V37cYSuDwxaiegExSAZ5CZNghs2ToXQwDLYFsj' },
   devnet: { amm: 'BWrehXKKiqkMo3hdeBRZG5Y6ycDyd6br5H6myBzftsdz', cpmm: '13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz', damm: 'MtzDSP86sqUBHzSFayUE23MG6PfgoGYYE2ZvgF9v5dK' },
 };
 /** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
-// (mainnet: the v4 table AJEm4911… lacks the locking program and Metaplex; v5's is made with the mainnet deploy)
-export const ALTS = { mainnet: null, devnet: '5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR' };
+// (the v4 tables, mainnet AJEm4911… and devnet 9T4ks5mB…, lack the locking program and Metaplex)
+export const ALTS = { mainnet: 'zUuxR62oX9oAEewDyX8ZgkwCcWsBt5o4hZR5Ch9BXqR', devnet: '5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR' };
 
 /** The program's custom errors. */
 export const ERRORS = {

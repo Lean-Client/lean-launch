@@ -343,3 +343,24 @@ With it, the frozen Lean AMM copy the AMM build pins: `BgUcdcjV71LtCFMa8cKqa2Eit
 `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a`, 22,408 bytes), and the fee addresses the page
 shows: treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`.
 The site's `src/launch.js` is this repository's `web/launch.js` (with `ALTS.mainnet` = `T`).
+
+## 4.9 v5 on mainnet (2026-12-11)
+
+The pool and LP terms (stop at the hard cap; the LP locked for ever with its fee rights at a recorded destination,
+through Raydium's locking program on CPMM and a permanently locked position on DAMM v2, or sent unlocked, or burned
+on the Lean AMM; CPMM fee tiers; DAMM v2 fees), with the two fixes of the independent review (LockLp measures what it
+moves; Announce checks the CPMM fee tier). Deployed from the owner's wallet `FPgQsNzM…` (1.4839 → 0.9841 SOL), the
+same method as §4.8: each buffer written with a kept keypair and dumped and compared with the build before
+`deploy --final --buffer` (the Lean AMM's first buffer came back short of the build and was written again), then
+each program dumped and compared again. Program keypairs in `/home/ubuntu/.config/lean-launch/mainnet/v5/`.
+
+| Build | Program | SHA-256 | Bytes | Deploy |
+|---|---|---|---|---|
+| `lean_launch_amm.so` | `FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N` | `9b2d5ff0a40747543fd9380296e3cb45cded508f801785404eb10b2d1b8d17c0` | 61,504 | `35gQE9XqZdEvTNQjD7zkNz8DyNmVyyscZezPwirwhDSyu7jwgMxziAzS4CnUcuHivVe4zyFHC3ckoYMaEeFHaQKQ` |
+| `lean_launch_cpmm.so` | `Hg6wmthzWZcsZAK2iq4kRSxYxVKLpyCgQGsfhbd3XLgd` | `be58b16362b15034f0a4074f912dc78ea515f6b10da5941ce5bcb5a7f761f4cd` | 66,944 | `35moyk4ZJCTbDzEZ6sJMkg5fXQo6k4frYf7Ji3uZ8fJDdHkW8eaHLHsjzVtYgympA8xoahWPod5qFDSXu1KHAokm` |
+| `lean_launch_damm.so` | `C6ajA8V37cYSuDwxaiegExSAZ5CZNghs2ToXQwDLYFsj` | `e3b35b3a75470bad4724b370adc174881e33608768071b57c24c6e1085ef3028` | 64,224 | `4bCyMLGV7C6EFJtC9aTjw5CsRac3qv1byX9g9TPMpAucTAe4zvfJ86YXZ8PiYQFcoXjTNQ5yZa1EKg4xHEA9wTT` |
+
+All three: Authority none; dump equal to the build. The lookup table `zUuxR62oX9oAEewDyX8ZgkwCcWsBt5o4hZR5Ch9BXqR`
+(`altAddresses(NETS.mainnet)`, 20 addresses: v4's 17 and Raydium's locking program, its authority, Metaplex): create
+`2HVL1KNb…`, extend `3xmmBi2S…`, freeze `3Y2yXMcs…`. The fee addresses hold 0.002 SOL each. The v4 programs of §4.8
+stay on chain, frozen, unused (no launch was announced on them).

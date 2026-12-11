@@ -113,7 +113,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let ix = Instruction { program_id: c.prog, accounts, data };
     pre.push(ix);
     let refs: Vec<&Keypair> = signers.iter().collect();
-    c.send(&pre, &refs)
+    c.send_v0(&pre, &refs)
 }
 
 /// The pool Finalize recorded, and its two vaults.

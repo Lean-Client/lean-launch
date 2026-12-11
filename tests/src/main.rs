@@ -642,6 +642,7 @@ fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     let o = FinOpts { finalizer: Some(fin.insecure_clone()), ..Default::default() };
     let res = finalize(c, &l, &o);
     if !r.ok(&format!("{name}: Finalize, sent by a stranger"), res) { return; }
+    r.check(&format!("{name}: Finalize went as a v0 transaction with the cluster's lookup table: {} bytes (≤ 1232)", c.last_size), c.last_size > 0 && c.last_size <= 1232, String::new());
     let pool = pool_of(c, &l);
     let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     r.eq(&format!("{name}: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
@@ -986,6 +987,7 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     let (t0, b0) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     let res = finalize(c, &l, &FinOpts::default());
     if !r.ok(&format!("{name}: Finalize with the protocol frozen and its bytes the pinned ones"), res) { return; }
+    r.check(&format!("{name}: Finalize with a protocol went as a v0 transaction with the lookup table: {} bytes (≤ 1232)", c.last_size), c.last_size > 0 && c.last_size <= 1232, String::new());
     let (t1, b1) = if q == 0 { (c.lamports(&c.treasury), c.lamports(&c.buyback)) } else { (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC)) };
     r.eq(&format!("{name}: the fee is still exactly ⌊used/20⌋, split"), (t1 - t0, b1 - b0), (tre(used), bb(used)));
     let pool = pool_of(c, &l);

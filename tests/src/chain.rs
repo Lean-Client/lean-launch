@@ -34,6 +34,15 @@ pub const AMM_DEV: Address = address!("HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5q
 pub const TREASURY_DEV: Address = address!("9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4");
 pub const BUYBACK_DEV: Address = address!("Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG");
 
+/// The test chain's lookup table, and the address-lookup-table program.
+pub const ALT: Address = address!("A1tLookupTab1e111111111111111111111111111111");
+pub const ALT_PROG: Address = address!("AddressLookupTab1e1111111111111111111111111");
+/// A transaction's size on the wire.
+pub fn bincode_len(tx: &solana_transaction::versioned::VersionedTransaction) -> usize {
+    let sigs = tx.signatures.len();
+    let m = tx.message.serialize().len();
+    (if sigs < 128 { 1 } else { 2 }) + 64 * sigs + m
+}
 pub const SOL: u64 = 1_000_000_000;
 pub const LAUNCH_SIZE: usize = 600;
 pub const RECEIPT_SIZE: usize = 80;
@@ -73,8 +82,9 @@ pub struct Chain {
     pub freezer: Keypair,
     /// What a test remembers of a launch beyond its record (DAMM v2: the position Finalize made).
     pub extra: std::collections::HashMap<Address, Address>,
-    /// Compute units of the last transaction sent.
+    /// Compute units of the last transaction sent, and the size of the last v0 one.
     pub last_cu: u64,
+    pub last_size: usize,
     /// The build's cluster: the Lean AMM's id and the SOL fee destinations it pins.
     pub amm: Address,
     pub treasury: Address,
@@ -96,7 +106,8 @@ impl Chain {
         svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, amm, treasury, buyback };
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, last_size: 0, amm, treasury, buyback };
+        c.put_alt();
         c.set_time(1_000_000);
         // the fee destinations: (mainnet) two configs of the treasury program, (devnet) a wallet and a config; and
         // two USDC token accounts
@@ -136,16 +147,35 @@ impl Chain {
     }
     pub fn warp(&mut self, dt: u64) { let t = self.now(); self.set_time(t + dt) }
 
-    pub fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Result<(), String> {
+    pub fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Result<(), String> { self.send_as(ixs, signers, false) }
+    /// As a v0 transaction with the cluster's frozen lookup table (as a page sends every Finalize), which must then
+    /// fit Solana's 1,232 bytes.
+    pub fn send_v0(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Result<(), String> { self.send_as(ixs, signers, true) }
+    fn send_as(&mut self, ixs: &[Instruction], signers: &[&Keypair], v0: bool) -> Result<(), String> {
+        use solana_message::{v0, AddressLookupTableAccount, VersionedMessage};
         self.svm.expire_blockhash();
         let mut all_ixs = budget();
         all_ixs.extend_from_slice(ixs);
-        let msg = Message::new(&all_ixs, Some(&self.payer.pubkey()));
-        // the keys the message asks to sign, and no others
-        let need = &msg.account_keys[..msg.header.num_required_signatures as usize];
-        let mut all: Vec<&Keypair> = vec![&self.payer];
-        for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
-        let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
+        let pk = self.payer.pubkey();
+        let tx = if v0 {
+            let table = AddressLookupTableAccount { key: ALT, addresses: self.alt_addresses() };
+            let msg = v0::Message::try_compile(&pk, &all_ixs, &[table], self.svm.latest_blockhash()).map_err(|e| format!("{e:?}"))?;
+            let need = msg.account_keys[..msg.header.num_required_signatures as usize].to_vec();
+            let mut all: Vec<&Keypair> = vec![&self.payer];
+            for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
+            let tx = solana_transaction::versioned::VersionedTransaction::try_new(VersionedMessage::V0(msg), &all).map_err(|e| format!("{e:?}"))?;
+            let n = bincode_len(&tx);
+            if n > 1232 { return Err(format!("the v0 transaction is {n} bytes, over 1232")); }
+            self.last_size = n;
+            tx
+        } else {
+            let msg = Message::new(&all_ixs, Some(&pk));
+            // the keys the message asks to sign, and no others
+            let need = &msg.account_keys[..msg.header.num_required_signatures as usize];
+            let mut all: Vec<&Keypair> = vec![&self.payer];
+            for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
+            Transaction::new(&all, msg, self.svm.latest_blockhash()).into()
+        };
         let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == self.amm).map(|i| self.snap(i)).collect() } else { vec![] };
         match self.svm.send_transaction(tx) {
             Ok(m) => {
@@ -155,6 +185,26 @@ impl Chain {
             }
             Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
         }
+    }
+
+    /// The cluster's lookup table's addresses (web/launch.js `altAddresses`, each once), as this chain's build pins them.
+    pub fn alt_addresses(&self) -> Vec<Address> {
+        let mut v: Vec<Address> = vec![];
+        for a in [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, USDC, self.treasury, self.buyback, TREASURY_USDC,
+            BUYBACK_USDC, self.amm, CPMM, CPMM_CONFIG, CPMM_AUTH, CPMM_FEE, DAMM, DAMM_AUTH, DAMM_EVENT] { if !v.contains(&a) { v.push(a) } }
+        v
+    }
+    /// The frozen lookup table (no authority), as the address-lookup-table program lays it out: a 56-byte header
+    /// (type 1, deactivation slot u64::MAX, last extended slot 0 with every address already active, no authority)
+    /// and the addresses.
+    fn put_alt(&mut self) {
+        let addrs = self.alt_addresses();
+        let mut d = vec![0u8; 56];
+        d[0] = 1;
+        d[4..12].copy_from_slice(&u64::MAX.to_le_bytes());
+        d[20] = addrs.len() as u8;
+        for a in &addrs { d.extend_from_slice(a.as_ref()); }
+        self.svm.set_account(ALT, Account { lamports: rent(d.len()), data: d, owner: ALT_PROG, ..Default::default() }).unwrap();
     }
 
     /// What a fixture keeps of an instruction's accounts: each one's lamports and token balance (token accounts), and

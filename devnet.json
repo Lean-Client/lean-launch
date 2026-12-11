@@ -1,27 +1,27 @@
 {
   "cluster": "devnet",
   "deployedAt": "2026-12-11",
-  "source": "v5: the pool and LP terms (stop at the hard cap; LP locked with its fee rights, sent unlocked, or burned; CPMM fee tiers; DAMM v2 fees). Devnet CPMM is Raydium's current devnet CPMM CPMDWBwJ\u2026 (the one its devnet locking program DLockwT7\u2026 takes).",
+  "source": "v5: the pool and LP terms (stop at the hard cap; LP locked with its fee rights, sent unlocked, or burned; CPMM fee tiers; DAMM v2 fees). Devnet CPMM is Raydium's current devnet CPMM CPMDWBwJ\u2026 (the one its devnet locking program DLockwT7\u2026 takes). Final v5: LockLp measures what it moves (review H1); Announce checks the CPMM fee tier (review L1).",
   "deployer": "GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8",
-  "fundedFrom": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B (0.5 + 0.8 + 0.4 devnet SOL)",
+  "fundedFrom": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B (0.5 + 0.8 + 0.4 devnet SOL); the owner (10 devnet SOL)",
   "programs": {
     "amm": {
-      "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
-      "build": "f59dbc94c8cc8794094e4640b4550ddce97e5c9234e3ee3a815693e680786b93",
-      "size": 67872,
-      "deploy": "u218Ykor5gPQAdmWiqYKzHDWebF2ccGhss3TrbrhY2CJwjYHJ6KADB9KHboou54v7aBw7mHmx88iXBGZCzJ1H2d"
+      "program": "BWrehXKKiqkMo3hdeBRZG5Y6ycDyd6br5H6myBzftsdz",
+      "build": "ac2e621a4843436d7ad00ab425aa34920f7609a54e38a5ecd7c6b37ed70df169",
+      "size": 68064,
+      "deploy": "5MLNauSxKE7BEHdeQeM19BtsRX4SRFeHkdNsQiWdkzhtE5N4i9ejnLbWhcBv7isTHjbPVrMLCEU1EsQdDRMc7sFm"
     },
     "cpmm": {
-      "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
-      "build": "2a8199db9f27c7c0748ae1a6fe4a7f9b8b017d915bd63ddb16a625f2a8405f9c",
-      "size": 73296,
-      "deploy": "nAw4meeGyoFsEVMSuSz6Coom2STeg6NHSvZSBVxBcbN3vJ2HzMJr5XBeivvG6C788PpgKS5ZkPAfNkKWhCtk5F9"
+      "program": "13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz",
+      "build": "98660f977b7efa73e5ef32f90ce4878a082d77e3ccf9fed4dd7dddb0570d029c",
+      "size": 73768,
+      "deploy": "5yVEHrfw42XRXtCSZiZCM62zhgkjrQpKYYZJhGXKs6SXgeJL9bVXQmNRQ1ypBF2XKYrsrfbm43f1SBvHvAjFF4oV"
     },
     "damm": {
-      "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
-      "build": "798fcaec59565cda08bff856499acb0bd16d9b058882a868b120bf1c9ebae294",
-      "size": 70592,
-      "deploy": "378Ds6NZpCcb9JeeQytjqEQsg1wTWLAYpRgv8TpuJnPNze1a8zaAdXTKFWRjqPxprbVDDE4fWEFkfVzGxbsMipGe"
+      "program": "MtzDSP86sqUBHzSFayUE23MG6PfgoGYYE2ZvgF9v5dK",
+      "build": "3ac3e9919a1332a0fbc4e9e6bad98574e91eaef79cc072d545582ba398d41014",
+      "size": 70784,
+      "deploy": "4kpeGew1vqvvvRqqKyGXuyVBwZaicERQvTBeukQi63rUHQ71xcmpJh4Nicd4FnpsNWUQq1tWcnXqJ1mA5ChkNT8F"
     }
   },
   "lookupTable": "5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR",
@@ -29,21 +29,25 @@
     "log": "devnet-e2e.log",
     "script": "scripts/e2e-devnet.mjs",
     "launches": {
-      "damm-fees": {
-        "launch": "R1yVwzMLtP91fknFiX3EMyxm7oFqkLzb6SeD7uRvPhb",
-        "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
-        "note": "stop at the hard cap, anti-sniper fee, dynamic fee, fees in SOL only; LP locked, the owner claimed 2,618,316 lamports of fees"
-      },
       "cpmm-fees": {
-        "launch": "BEqS6KnH7kjhzEL4GXZCdB82sST6DVLLnWrqdvzjivD8",
-        "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
-        "finalize": "SFhpo2pUdXaDbJo5CYjQhtP326FCsSxtYfMtm5Z9uiGEGhKyLZzVnLfU1Eb5kqUBczhVjk4t1W5mP3c7FRtRYhr",
-        "note": "Finalize and LockLp in one transaction; LP locked in Raydium's locking program, the fee key to the owner, who collected fees"
+        "launch": "AhcvmkFXPx1fo7iAbJwkAZgD6nWyBJFo6qpTEFyaWBKg",
+        "program": "13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz",
+        "note": "stop at the hard cap; Finalize and LockLp in one transaction; LP locked, the fee key holder collected"
+      },
+      "damm-fees": {
+        "launch": "5QVnwfSv3eCFJ6PKWLx3qBi9an2J42iqh3bRHRz5mK5W",
+        "program": "MtzDSP86sqUBHzSFayUE23MG6PfgoGYYE2ZvgF9v5dK",
+        "note": "anti-sniper fee, dynamic fee, fees in SOL only; the NFT holder claimed 2,618,316 lamports"
       },
       "amm-a-team0": {
-        "launch": "8s9Cd2yNVuiitTLsEBQoxcwJVDFUaSMULnJYiNCDUc5x",
-        "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
+        "launch": "2enp7QXNUwbpXwjmvWoPCrJwjR1gkbnuCtoQKfcXU6NT",
+        "program": "BWrehXKKiqkMo3hdeBRZG5Y6ycDyd6br5H6myBzftsdz",
         "note": "LP burned"
+      },
+      "cpmm-proto": {
+        "launch": "4PAzvv4dQFcWGGk46cyamNyrVsMyZjWL9xm5dXc5Lg1d",
+        "program": "13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz",
+        "note": "a protocol pinned; Finalize, then LockLp in its own transaction: the LP sent unlocked to the protocol destination"
       }
     },
     "abandoned": {
@@ -595,6 +599,53 @@
           "mint": "AJNAGsmaBd5F9rfXmq2LeXRib71gxycyWsNWPqfP52Hq",
           "reclaim": "mLsGS3HDAqGRh24BFjnaivR96HjYJ8okh3tNZsCaUfAFZdgtSjZhCdmRBmoahMYeZTq8abqxTNLu7tDNky3KJVY"
         }
+      }
+    }
+  },
+  "superseded_v5b": {
+    "programs": {
+      "amm": {
+        "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
+        "build": "f59dbc94c8cc8794094e4640b4550ddce97e5c9234e3ee3a815693e680786b93",
+        "size": 67872,
+        "deploy": "u218Ykor5gPQAdmWiqYKzHDWebF2ccGhss3TrbrhY2CJwjYHJ6KADB9KHboou54v7aBw7mHmx88iXBGZCzJ1H2d"
+      },
+      "cpmm": {
+        "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
+        "build": "2a8199db9f27c7c0748ae1a6fe4a7f9b8b017d915bd63ddb16a625f2a8405f9c",
+        "size": 73296,
+        "deploy": "nAw4meeGyoFsEVMSuSz6Coom2STeg6NHSvZSBVxBcbN3vJ2HzMJr5XBeivvG6C788PpgKS5ZkPAfNkKWhCtk5F9"
+      },
+      "damm": {
+        "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
+        "build": "798fcaec59565cda08bff856499acb0bd16d9b058882a868b120bf1c9ebae294",
+        "size": 70592,
+        "deploy": "378Ds6NZpCcb9JeeQytjqEQsg1wTWLAYpRgv8TpuJnPNze1a8zaAdXTKFWRjqPxprbVDDE4fWEFkfVzGxbsMipGe"
+      }
+    },
+    "e2e": {
+      "log": "devnet-e2e.log",
+      "script": "scripts/e2e-devnet.mjs",
+      "launches": {
+        "damm-fees": {
+          "launch": "R1yVwzMLtP91fknFiX3EMyxm7oFqkLzb6SeD7uRvPhb",
+          "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
+          "note": "stop at the hard cap, anti-sniper fee, dynamic fee, fees in SOL only; LP locked, the owner claimed 2,618,316 lamports of fees"
+        },
+        "cpmm-fees": {
+          "launch": "BEqS6KnH7kjhzEL4GXZCdB82sST6DVLLnWrqdvzjivD8",
+          "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
+          "finalize": "SFhpo2pUdXaDbJo5CYjQhtP326FCsSxtYfMtm5Z9uiGEGhKyLZzVnLfU1Eb5kqUBczhVjk4t1W5mP3c7FRtRYhr",
+          "note": "Finalize and LockLp in one transaction; LP locked in Raydium's locking program, the fee key to the owner, who collected fees"
+        },
+        "amm-a-team0": {
+          "launch": "8s9Cd2yNVuiitTLsEBQoxcwJVDFUaSMULnJYiNCDUc5x",
+          "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
+          "note": "LP burned"
+        }
+      },
+      "abandoned": {
+        "v5-old-cpmm": "a cpmm-fees launch on CYcoQ3jC\u2026 (the first v5 CPMM devnet build, pinning DRaycpLY\u2026, which Raydium's devnet locking program refuses): full, never finalized; refunds at its deadline"
       }
     }
   }

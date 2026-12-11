@@ -415,6 +415,14 @@ bytes is the pinned one. Checked at Announce and again at Finalize. -/
 
 /-! ## Announce -/
 
+/-- A CPMM fee tier as Announce and Finalize take it: the account named at `key`, an `AmmConfig` (236 bytes, its
+discriminator) open to new pools. (Its owner, CPMM, is checked against the build's.) -/
+@[noinline] def configShape (cfg : AccountView) (key : Ptr) : SolanaM Unit := do
+  requireKey cfg key E.badPool
+  SolanaM.require ((← AccountView.dataLen cfg) == 236) E.badPool
+  SolanaM.require ((← AccountView.readDataU64 cfg 0) == 0x6f2bcbcb6821f4da) E.badPool
+  SolanaM.require ((← AccountView.readDataU8 cfg 9) == 0) E.badPool
+
 /-- Announce's pool and LP terms (its data 196–304) copied into the record at 600–708, as they are. -/
 @[noinline] def copyPoolTerms (d ix : Ptr) : SolanaM Unit := do
   storeU64 d 600 (← loadU64 ix 196)
@@ -553,7 +561,7 @@ protocol program id (32; zero: none), SHA-256 of its bytes (32), seeds (32), fil
 collect mode u8, dynamic fee u8, periods u16, starting fee u64, period u64, reduction u64, filter period u16, decay
 period u16, reduction u16, max volatility u32, variable fee control u32; LP destination (32), CPMM config (32)]`
 (`poolTerms`). -/
-@[noinline] def announce (launch launcher launcherTok vault mint auth tokProg team quoteVault quoteMint pprog pdata : AccountView)
+@[noinline] def announce (launch launcher launcherTok vault mint auth tokProg team quoteVault quoteMint pprog pdata cfg : AccountView)
     (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix : Ptr) : SolanaM Unit := do
   let a : AnnounceAccs := ⟨launch, launcher, launcherTok, vault, mint, auth, tokProg, team⟩
   requireSigner a.launch
@@ -566,6 +574,9 @@ period u16, reduction u16, max volatility u32, variable fee control u32; LP dest
   SolanaM.require (!(← AccountView.isSigner a.auth)) E.authSigned
   let held ← loadU8 ix 42
   poolTerms ix venue
+  -- CPMM: the fee tier named is one Finalize will take (its owner, CPMM, is checked by the caller): so that a launcher
+  -- cannot announce a launch whose Finalize can only fail (Raydium may still close a tier later)
+  if venue == 2 then configShape cfg (ix + 272)
   checkMint a.tokProg a.mint a.auth held
   checkHeld a.vault a.auth a.tokProg.keyPtr a.mint.keyPtr
   if quote != 0 then
@@ -1317,11 +1328,8 @@ first). -/
 @[inline] def cpmmPre (a : FinAccs) (v : CpmmAccs) (ix : Ptr) : SolanaM Bool := do
   requireKeyIs v.ataProg Keys.ataProg E.venue
   requireKeyIs v.rent Keys.rentSysvar E.venue
-  requireKey v.config (a.launch.dataPtr + lConfig) E.badPool
   requireOwner v.config a.venueProg.keyPtr E.badPool
-  SolanaM.require ((← AccountView.dataLen v.config) == 236) E.badPool
-  SolanaM.require ((← AccountView.readDataU64 v.config 0) == 0x6f2bcbcb6821f4da) E.badPool
-  SolanaM.require ((← AccountView.readDataU8 v.config 9) == 0) E.badPool
+  configShape v.config (a.launch.dataPtr + lConfig)
   return (← loadU8 ix 1) != 0
 
 /-- Raydium's liquidity locking program's accounts for `lockCpLiquidity`: the program and its authority (the
@@ -1695,7 +1703,8 @@ refuses a launch of the other quote. -/
 /-- How many accounts each instruction takes (0 for an unknown tag). -/
 @[inline] def accountsOf (venue op : UInt8) : UInt64 :=
   if op == 7 then 3 else if op == 2 then 4 else if op == 10 then 6 else if op == 3 || op == 9 then 7
-  else if op == 0 || op == 5 || op == 8 then 8 else if op == 1 then 10 else if op == 6 then 12
+  else if op == 0 then (if venue == 2 then 9 else 8) else if op == 5 || op == 8 then 8
+  else if op == 1 then (if venue == 2 then 11 else 10) else if op == 6 then 12
   else if op == 4 then (if venue == 1 then 21 else if venue == 3 then 25 else 24)
   else if op == 11 then (if venue == 2 then 22 else 0) else 0
 
@@ -1869,8 +1878,11 @@ instruction. -/
           let a7 ← programSlot c7 (if op == 0 || op == 1 then a1 else c7) (if op == 0 || op == 1 then 1 else 255)
           if op == 0 then
             SolanaM.require (ix.len == 304) Err.invalidInstructionData
-            let (pp, pd) ← announceProto n (accountsOf net.venue 0) a0 c7 ix.ptr
-            announce a0 a1 a2 a3 a4 a5 a6 a7 a0 a0 pp pd 0 net.notice net.window net.venue progId ix.ptr
+            -- CPMM: the fee tier (the AmmConfig the terms name) after the team, checked now as Finalize checks it
+            let cfg ← if net.venue == 2 then nextDistinct c7 else pure a0
+            if net.venue == 2 then SolanaM.require (← keyIs cfg.ownerPtr net.venueProg) E.badPool
+            let (pp, pd) ← announceProto n (accountsOf net.venue 0) a0 (if net.venue == 2 then cfg else c7) ix.ptr
+            announce a0 a1 a2 a3 a4 a5 a6 a7 a0 a0 pp pd cfg 0 net.notice net.window net.venue progId ix.ptr
           else if op == 5 then
             SolanaM.require (ix.len == 1) Err.invalidInstructionData
             claimSol a0 a1 a2 a3 a4 a5 a6 a7 progId
@@ -1885,8 +1897,10 @@ instruction. -/
               SolanaM.require (ix.len == 304) Err.invalidInstructionData
               SolanaM.require net.usdcOn E.wrongQuote
               requireKeyIs a9 net.usdc E.wrongQuote
-              let (pp, pd) ← announceProto n (accountsOf net.venue 1) a0 a9 ix.ptr
-              announce a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd 1 net.notice net.window net.venue progId ix.ptr
+              let cfg ← if net.venue == 2 then nextDistinct a9 else pure a0
+              if net.venue == 2 then SolanaM.require (← keyIs cfg.ownerPtr net.venueProg) E.badPool
+              let (pp, pd) ← announceProto n (accountsOf net.venue 1) a0 (if net.venue == 2 then cfg else a9) ix.ptr
+              announce a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd cfg 1 net.notice net.window net.venue progId ix.ptr
             else
               let a10 ← nextDistinct a9
               let c11 ← AccountView.nextCursor a10

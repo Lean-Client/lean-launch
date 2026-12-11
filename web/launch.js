@@ -68,7 +68,7 @@ export const NETS = {
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
 export const PROGRAM_IDS = {
   mainnet: { amm: '3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG', cpmm: 'AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt', damm: '3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx' },
-  devnet: { amm: 'ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr', cpmm: '6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi', damm: '8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj' },
+  devnet: { amm: 'BWrehXKKiqkMo3hdeBRZG5Y6ycDyd6br5H6myBzftsdz', cpmm: '13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz', damm: 'MtzDSP86sqUBHzSFayUE23MG6PfgoGYYE2ZvgF9v5dK' },
 };
 /** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
 // (mainnet: the v4 table AJEm4911… lacks the locking program and Metaplex; v5's is made with the mainnet deploy)
@@ -284,6 +284,8 @@ export function announce(a) {
     encodeTerms(a.terms));
   const keys = [[a.launch, 1, 1], [a.launcher, 1, 0], [a.launcherToken, 0, 1], [vault, 0, 1], [a.mint, 0, 0], [auth, 0, 0], [tp, 0, 0], [a.team, 0, 0]];
   if (a.quote) keys.push([a.quoteVault ?? ata(auth, a.usdc), 0, 1], [a.usdc, 0, 0]);
+  // CPMM: the fee tier the terms name (only CPMM's terms name one), which Announce checks
+  if (a.terms?.config) keys.push([a.terms.config, 0, 0]);
   if (x) keys.push([x.program, 0, 0], [x.programData ?? programData(x.program), 0, 0]);
   return ix(a.program, keys, data);
 }

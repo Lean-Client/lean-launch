@@ -191,14 +191,32 @@ fn cpmm_configs(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     r.ok("Cpmm: Finalize into a pool of the 1% tier", finalize(&mut c, &l, &FinOpts::default()));
     let pool = pool_of(&c, &l);
     r.check("Cpmm: the pool's config is the recorded tier", c.data(&pool.key)[8..40] == *tier.as_ref(), String::new());
-    // a config that is not CPMM's, and one closed to new pools: Finalize refuses; refunds open at the deadline
-    for (what, owner, closed) in [("owned by another program", SYSTEM, 0u8), ("closed to new pools", CPMM, 1)] {
+    // a config that is not CPMM's, one closed to new pools, one of another size: Announce refuses (review finding L1)
+    for (what, owner, closed, len) in [("owned by another program", SYSTEM, 0u8, 236usize), ("closed to new pools", CPMM, 1, 236), ("not an AmmConfig's size", CPMM, 0, 200)] {
         let mut c = Chain::new(so, Venue::Cpmm, root);
         let k = Address::new_unique();
         let mut d = cfg.clone();
         d[9] = closed;
+        d.truncate(len);
         c.svm.set_account(k, Account { lamports: rent(236), data: d, owner, ..Default::default() }).unwrap();
+        let p = params(&c, 10 * SOL, 20 * SOL, 1_000_000_000_000, 0);
+        let mut l = prepare(&mut c, 0, Tok::Spl, p);
+        l.t.config = k;
+        r.refused(&format!("Cpmm: Announce refuses a fee tier {what}"), announce(&mut c, &l), &custom(22));
+        let mut ix = announce_ix(&c, &l);
+        let n = ix.accounts.len();
+        ix.accounts[n - 1] = ro(CPMM_CONFIG);
+        let (a, b) = (l.kp.insecure_clone(), l.launcher.insecure_clone());
+        r.refused(&format!("Cpmm: ... nor with another config named among the accounts than the terms'"), c.send(&[ix], &[&a, &b]), &custom(22));
+    }
+    // a tier Raydium closes after Announce: Finalize refuses; refunds open at the deadline
+    {
+        let mut c = Chain::new(so, Venue::Cpmm, root);
+        let k = Address::new_unique();
+        c.svm.set_account(k, Account { lamports: rent(236), data: cfg.clone(), owner: CPMM, ..Default::default() }).unwrap();
         let l = sol_launch(&mut c, 10 * SOL, 20 * SOL, |t, _| t.config = k);
+        let mut acc = c.account(&k); acc.data[9] = 1; c.svm.set_account(k, acc).unwrap();
+        let what = "closed after Announce";
         let mut u = contributor(&mut c, &l);
         contribute(&mut c, &l, &mut u, 15 * SOL).unwrap();
         c.set_time(l.p.end + 1);
@@ -399,6 +417,7 @@ fn terms_refused(r: &mut Report, root: &std::path::Path, so: &[u8], v: Venue) {
         let mut l = prepare(&mut c, 0, Tok::Spl, p);
         f(&mut l.t);
         if ok { r.ok(&format!("{v:?}: Announce takes {what}"), announce(&mut c, &l)); }
-        else { r.refused(&format!("{v:?}: Announce refuses {what}"), announce(&mut c, &l), &custom(22)); }
+        // (a config named, or missing, changes Announce's account count: refused before the terms are read)
+        else { let code = if what.contains("config") { String::new() } else { custom(22) }; r.refused(&format!("{v:?}: Announce refuses {what}"), announce(&mut c, &l), &code); }
     }
 }

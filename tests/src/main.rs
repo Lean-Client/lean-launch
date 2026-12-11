@@ -221,6 +221,8 @@ pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
     d.extend(l.t.bytes());
     let mut a = vec![ws(l.key), rs(l.launcher.pubkey()), w(l.launcher_tok), w(l.vault), ro(l.mint), ro(l.auth), ro(l.tprog), ro(l.team.pubkey())];
     if l.quote == 1 { a.push(w(l.qvault)); a.push(ro(USDC)); }
+    // CPMM: the fee tier the terms name (Announce checks it is one Finalize will take)
+    if l.t.config != Address::default() { a.push(ro(l.t.config)); }
     // with a protocol, its program and program-data accounts (Announce checks it is frozen and of the pinned bytes)
     if let Some(x) = &x { a.push(ro(x.prog)); a.push(ro(x.pdata)); }
     Instruction { program_id: c.prog, accounts: a, data: d }
@@ -504,15 +506,21 @@ fn announce_tests(r: &mut Report, c: &mut Chain) {
 fn devnet_notice(r: &mut Report, so: &[u8], root: &std::path::Path) {
     println!("\n== The devnet build: the same program with a minute's notice");
     let mut c = Chain::new(so, Venue::Cpmm, root);
+    // the devnet CPMM's fee tier (its config, owned by the devnet CPMM program the devnet build pins)
+    let (dev_cpmm, dev_cfg) = (address!("CPMDWBwJDtYax9qW7AyRuVC19Cc4L4Vcy4n2BHAbHkCW"), address!("9zSzfkYy6awexsHvmggeH36pfVUdDGyCcwmjT3AQPBj6"));
+    let cfg = c.account(&CPMM_CONFIG);
+    c.svm.set_account(dev_cfg, Account { owner: dev_cpmm, ..cfg }).unwrap();
     let mut p = params(&c, SOL, 2 * SOL, 1_000_000_000, 0);
     p.start = c.now() + 60;
     p.end = p.start + 600;
-    let l = prepare(&mut c, 0, Tok::Spl, p);
+    let mut l = prepare(&mut c, 0, Tok::Spl, p);
+    l.t.config = dev_cfg;
     r.ok("devnet: Announce with sixty seconds of notice", announce(&mut c, &l));
     r.eq("devnet: the deadline is the end + ten minutes", c.u64_at(&l.key, 200), p.end + 600);
     let mut p = params(&c, SOL, 2 * SOL, 1_000_000_000, 0);
     p.start = c.now() + 59;
-    let l = prepare(&mut c, 0, Tok::Spl, p);
+    let mut l = prepare(&mut c, 0, Tok::Spl, p);
+    l.t.config = dev_cfg;
     r.refused("devnet: fifty-nine seconds are refused", announce(&mut c, &l), &custom(BAD_PARAMS));
     let mut c2 = Chain::new(&std::fs::read(root.join("build/lean_launch_cpmm_main_test.so")).unwrap(), Venue::Cpmm, root);
     let mut p = params(&c2, SOL, 2 * SOL, 1_000_000_000, 0);

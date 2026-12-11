@@ -191,7 +191,6 @@ async function finalize(S, { lend = 0n } = {}) {
   const together = lock && fits([...all, ...lock.instructions]);
   if (together) { all = [...all, ...lock.instructions]; if (lock.signers.length) extra.push(lock.kp); }
   const sig = await send(`${S.tag} Finalize (third party ${deployer.publicKey.toBase58()})${together ? ' and LockLp' : ''}`, all, extra);
-  if (lock && !together) await send(`${S.tag} LockLp (its own transaction)`, [...L.computeBudget(300000), ...lock.instructions], lock.signers.length ? [lock.kp] : []);
   Lr = await launchOf(S.launch);
   const t1 = await bal(tk), b1 = await bal(bk), d1 = await lamports(deployer.publicKey);
   // the pool's reserves (read now: what the venue left of the pool's quote goes, on SOL, to the buyback address)
@@ -229,6 +228,8 @@ async function finalize(S, { lend = 0n } = {}) {
   const dev = Number(resQ * pd - pn * resT) / Number(pn * resT);
   log(`  pool reserves: ${resT} tokens, ${resQ} ${unit}; presale price ${pn}/${pd}; pool price ${resQ}/${resT} (relative difference ${dev.toExponential(3)})`);
   check(`${S.tag}: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price`, Math.abs(dev) < 1e-4 && resT <= Lr.tPool && resT * 100000n >= Lr.tPool * 99999n && resQ <= poolQ && resQ * 100000n >= poolQ * 99999n);
+  // (sent after the finalizer's accounting above, which is of Finalize's own transaction)
+  if (lock && !together) await send(`${S.tag} LockLp (its own transaction)`, [...L.computeBudget(300000), ...lock.instructions], lock.signers.length ? [lock.kp] : []);
   Lr = await launchOf(S.launch);
   const T = Lr.terms, dest = T.lpDest;
   if (S.venue === 'damm') {
@@ -487,7 +488,7 @@ async function protoCase(venue, programKey, file) {
   await closeLauncherAta(S);
   await send(`${tag} the destination's token account`, [ataIx(dest, S.mint)]);
   const cs = await contribute(S, [SOLx(0.01), SOLx(0.01)]);
-  await finalize(S, { lend: venue === 'cpmm' ? SOLx(0.25) : 0n });
+  await finalize(S, { lend: venue === 'cpmm' ? (net.lend ?? SOLx(0.25)) : 0n });
   await claims(S, cs);
   await sweep(cs.map((x) => x.w));
 }

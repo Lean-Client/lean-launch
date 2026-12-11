@@ -3,7 +3,7 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Default)]
-pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest }
+pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest, DammDust }
 
 #[derive(Default)]
 pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad }
@@ -94,6 +94,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             let pool_q = if l.proto.is_some() { (used as u128 * l.p.bps as u128 / 10000) as u64 } else { used - used / 20 };
             let (mut liq, sp) = damm_liquidity(l.p.tpool, pool_q);
             if o.bad == Bad::DammShort { liq /= 2; }
+            if o.bad == Bad::DammDust { liq -= liq / 1_000_000 * 9; }
             data.push(0);
             data.extend_from_slice(&liq.to_le_bytes());
             data.extend_from_slice(&sp.to_le_bytes());
@@ -307,8 +308,8 @@ const SMAX: u128 = 79226673521066979257578248091;
 fn amount_a(l: u128, sp: u128) -> u128 { ceil_div(&mul(&big(l), &big(SMAX - sp)), &mul(&big(sp), &big(SMAX))) }
 fn amount_b(l: u128, sp: u128) -> u128 { ceil_div(&mul(&big(l), &big(sp - SMIN)), &vec![0, 0, 1]) }
 
-/// The liquidity and the square-root price (Q64.64) that put `xa` of A and `xb` of B in a whole-range position,
-/// leaving as little of each as the integers allow.
+/// The liquidity and the square-root price (Q64.64) that put `xa` of A and `xb` of B (the quote) in a whole-range
+/// position, leaving as little of each as the integers allow: of B, a lamport or two.
 pub fn damm_liquidity(xa: u64, xb: u64) -> (u128, u128) {
     let two64 = 18446744073709551616f64;
     let sp = ((xb as f64 / xa as f64).sqrt() * two64) as u128;
@@ -317,7 +318,10 @@ pub fn damm_liquidity(xa: u64, xb: u64) -> (u128, u128) {
     let lb = xb as f64 * two64 * two64 / (spf - sminf);
     let mut l = (la.min(lb) * (1.0 - 1e-12)) as u128;
     while amount_a(l, sp) > xa as u128 || amount_b(l, sp) > xb as u128 { l -= l / 1_000_000_000_000 + 1; }
-    (l, sp)
+    // then the highest price at which B still fits: what is left of B is at most a lamport or two (A only shrinks)
+    let (mut lo, mut hi) = (sp, SMAX);
+    while hi - lo > 1 { let m = lo + (hi - lo) / 2; if amount_b(l, m) <= xb as u128 { lo = m } else { hi = m } }
+    (l, lo)
 }
 
 /// A protocol program on the upgradeable loader: its program account and data account (with `elf_len` bytes of

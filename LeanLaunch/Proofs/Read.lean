@@ -263,6 +263,7 @@ theorem hashIs_ok {p len want : Ptr} {s s' : SvmState} {b : Bool} (hs : StackOk 
   rw [rb, hsl]
 
 theorem keyBytes_loaderUpg : keyBytes Keys.loaderUpg = loaderUpgradeableId := by decide
+theorem keyBytes_nativeMint : keyBytes Keys.nativeMint = nativeMintId := by decide
 
 /-- On success, `checkFrozen prog pdata hash` found (in the state it ran on, which it changes only in its 48-byte
 stack buffer) the protocol `prog` frozen with the pinned bytes, as the standard's H1 says it. -/
@@ -307,13 +308,14 @@ theorem checkFrozen_ok {prog pdata : AccountView} {hash : Ptr} {s s' : SvmState}
   obtain ⟨c, s12, h23, h24⟩ := bind_ok h22
   obtain ⟨hc, e⟩ := require_ok h24; subst s'
   simp only [Bool.and_eq_true, beq_iff_eq, ge_iff_le, decide_eq_true_eq] at hr1 hr3
-  have n45 : 45 ≤ n.toNat := UInt64.le_iff_toNat_le.mp hr3.1.1
+  obtain ⟨⟨⟨h45, -⟩, hw3⟩, hb0⟩ := hr3
+  have n45 : 45 ≤ n.toNat := UInt64.le_iff_toNat_le.mp h45
   have d45 : (pdata.dataPtr + 45).toNat = pdata.toNat + 133 := by
     simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
-  have sub : (n - 45).toNat = n.toNat - 45 := UInt64.toNat_sub_of_le _ _ hr3.1.1
+  have sub : (n - 45).toNat = n.toNat - 45 := UInt64.toNat_sub_of_le _ _ h45
   obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [sub]; omega⟩ hh h23
-  refine ⟨⟨own (hb.mp hb'), by rw [← ha2, hr1.2]; rfl, ?_, own (hb3.mp hr2), by rw [← hx, hr3.1.2]; rfl,
-    by rw [← hy, hr3.2], by rw [← hn]; exact n45, ?_⟩, frame⟩
+  refine ⟨⟨own (hb.mp hb'), by rw [← ha2, hr1.2]; rfl, ?_, own (hb3.mp hr2), by rw [← hx, hw3]; rfl,
+    by rw [← hy, hb0], by rw [← hn]; exact n45, ?_⟩, frame⟩
   · rw [hk]; simp only [keyAt, AccountView.dataPtr, ABI.accDataOffset]
   · rw [← hhash.mp hc, sub, hn]
     simp only [AccountView.dataPtr, ABI.accDataOffset, byte, UInt64.add_assoc]

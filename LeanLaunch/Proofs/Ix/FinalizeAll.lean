@@ -122,12 +122,13 @@ namespace LeanLaunch.Proofs.Fin
 /-! ## What each venue adds: F7, and the LP of H1 -/
 
 /-- F7 (burned), of the launch `L`. -/
-def F7burnAt (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
+def F7burnAt (venue : Key) (lpOff : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
   (¬ Declared adapter s L ∨ byte s L adapter.lpModeAt = 0) →
     ∃ lp ∈ as, ∃ au ∈ as, ∃ m ∈ as, ∃ v ∈ as, tokenOwner s' lp = FairPresale.keyOf s au ∧ ¬ Signed s au ∧
       tokenAmount s' lp = 0 ∧ FairPresale.keyOf s v = keyAt s L adapter.vaultAt ∧
       tokenOwner s' v = FairPresale.keyOf s au ∧ tokenMint s' lp = FairPresale.keyOf s m ∧ 82 ≤ dataLen s' m ∧
-      supplyOf s' m = 0
+      supplyOf s' m = 0 ∧ ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
+        keyAt s' pl lpOff = FairPresale.keyOf s m
 
 /-- F7 (locked), of the launch `L`. -/
 def F7lockAt (venue : Key) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
@@ -135,14 +136,32 @@ def F7lockAt (venue : Key) (s s' : SvmState) (as : List AccountView) (L : Accoun
     FairPresale.word s' pos 152 = 0 ∧ FairPresale.word s' pos 160 = 0 ∧ FairPresale.word s' pos 168 = 0 ∧
     FairPresale.word s' pos 176 = 0 ∧ (FairPresale.word s' pos 184 ≠ 0 ∨ FairPresale.word s' pos 192 ≠ 0) ∧
     keyAt s' pos 40 = tokenMint s' nft ∧ tokenOwner s' nft = FairPresale.keyOf s au ∧ ¬ Signed s au ∧
-    tokenAmount s' nft = 1 ∧ ∃ v ∈ as, FairPresale.keyOf s v = keyAt s L adapter.vaultAt ∧
-      tokenOwner s' v = FairPresale.keyOf s au
+    tokenAmount s' nft = 1 ∧ (∃ v ∈ as, FairPresale.keyOf s v = keyAt s L adapter.vaultAt ∧
+      tokenOwner s' v = FairPresale.keyOf s au) ∧
+    ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue
 
 /-- H1's last part (the LP handed over), of the launch `L`. -/
-def LpAt (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
+def LpAt (venue : Key) (lpOff : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
   Declared adapter s L → byte s L adapter.lpModeAt ≠ 0 →
     ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = keyAt s L adapter.destAt ∧ tokenMint s' t = FairPresale.keyOf s m ∧
-      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m
+      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
+      ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
+        keyAt s' pl lpOff = FairPresale.keyOf s m
+
+/-- F6's last part (the raise reached the pool's vault), of the launch `L`. -/
+def PoolAt (K : Consts) (venue : Key) (va vb : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) :
+    Prop :=
+  ∃ pl ∈ as, ∃ qv ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
+    (keyAt s' pl va = FairPresale.keyOf s qv ∨ keyAt s' pl vb = FairPresale.keyOf s qv) ∧
+    (isSol adapter s L → tokenMint s' qv = nativeMintId ∧
+      poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L)) (FairPresale.word s L adapter.bpsAt)
+        (decide (Declared adapter s L)) ≤ tokenAmount s' qv + K.solDust) ∧
+    (¬ isSol adapter s L → (∃ q ∈ as, FairPresale.keyOf s q = keyAt s L adapter.quoteVaultAt ∧
+        tokenMint s' qv = tokenMint s' q) ∧
+      poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L)) (FairPresale.word s L adapter.bpsAt)
+          (decide (Declared adapter s L)) ≤
+        tokenAmount s' qv + K.dust (poolQuote (usedOf (raisedOf adapter s L) (hardOf adapter s L))
+          (FairPresale.word s L adapter.bpsAt) (decide (Declared adapter s L))))
 
 theorem FD.eqL {pid : Key} {as : List AccountView} {s s' : SvmState} {L : AccountView} (D : FD pid as s s' L)
     {l : AccountView} (hl : l ∈ as) (h : IsLaunch adapter pid s l) (hn : ¬ Finalized adapter s l)
@@ -167,9 +186,11 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     (hv : ∀ o t, FD pid as s s' a.launch → BeginOut pid as a p pool feeKind pidp s o t → V o →
       keyAt s' a.launch adapter.poolAt = FairPresale.keyOf s pool → tokenOwner s' a.vault = FairPresale.keyOf s a.auth →
       (net.venue = 3 → F7lockAt (keyBytes net.venueProg) s s' as a.launch) ∧
-      (net.venue ≠ 3 → F7burnAt s s' as a.launch) ∧ LpAt s s' as a.launch) :
+      (net.venue ≠ 3 → F7burnAt (keyBytes net.venueProg) (lpOf net.venue) s s' as a.launch) ∧
+      LpAt (keyBytes net.venueProg) (lpOf net.venue) s s' as a.launch ∧
+      PoolAt (consts net) (keyBytes net.venueProg) (vaOf net.venue) (vbOf net.venue) s s' as a.launch) :
     AllSlots net pid s s' as := by
-  obtain ⟨o, t, w, W, B, hH, hW, hFE, hF', E, -, hV⟩ := O
+  obtain ⟨o, t, w, W, B, hH, hW, hFE, hF', ⟨left, hlf, E⟩, -, hV⟩ := O
   have hc := H.ctx
   have hLm : a.launch ∈ as := H.mem _ (by fmem)
   have hpl := H.pl (x := a.launch) (by fmem)
@@ -291,23 +312,28 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     · have hq0 : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = true := beq_iff_eq.mpr (qsol.mp hs)
       obtain ⟨kt, kb⟩ := hk0 (fq.symm.trans (qsol.mp hs))
       rw [if_pos hq0, B.otre, if_pos hq0] at Et
-      rw [if_pos hq0, B.obuy, if_pos hq0] at Eb
-      refine ⟨a.treasury, H.mem _ (by fmem), a.buyback, H.mem _ (by fmem), kt, kb, ?_, ?_⟩
+      rw [if_pos hq0, B.obuy, if_pos hq0, if_pos hq0] at Eb
+      refine ⟨a.treasury, H.mem _ (by fmem), a.buyback, H.mem _ (by fmem), kt, kb, ?_, left.toNat, hlf, ?_⟩
       · unfold lamports; rw [Et, tc_toNat, used_toNat]; rfl
-      · unfold lamports; rw [Eb, bc_toNat, used_toNat]; rfl
+      · have bl : ∀ u : UInt64, (LeanLaunch.buybackCut u + left).toNat = (LeanLaunch.buybackCut u).toNat + left.toNat :=
+          fun u => by
+            rw [UInt64.toNat_add]; apply Nat.mod_eq_of_lt
+            have := bc_toNat u; have := u.toNat_lt; unfold FairPresale.buybackCut fee at *; omega
+        unfold lamports; rw [Eb, bl, bc_toNat, used_toNat, Nat.add_assoc]; rfl
     · have hq0 : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = false := by
         cases h' : (s.readU8 (a.launch.dataPtr + lQuote) == 0)
         · rfl
         · exact absurd (qsol.mpr (beq_iff_eq.mp h')) hs
       obtain ⟨kt, kb⟩ := hk1 (fun e => hs (qsol.mpr (fq.trans e)))
       rw [if_neg (Bool.ne_true_of_eq_false hq0), B.otre, if_neg (Bool.ne_true_of_eq_false hq0)] at Et
-      rw [if_neg (Bool.ne_true_of_eq_false hq0), B.obuy, if_neg (Bool.ne_true_of_eq_false hq0)] at Eb
+      rw [if_neg (Bool.ne_true_of_eq_false hq0), B.obuy, if_neg (Bool.ne_true_of_eq_false hq0),
+        if_neg (Bool.ne_true_of_eq_false hq0), UInt64.add_zero] at Eb
       refine ⟨a.treasury, H.mem _ (by fmem), a.buyback, H.mem _ (by fmem), kt, kb, ?_, ?_⟩
       · unfold tokenAmount FairPresale.word; rw [Et, tc_toNat, used_toNat]; rfl
       · unfold tokenAmount FairPresale.word; rw [Eb, bc_toNat, used_toNat]; rfl
   case f6 =>
     intro l hl h hn hf; obtain rfl := D.eqL hl h hn hf
-    exact ⟨vaultF, purseS, purseU⟩
+    exact ⟨vaultF, purseS, purseU, (hv o t D B hV poolK cv).2.2.2⟩
   case f8a =>
     exact D.f8a purseS fun hs => by obtain ⟨q, hq, k, e1, e2, -⟩ := purseU hs; exact ⟨q, hq, k, e1, e2⟩
   case h2 =>
@@ -356,7 +382,7 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     have pq := protoQ_toNat (by have := UInt64.le_iff_toNat_le.mp (of_decide_eq_true B.bps); simpa using this) oq
     rw [used_toNat] at pq
     refine ⟨⟨p.prog, H.mem _ (by fmem), kp, ?_⟩, ⟨p.tok, H.mem _ (by fmem), kt, ?_⟩, fun hs => ?_, fun hs => ?_,
-      fun hm => ?_, (hv o t D B hV poolK cv).2.2 hd⟩
+      fun hm => ?_, (hv o t D B hV poolK cv).2.2.1 hd⟩
     · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := fz
       exact ⟨a1, a2, p.pdata, H.mem _ (by fmem), a3, a4, a5, a6, a7, a8⟩
     · rw [B.optok] at Etok; fom

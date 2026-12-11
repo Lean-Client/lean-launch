@@ -18,11 +18,14 @@ pub const CPMM_FEE: Address = address!("DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRA
 pub const DAMM: Address = address!("cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG");
 pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC");
 pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
-/// The frozen Lean AMM (its mainnet program id) and the four fee destinations of the mainnet builds (placeholders, Keys.lean).
+/// The frozen Lean AMM (its mainnet program id).
 pub const AMM: Address = address!("BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN");
-/// The mainnet builds' SOL fee destinations: two configs of the frozen lean-proofs treasury program (DEPLOY.md).
-pub const TREASURY: Address = address!("Fu4BvWbZkxcsr11QLNoKBNQmj1d12TKJxzzUf3Aegb4M");
-pub const BUYBACK: Address = address!("Fek2ZbB6ch4fCX9WSpKZPyX9Z1zbRZnKow8o1NvdZwSi");
+/// The mainnet builds' SOL fee destinations: the owner's two addresses (scripts/keys.mjs; placeholders until he gives
+/// them, whose bytes these are).
+pub const TREASURY: Address = address!("8J8hBo1wnkVfCBqattyMrTesvQXfHjiK1BjExsmhxAf2");
+pub const BUYBACK: Address = address!("8J8hBo1wnkVfCBqattyMrTesvQXfHjiK18ijd2bxqohh");
+/// What DEPLOY.md has the owner put in each fee address before the first Finalize.
+pub const PREFUND: u64 = 1_000_000;
 /// The test builds' USDC fee accounts (the mainnet builds take no USDC launch).
 pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
 pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf");
@@ -109,12 +112,12 @@ impl Chain {
         let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, last_size: 0, amm, treasury, buyback };
         c.put_alt();
         c.set_time(1_000_000);
-        // the fee destinations: (mainnet) two configs of the treasury program, (devnet) a wallet and a config; and
-        // two USDC token accounts
+        // the fee destinations: (mainnet) the owner's two addresses, funded with 0.001 SOL each (DEPLOY.md), (devnet) a
+        // wallet and a config of the lean-proofs treasury program; and two USDC token accounts
         let tprog = Address::new_unique();
-        let cfg = Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() };
-        c.svm.set_account(treasury, if dev { Account { lamports: SOL, owner: SYSTEM, ..Default::default() } } else { cfg.clone() }).unwrap();
-        c.svm.set_account(buyback, cfg).unwrap();
+        let wallet = Account { lamports: PREFUND, owner: SYSTEM, ..Default::default() };
+        c.svm.set_account(treasury, wallet.clone()).unwrap();
+        c.svm.set_account(buyback, if dev { Account { lamports: rent(336), data: vec![7; 336], owner: tprog, ..Default::default() } } else { wallet }).unwrap();
         // the native mint, as SPL Token has it
         if c.account(&NATIVE_MINT).owner != TOKEN { c.put_mint(&NATIVE_MINT, &TOKEN, 9, None, None, 0); }
         // USDC as the real one: SPL Token, 6 decimals, with a freeze authority

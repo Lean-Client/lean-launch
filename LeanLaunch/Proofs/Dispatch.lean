@@ -180,10 +180,17 @@ def consts (net : Net) : FairPresale.Consts where
   window := net.window.toNat
   vestLen := vestLen.toNat
   dustDen := 100000
+  solDust := solDust.toNat
   treasury := keyBytes net.treasury
   buyback := keyBytes net.buyback
   treasuryUsdc := keyBytes net.treasuryUsdc
   buybackUsdc := keyBytes net.buybackUsdc
+
+/-- Where a venue's pool record keeps its two vaults and its LP mint (data offsets): the Lean AMM 80, 112, 144;
+Raydium CPMM 72, 104, 136; Meteora DAMM v2 232, 264 (its LP is a position, F7lock). -/
+def vaOf (v : UInt8) : UInt64 := if v == 1 then 80 else if v == 2 then 72 else 232
+def vbOf (v : UInt8) : UInt64 := vaOf v + 32
+def lpOf (v : UInt8) : UInt64 := if v == 1 then 144 else 136
 
 /-- The six builds' programs, as the standard sees them. -/
 abbrev ammMain : Net := mainnet 1 Keys.ammMain

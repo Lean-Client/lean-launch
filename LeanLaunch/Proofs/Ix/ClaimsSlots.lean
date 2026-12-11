@@ -276,11 +276,13 @@ def F3At (s s' : SvmState) (as : List AccountView) (l r : AccountView) : Prop :=
     let n := FairPresale.word s r adapter.rAmountAt
     let tok := tokensFor n (FairPresale.word s l adapter.presaleAt) (raisedOf adapter s l)
     let back := backFor n (raisedOf adapter s l) (usedRec adapter s l)
-    (∃ d ∈ as, tokenOwner s d = FairPresale.keyAt s r adapter.rOwnerAt ∧ tokenAmount s' d = tokenAmount s d + tok) ∧
+    (∃ d ∈ as, tokenOwner s d = FairPresale.keyAt s r adapter.rOwnerAt ∧ tokenMint s d = FairPresale.keyAt s l adapter.mintAt ∧
+      tokenAmount s' d = tokenAmount s d + tok) ∧
     (∃ v ∈ as, FairPresale.keyOf s v = FairPresale.keyAt s l adapter.vaultAt ∧ tokenAmount s' v + tok = tokenAmount s v) ∧
     (isSol adapter s l → ∃ o ∈ as, FairPresale.keyOf s o = FairPresale.keyAt s r adapter.rOwnerAt ∧
       lamports s' o = lamports s o + back + lamports s r) ∧
     (¬ isSol adapter s l → ∃ q ∈ as, tokenOwner s q = FairPresale.keyAt s r adapter.rOwnerAt ∧
+      (∃ qv ∈ as, FairPresale.keyOf s qv = FairPresale.keyAt s l adapter.quoteVaultAt ∧ tokenMint s q = tokenMint s qv) ∧
       tokenAmount s' q = tokenAmount s q + back)
 
 theorem Done.f3 (hd : Done pid as s s' L R tok back outL) (h3 : Finalized adapter s L → F3At s s' as L R) :
@@ -299,19 +301,20 @@ theorem Done.f4 (hd : Done pid as s s' L R tok back outL) (K : Consts) : F4.Body
 theorem Done.f5 (hd : Done pid as s s' L R tok back outL) (K : Consts) : F5.Body K adapter pid s s' as :=
   fun _ hl h1 h2 => absurd (hd.launch_of hl h2) h1
 
-theorem Done.f6 (hd : Done pid as s s' L R tok back outL) (K : Consts) : F6.Body K adapter pid s s' as :=
+theorem Done.f6 (hd : Done pid as s s' L R tok back outL) (K : Consts) (v : Key) (a b : UInt64) :
+    F6.Body K adapter v a b pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
 theorem Done.f7lock (hd : Done pid as s s' L R tok back outL) (v : Key) : F7lock.Body adapter v pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
-theorem Done.f7burn (hd : Done pid as s s' L R tok back outL) : F7burn.Body adapter pid s s' as :=
+theorem Done.f7burn (hd : Done pid as s s' L R tok back outL) (v : Key) (o : UInt64) : F7burn.Body adapter v o pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
 theorem Done.f8f (hd : Done pid as s s' L R tok back outL) : F8f.Body adapter pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
-theorem Done.h1 (hd : Done pid as s s' L R tok back outL) : H1.Body adapter pid s s' as :=
+theorem Done.h1 (hd : Done pid as s s' L R tok back outL) (v : Key) (o : UInt64) : H1.Body adapter v o pid s s' as :=
   fun _ hl h hn hf => (hd.noFinalize hl h hn hf).elim
 
 theorem Done.f8a (hd : Done pid as s s' L R tok back outL) (hs : isSol adapter s L → outL ≤ back)

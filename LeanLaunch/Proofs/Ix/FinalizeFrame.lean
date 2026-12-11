@@ -390,7 +390,6 @@ macro "fstep" : tactic => `(tactic| first
           subst e; clear h1)
       | (guard_hyp h1 : requireKeyIs _ _ _ _ = _; obtain ⟨e, hr⟩ := requireKeyIs_ok h1; replace e := e.symm;
           subst e; clear h1)
-      | (guard_hyp h1 : measureWsol _ _ _ = _; have e := (ro_measureWsol _ _ _ _ _ h1).symm; subst e; clear h1)
       | (guard_hyp h1 : tokenKind _ _ = _; have e := (ro_tokenKind _ _ _ _ h1).symm; subst e; clear h1)
       | (guard_hyp h1 : checkCustody _ _ _ = _; obtain ⟨e, hcu⟩ := checkCustody_ok h1; replace e := e.symm; subst e;
           clear h1)

@@ -109,8 +109,22 @@ abbrev vestLen : UInt64 := 15768000
 abbrev minSol  : UInt64 := 10000000
 abbrev minUsdc : UInt64 := 1000000
 
-/-- What a venue may leave of what it was offered: at most one part in 100,000. -/
+/-- What a venue may leave of what it was offered: at most one part in 100,000 (tokens; the quote of a USDC launch,
+which stays in the quote vault). -/
 @[inline] def dust (x : UInt64) : UInt64 := x / 100000
+/-- What a SOL Finalize lets the venue leave of the pool's share: a few lamports of rounding (DAMM v2); they go to the
+buyback destination. -/
+abbrev solDust : UInt64 := 16
+/-- Announce's least token amounts: 10^6 base units for the contributors, 10^4 for the pool. -/
+abbrev minPresale : UInt64 := 1000000
+abbrev minPool : UInt64 := 10000
+/-- The window opens within 30 days of Announce and lasts at most 30 days. -/
+abbrev maxDelay : UInt64 := 2592000
+abbrev maxLen : UInt64 := 2592000
+/-- The largest protocol a launch pins: its data account's bytes after the 45-byte header, which Finalize hashes
+again (about 0.5 compute units a byte): 1 MiB, about 525k units, so that the hash and the heaviest venue's Finalize
+stay well within the 1.4M a transaction may use. -/
+abbrev maxProto : UInt64 := 1048576
 
 /-- The fee, from what the pool takes: 5% of it, half (rounded down) to the treasury, the rest to the buyback pot. -/
 @[inline] def feeOf (used : UInt64) : UInt64 := used / 20
@@ -152,13 +166,14 @@ structure Net where
   /-- Seconds from the window's end to the finalize deadline. -/
   window : UInt64
   usdc : Keys.W
-  /-- Where the fee goes: SOL launches pay lamports to these two accounts, USDC launches to these two token
-  accounts. -/
+  /-- Where the fee goes: SOL launches pay lamports to these two addresses (System transfers; the buyback one also gets
+  what the venue left of the pool's share), USDC launches to these two token accounts. On mainnet, two addresses the
+  owner controls (`scripts/keys.mjs`). -/
   treasury : Keys.W
   buyback : Keys.W
   treasuryUsdc : Keys.W
   buybackUsdc : Keys.W
-  /-- Does the build take USDC launches? (Off where the fee's USDC would reach no account that can spend it.) -/
+  /-- Does the build take USDC launches? (Mainnet: off until the owner's two addresses have USDC accounts.) -/
   usdcOn : Bool
   /-- The venue: 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2; its program id; and per venue, the accounts and
   terms this build pins. -/
@@ -355,16 +370,16 @@ for moved: nothing else, whatever the called programs did. -/
     (← AccountView.readDataU64 acc 64) == want) E.supply
 
 /-- The pinned protocol program, checked on chain: of the upgradeable loader, with no upgrade authority (its data
-account's option byte 0), and the SHA-256 of its bytes (the data account's after its 45-byte header) is the pinned
-one. Checked at Announce and again at Finalize. -/
+account's option byte 0), at most `maxProto` bytes after the data account's 45-byte header, and the SHA-256 of those
+bytes is the pinned one. Checked at Announce and again at Finalize. -/
 @[noinline] def checkFrozen (prog pdata : AccountView) (hash : Ptr) : SolanaM Unit := do
   SolanaM.require (← keyIs prog.ownerPtr Keys.loaderUpg) E.notFrozen
   SolanaM.require ((← AccountView.dataLen prog) >= 36 && (← AccountView.readDataU32 prog 0) == 2) E.notFrozen
   requireKey pdata (prog.dataPtr + 4) E.notFrozen
   SolanaM.require (← keyIs pdata.ownerPtr Keys.loaderUpg) E.notFrozen
   let n ← AccountView.dataLen pdata
-  SolanaM.require (n >= 45 && (← AccountView.readDataU32 pdata 0) == 3 && (← AccountView.readDataU8 pdata 12) == 0)
-    E.notFrozen
+  SolanaM.require (n >= 45 && n - 45 <= maxProto && (← AccountView.readDataU32 pdata 0) == 3 &&
+    (← AccountView.readDataU8 pdata 12) == 0) E.notFrozen
   SolanaM.require (← hashIs (pdata.dataPtr + 45) (n - 45) hash) E.wrongHash
 
 /-! ## Announce -/
@@ -397,7 +412,8 @@ no amount; any other kind is refused. -/
     storeU64 d f (← checkedAdd64 (← loadU64 d f) n)
 
 /-- Everything Announce checks of its terms, read back from the record: the window opens at least `notice` after
-now and closes after it opens; `0 < soft ≤ hard`; contributors and the pool get tokens; the four totals are the whole
+now (and within `maxDelay`) and closes after it opens (within `maxLen`); `0 < soft ≤ hard`; contributors get at least
+`minPresale` tokens and the pool `minPool`; the four totals are the whole
 supply; the team gets at most a tenth of it; the pool's share of what is used is at most 95% (the rest of the
 raise after the 5% fee goes to the protocol), all of it without a protocol; the pool's tokens are that share of
 the contributors', so that it opens at their price; without a protocol, nothing is handed over. Answers the
@@ -409,14 +425,14 @@ deadline. -/
   let hard ← loadU64 ix 26
   let bps ← loadU64 ix 34
   let opens ← checkedAdd64 now notice
-  SolanaM.require (start >= opens && stop > start) E.badParams
+  SolanaM.require (start >= opens && stop > start && start - now <= maxDelay && stop - start <= maxLen) E.badParams
   let deadline ← checkedAdd64 stop window
   SolanaM.require (soft > 0 && soft <= hard) E.badParams
   let tPresale ← loadU64 d lPresale
   let tPool ← loadU64 d lPool
   let tTeam ← loadU64 d lTeamAmt
   let tProto ← loadU64 d lProtoTok
-  SolanaM.require (tPresale > 0 && tPool > 0) E.badTable
+  SolanaM.require (tPresale >= minPresale && tPool >= minPool) E.badTable
   let total ← checkedAdd64 (← checkedAdd64 (← checkedAdd64 tPresale tPool) tTeam) tProto
   SolanaM.require (total == supply && tTeam <= supply / 10) E.badTable
   SolanaM.require (bps > 0 && bps <= 9500 && tPool == (← mulDiv64 tPresale bps 10000)) E.badParams
@@ -610,7 +626,8 @@ contributors' tokens, nor more than the excess. -/
   storeU64 d lOpen (← checkedSub64 (← loadU64 d lOpen) 1 Err.arithmeticOverflow)
   zeroWords receipt.dataPtr 0 10
 
-/-- What a claim checks of its launch, receipt and token accounts; answers the receipt's tokens and quote back. -/
+/-- What a claim checks of its launch, receipt and token accounts (the tokens go to an account of the contributor's of
+the launch's mint); answers the receipt's tokens and quote back. -/
 @[noinline] def claimChecks (launch receipt owner dest vault mint tokProg : AccountView) (progId : Ptr) (q : UInt8) :
     SolanaM (UInt64 × UInt64) := do
   checkLaunch launch progId
@@ -622,6 +639,7 @@ contributors' tokens, nor more than the excess. -/
   requireKey vault (d + lVault) E.badLaunch
   requireKey mint (d + lMint) E.badLaunch
   checkOwnedBy dest owner.keyPtr E.wrongDest
+  SolanaM.require (← pubkeyEq dest.dataPtr mint.keyPtr) E.wrongDest
   shares d (← AccountView.readDataU64 receipt rAmount)
 
 @[noinline] def claimSol (launch receipt owner dest vault mint auth tokProg : AccountView) (progId : Ptr) :
@@ -650,6 +668,7 @@ contributors' tokens, nor more than the excess. -/
   checkCustody vault auth
   checkCustody quoteVault auth
   checkOwnedBy qDest owner.keyPtr E.wrongDest
+  SolanaM.require (← pubkeyEq qDest.dataPtr quoteVault.dataPtr) E.wrongDest
   let vw ← checkedSub64 (← AccountView.readDataU64 vault 64) tok E.moved
   let dw ← checkedAdd64 (← AccountView.readDataU64 dest 64) tok
   let qw ← checkedSub64 (← AccountView.readDataU64 quoteVault 64) back E.moved
@@ -776,7 +795,7 @@ Announce. Anyone may send it. -/
 structure FinAccs where
   launch : AccountView
   /-- Anyone; receives what is left of what it lent the authority for the venue's rent, and the temporary wSOL
-  account's rent and dust. -/
+  account's rent. -/
   finalizer : AccountView
   auth : AccountView
   vault : AccountView
@@ -879,23 +898,29 @@ and its accounts are its destination's. Then (SOL) the pool's share is wrapped i
   return { quote := poolQ, tokens := tokens, proto := used - feeOf used - poolQ, vault0 := vault0, purse0 := purse0,
            treasury0 := treasury0, buyback0 := buyback0, ptok0 := ptok0, pquote0 := pquote0, plp0 := plp0 }
 
-/-- Right after the venue call (SOL): the venue took the offer from the wrapped account, but for at most the dust. -/
-@[inline] def measureWsol (a : FinAccs) (o : Offer) : SolanaM Unit := do
+/-- Right after the venue call (SOL): the venue took the offer from the wrapped account, but for at most `solDust`
+lamports. Answers what it left (0 for USDC). -/
+@[inline] def measureWsol (a : FinAccs) : SolanaM UInt64 := do
   if (← loadU8 a.launch.dataPtr lQuote) == 0 then
     let left ← AccountView.readDataU64 a.quoteSrc 64
-    SolanaM.require (left <= dust o.quote) E.remainder
+    SolanaM.require (left <= solDust) E.remainder
+    return left
+  else
+    return 0
 
 /-- `x` rose from `x0` by exactly `n` (no wraparound). -/
 @[inline] def rose (x x0 n : UInt64) : Bool := x0 <= x && x - x0 == n
 
-/-- The end of every Finalize: (SOL) the temporary wSOL account closed to the finalizer, with what the venue left
-of it; what is left of the authority's lamports back to the finalizer; with a protocol, its tokens and (USDC) its
-share of the raise, and the mint authority if the launch holds it; then the fee, `⌊used/20⌋/2` to the treasury and
-the rest of `⌊used/20⌋` to the buyback pot, and (SOL) the protocol's share, lamport moves after every call; then the
-measurements: the vault gave the pool its tokens but for at most the dust, and the protocol exactly its tokens;
-the purse paid exactly `used` (SOL), or `used` but for at most the venue's dust (USDC); each fee account got
-exactly its part, the protocol exactly its share, and the mint authority is the protocol's destination. -/
-@[inline] def finalizeEnd (a : FinAccs) (p : ProtoAccs) (o : Offer) : SolanaM Unit := do
+/-- The end of every Finalize: (SOL) the temporary wSOL account closed to the authority, with what the venue left
+of it (`left`); with a protocol, its tokens and (USDC) its share of the raise, and the mint authority if the launch
+holds it; then the fee: SOL, `⌊used/20⌋` from the launch to the authority and two System transfers from it, `⌊used/20⌋/2`
+to the treasury and the rest of `⌊used/20⌋` and `left` to the buyback destination; USDC, two token transfers from the
+quote vault; what is left of the authority's lamports back to the finalizer; (SOL) the protocol's share, a lamport
+move; then the measurements: the vault gave the pool its tokens but for at most the dust, and the protocol
+exactly its tokens; the purse paid exactly `used` (SOL), or `used` but for at most the venue's dust (USDC); each fee
+destination got exactly its part (and the buyback destination `left`), the protocol exactly its share, and the mint
+authority is the protocol's destination. -/
+@[inline] def finalizeEnd (a : FinAccs) (p : ProtoAccs) (o : Offer) (left : UInt64) : SolanaM Unit := do
   let d := a.launch.dataPtr
   let bump ← loadU8 d lBump
   let used ← loadU64 d lUsed
@@ -903,10 +928,7 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
   let dec ← declared d
   let ptoks ← loadU64 d lProtoTok
   if q == 0 then
-    closeSigned a.spl a.quoteSrc a.finalizer a.auth a.launch.keyPtr bump
-  let left ← AccountView.lamports a.auth
-  if left != 0 then
-    transferSigned a.sysProg a.auth a.finalizer a.launch left bump
+    closeSigned a.spl a.quoteSrc a.auth a.auth a.launch.keyPtr bump
   if dec then
     paySigned a.tokProg a.vault a.mint p.tok a.auth ptoks (← loadU8 d lDec) a.launch.keyPtr bump
     if q != 0 then
@@ -914,12 +936,17 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
     if (← loadU8 d lMintMode) != 0 then
       setMintAuthoritySigned a.tokProg a.mint a.auth (d + lDest) a.launch.keyPtr bump
   if q == 0 then
-    moveLamports a.launch a.treasury (treasuryCut used)
-    moveLamports a.launch a.buyback (buybackCut used)
-    if dec then moveLamports a.launch p.dest o.proto
+    moveLamports a.launch a.auth (feeOf used)
+    transferSigned a.sysProg a.auth a.treasury a.launch (treasuryCut used) bump
+    transferSigned a.sysProg a.auth a.buyback a.launch (buybackCut used + left) bump
   else
     paySigned a.spl a.quoteSrc a.quoteMint a.treasury a.auth (treasuryCut used) (← loadU8 d lQDec) a.launch.keyPtr bump
     paySigned a.spl a.quoteSrc a.quoteMint a.buyback a.auth (buybackCut used) (← loadU8 d lQDec) a.launch.keyPtr bump
+  let rest ← AccountView.lamports a.auth
+  if rest != 0 then
+    transferSigned a.sysProg a.auth a.finalizer a.launch rest bump
+  -- after the last call (a lamport move between accounts a call does not name would unbalance it)
+  if q == 0 && dec then moveLamports a.launch p.dest o.proto
   -- the measurements
   let vTaken ← checkedSub64 o.vault0 (← AccountView.readDataU64 a.vault 64) E.remainder
   let protoTaken := if dec then ptoks else 0
@@ -931,7 +958,8 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
   SolanaM.require (pPaid <= used && used - pPaid <= (if q == 0 then 0 else dust o.quote)) E.remainder
   let t1 ← if q == 0 then AccountView.lamports a.treasury else AccountView.readDataU64 a.treasury 64
   let b1 ← if q == 0 then AccountView.lamports a.buyback else AccountView.readDataU64 a.buyback 64
-  SolanaM.require (rose t1 o.treasury0 (treasuryCut used) && rose b1 o.buyback0 (buybackCut used)) E.moved
+  SolanaM.require (rose t1 o.treasury0 (treasuryCut used) && rose b1 o.buyback0 (buybackCut used + if q == 0 then left else 0))
+    E.moved
   if dec then
     SolanaM.require (rose (← AccountView.readDataU64 p.tok 64) o.ptok0 ptoks) E.moved
     let pq ← if q == 0 then AccountView.lamports p.dest else AccountView.readDataU64 p.quote 64
@@ -941,6 +969,19 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
       SolanaM.require (← pubkeyEq (a.mint.dataPtr + 4) (d + lDest)) E.moved
   checkCustody a.vault a.auth
   if q != 0 then checkCustody a.quoteSrc a.auth
+
+/-- After the calls: the pool is the venue's, its record names `qv` (at `off`) as its vault, a token account of the
+quote mint (SOL: the native mint; USDC: the quote vault's), and `qv` holds the pool's share of the raise (`want`) but
+for at most `solDust` (SOL) or the dust (USDC): the raise reached the pool. -/
+@[inline] def poolGot (a : FinAccs) (pool qv : AccountView) (off want : UInt64) : SolanaM Unit := do
+  requireOwner pool a.venueProg.keyPtr E.venue
+  requireKey qv (pool.dataPtr + off) E.venue
+  let q ← loadU8 a.launch.dataPtr lQuote
+  let native ← keyIs qv.dataPtr Keys.nativeMint
+  let same ← pubkeyEq qv.dataPtr a.quoteSrc.dataPtr
+  let got ← AccountView.readDataU64 qv 64
+  SolanaM.require (if q == 0 then native else same) E.venue
+  SolanaM.require (want <= got || want - got <= (if q == 0 then solDust else dust want)) E.remainder
 
 /-- Does the launch hand its LP to its protocol (rather than burn or lock it)? -/
 @[inline] def lpHanded (d : Ptr) : SolanaM Bool := do
@@ -964,11 +1005,14 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
   paySigned prog lp lpMint to a.auth n dec a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
   return n
 
-/-- The end of the instruction: the LP account the venue minted to holds nothing, is still the authority's and of
-the LP mint; burned, no LP exists any more (the mint's supply is 0); handed over, the protocol's LP account, of the
-LP mint, holds it all (`n` more than before, and the whole supply). -/
-@[inline] def lpBurned (a : FinAccs) (p : ProtoAccs) (o : Offer) (lp lpMint : AccountView) (n : UInt64) :
-    SolanaM Unit := do
+/-- The end of the instruction: the pool is the venue's and its record names the LP mint (at `lpOff`); the LP account
+the venue minted to holds nothing, is still the authority's and of the LP mint; burned, no LP exists any more (the
+mint's supply is 0); handed over, the protocol's LP account, of the LP mint, holds it all (`n` more than before, and
+the whole supply). -/
+@[inline] def lpBurned (a : FinAccs) (p : ProtoAccs) (o : Offer) (pool : AccountView) (lpOff : UInt64)
+    (lp lpMint : AccountView) (n : UInt64) : SolanaM Unit := do
+  requireOwner pool a.venueProg.keyPtr E.notLocked
+  requireKey lpMint (pool.dataPtr + lpOff) E.notLocked
   requireKey a.auth (lp.dataPtr + 32) E.notLocked
   requireKey lpMint lp.dataPtr E.notLocked
   SolanaM.require ((← AccountView.readDataU64 lp 64) == 0) E.notLocked
@@ -1066,10 +1110,11 @@ the order the instruction says (`ix[1]`: the quote first). Answers that order. -
   let qFirst ← ammPool a v ix
   let o ← finalizeBegin a p v.pool feeKind progId
   ammDeposit a v qFirst o
-  measureWsol a o
+  let left ← measureWsol a
   let n ← lpOut a p v.lpAcct v.lpMint
-  finalizeEnd a p o
-  lpBurned a p o v.lpAcct v.lpMint n
+  finalizeEnd a p o left
+  lpBurned a p o v.pool 144 v.lpAcct v.lpMint n
+  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 80 else 112) o.quote
 
 /-! ## Finalize on Raydium CPMM -/
 
@@ -1150,11 +1195,12 @@ mint is made by the same instruction). -/
   let qFirst ← cpmmPre v ix
   let o ← finalizeBegin a p v.pool feeKind progId
   cpmmInit a v qFirst o
-  measureWsol a o
+  let left ← measureWsol a
   cpmmLpAcct a p v
   let n ← lpOut a p v.lpAcct v.lpMint
-  finalizeEnd a p o
-  lpBurned a p o v.lpAcct v.lpMint n
+  finalizeEnd a p o left
+  lpBurned a p o v.pool 136 v.lpAcct v.lpMint n
+  poolGot a v.pool (if qFirst then v.vault0 else v.vault1) (if qFirst then 72 else 104) o.quote
 
 /-! ## Finalize on Meteora DAMM v2 -/
 
@@ -1239,9 +1285,10 @@ owner. -/
   put metas infos 5 a.venueProg 0 0
   invokeAuth buf a.venueProg metas infos 6 data 24 (data + 32) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
 
-/-- The position at the end, read from its own record: the venue's, of this pool, with no liquidity unlocked or
-vesting and some locked for ever, its NFT alone in a token account the authority holds. -/
+/-- The position at the end, read from its own record: the venue's, of this pool (the venue's too), with no liquidity
+unlocked or vesting and some locked for ever, its NFT alone in a token account the authority holds. -/
 @[inline] def checkLocked (a : FinAccs) (v : DammAccs) : SolanaM Unit := do
+  requireOwner v.pool a.venueProg.keyPtr E.notLocked
   requireOwner v.position a.venueProg.keyPtr E.notLocked
   SolanaM.require ((← AccountView.dataLen v.position) >= 200) E.notLocked
   let q := v.position.dataPtr
@@ -1275,9 +1322,10 @@ order of the mints (`ix[1]`: the quote first). -/
   let o ← finalizeBegin a p v.pool feeKind progId
   dammInit a v qFirst ix
   dammLock a v ix
-  measureWsol a o
-  finalizeEnd a p o
+  let left ← measureWsol a
+  finalizeEnd a p o left
   checkLocked a v
+  poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 232 else 264) o.quote
 
 /-! ## Entrypoint -/
 
@@ -1484,7 +1532,7 @@ instruction. -/
 @[inline] def mainnet (venue : UInt8) (prog : Keys.W) : Net :=
   { notice := 86400, window := 172800, usdc := Keys.usdcMain, treasury := Keys.treasuryMain,
     buyback := Keys.buybackMain, treasuryUsdc := Keys.treasuryUsdcMain, buybackUsdc := Keys.buybackUsdcMain,
-    usdcOn := false, venue := venue, venueProg := prog, cpmmConfig := Keys.cpmmConfigMain, cpmmAuth := Keys.cpmmAuthMain,
+    usdcOn := Keys.usdcOnMain, venue := venue, venueProg := prog, cpmmConfig := Keys.cpmmConfigMain, cpmmAuth := Keys.cpmmAuthMain,
     cpmmFee := Keys.cpmmFeeMain }
 
 @[inline] def devnet (venue : UInt8) (prog : Keys.W) : Net :=

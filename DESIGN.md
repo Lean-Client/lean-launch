@@ -131,6 +131,9 @@ runs). They are statements about what the code can do, not about what the market
 
 ### A.6 Treasury (the owner's decision, 2026-12-11; the lean-proofs repository is unchanged)
 
+**Superseded on mainnet (A.8):** the mainnet fee goes to two addresses the owner controls, not to this treasury
+program. Devnet is unchanged.
+
 The treasury program (lean-proofs `Treasury/Program.lean`, build `build/treasury.so` sha256 `d8630269…f29ac` at
 c1cdd87) has one SOL account per config, the config itself, whose lamports above `base` (its lamports at `Init`)
 only its capped `Buyback` spends, by swapping into $LEAN through a pinned Lean AMM pool into the config's $LEAN
@@ -202,6 +205,32 @@ Gaps that want a treasury change, proposed here and not built:
 > described as, and Lean Proofs taking a fee from each raise can all raise securities, money-transmission and
 > consumer-protection questions in many places. This document gives no advice on that. Counsel should review the
 > product before anything reaches mainnet (§10, question 1).
+
+### A.8 The second red team's findings (2026-12-11) and what changed
+
+- **Mainnet fee destinations.** The owner's decision: two addresses he controls (treasury share, buyback share),
+  not the treasury program's configs. They are build constants set in one place (`scripts/keys.mjs`, which writes
+  `LeanLaunch/Keys.lean` and `tests/keys.json`; `web/launch.js` `NETS.mainnet` is checked against it), placeholders
+  until he gives them, and `make mainnet` refuses to build while they are. A SOL Finalize pays them by System
+  transfers from the authority. An empty address and a part below its rent-exempt minimum make the Finalize fail
+  (Agave's rent rule), so each is funded with 0.001 SOL first (DEPLOY.md §4.0). USDC launches stay off on mainnet;
+  turning them on needs the two addresses' associated USDC accounts and a flag.
+- **L1, DAMM v2 dust to the finalizer.** A SOL Finalize now lets the venue leave at most 16 lamports of the pool's
+  share (was 1/100,000), and they go to the buyback address (the wSOL account closes to the authority); F4 says so.
+  `dammLiquidity` leaves 0 in every test run.
+- **L2, minimums.** Announce requires t_presale ≥ 10^6 and t_pool ≥ 10^4 base units.
+- **Protocol size.** At most 1 MiB after the data account's header (checked at Announce and Finalize), so that the
+  Finalize's hash fits: 641k compute units on the heaviest venue at the cap.
+- **Proof statements.** F6 now says the raise reached the pool's vault (the recorded pool is the venue's, its
+  record names the vault, of the quote mint, holding the pool's share but for the slack); F7burn and H1 tie the LP
+  mint to the recorded pool's record, F7lock the pool to the venue (the LP mint is read from the venue's record:
+  the launch record keeps the pool, and a copy of the LP mint would grow it past 600 bytes); F3 names the
+  destinations' mints; C1, F5 and F10 are worded as proven, with the runtime's signing rule stated as an assumption;
+  F8r states its open-count hypothesis.
+- **Custody.** RefundUsdc does not name the token vault, nor Reclaim and TeamClaim the quote vault; each requires
+  every account not to be a vault, so those vaults are not in the step and cannot change. No re-check is needed.
+- **Small.** The window opens within 30 days of Announce and lasts at most 30 days. DAMM v2 fees on the locked
+  position are left as they are: they accrue and are never claimed (README).
 
 ## 0. Summary
 

@@ -18,12 +18,12 @@ abbrev usdcMain : W := (0x3aaddbbef37afac6, 0x3174c9ab6af3653d, 0xe4e0f6d2c2e4bb
 abbrev usdcDev : W := (0xf1572191b32c443b, 0x032d2834013d933a, 0xf1dba201cdfe5f2b, 0xa72e00df080679b7)
 /-- Raydium CPMM, mainnet: `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` -/
 abbrev cpmmMain : W := (0x5259294f8b5a2aa9, 0x955bfd93aa502584, 0x930c92eba8e6acb5, 0x73ec200c69432e94)
-/-- Raydium CPMM, devnet: `DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb` -/
-abbrev cpmmDev : W := (0x3452ca2d799998b8, 0xdf31b06274e76f79, 0x5c7c36aefe5f3f46, 0x0cceb71c6e24fb0f)
+/-- Raydium CPMM, devnet (the one Raydium's devnet locking program and SDK use; not DRaycpLY…): `CPMDWBwJDtYax9qW7AyRuVC19Cc4L4Vcy4n2BHAbHkCW` -/
+abbrev cpmmDev : W := (0x4d8698881a312aa9, 0x1e6e53cbfcc86320, 0x0a4c98538d4d308a, 0xe774d60744c1b34e)
 /-- CPMM authority ["vault_and_lp_mint_auth_seed"], mainnet: `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` -/
 abbrev cpmmAuthMain : W := (0x21b492b2f5d900eb, 0x64f0d6b437d0c74a, 0x0573f30d6064b950, 0x679a8e2f4fe8b52b)
-/-- CPMM authority, devnet: `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` -/
-abbrev cpmmAuthDev : W := (0xf0ca242777ab53ab, 0xcfc8e25cd550a1b6, 0xc5caafaea1512e30, 0x2af7d933749a8c42)
+/-- CPMM authority, devnet: `7rQ1QFNosMkUCuh7Z7fPbTHvh73b68sQYdirycEzJVuw` -/
+abbrev cpmmAuthDev : W := (0x6a3ca9025f98cd65, 0x62ba37c0821c0c9d, 0xaff566564a2f301e, 0x06147ca3507fe36b)
 /-- Raydium liquidity locking (Burn & Earn), mainnet: `LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE` -/
 abbrev lockMain : W := (0x4adfe82cabbe1205, 0x712591c9f13edfe4, 0xb5eb25099725a45b, 0x81b64bd36f2e06dc)
 /-- its authority ["lock_cp_authority_seed"], mainnet: `3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH` -/
@@ -36,8 +36,8 @@ abbrev lockAuthDev : W := (0xe3016bbdb4b7845b, 0xbcffe46831871861, 0x4054c18ac1d
 abbrev metaplex : W := (0x457cd1e3b165700b, 0xcdc3046b7f529d38, 0xb5fda01a736cb858, 0x4629f803bcd1b649)
 /-- CPMM create_pool_fee receiver, mainnet: `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` -/
 abbrev cpmmFeeMain : W := (0xe307ac545222d0b7, 0x10f1f0c1863fbdb2, 0x14ef5ac18c70c03f, 0x69ea553f45a63a07)
-/-- CPMM create_pool_fee receiver, devnet: `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` -/
-abbrev cpmmFeeDev : W := (0xd62bbe3ee0de8e29, 0x617ab748ad8c9842, 0x149bd3189cebcf17, 0xba560d57e4f591e1)
+/-- CPMM create_pool_fee receiver, devnet: `G11FKBRaAkHAKuLCgLM6K6NUc9rTjPAznRCjZifrTQe2` -/
+abbrev cpmmFeeDev : W := (0x7b83712e3b95dfde, 0x7499211409ab72b5, 0xf5c27c96219ffa63, 0xbfe4b315841e2003)
 /-- the upgradeable BPF loader: `BPFLoaderUpgradeab1e11111111111111111111111` -/
 abbrev loaderUpg : W := (0xb0a1884e91f6a802, 0x2bae63f73e1510e2, 0xd224c1163db9c200, 0x00008004107a53c0)
 /-- the non-upgradeable BPF loader (v2): `BPFLoader2111111111111111111111111111111111` -/

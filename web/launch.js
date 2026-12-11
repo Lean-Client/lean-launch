@@ -36,7 +36,8 @@ export const MEMO = P('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 /** DAMM v2's fee bounds Announce takes (of 10^9): a base fee from 0.01% to 10%, a schedule starting at most at 50%
  * and lasting at most a day; the dynamic fee's fixed bin step. */
 export const DAMM_FEE = { min: 100000n, max: 100000000n, maxStart: 500000000n, maxSpan: 86400n, denom: 1000000000n };
-/** The lamports a CPMM or DAMM v2 Finalize lends the authority for the venue's rent and pool fee (the rest comes back). */
+/** The lamports a CPMM or DAMM v2 Finalize lends the authority for the venue's rent and pool fee (the rest comes back); a cluster's
+ * `NETS[...].lend` when it differs (devnet CPMM's pool fee is 1 SOL). */
 export const LEND = 1000000000n;
 
 /** Each build's addresses (LeanLaunch/Keys.lean, written from scripts/keys.mjs; make web-test checks they agree). */
@@ -57,9 +58,9 @@ export const NETS = {
     notice: 60n, window: 600n, usdc: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
     treasury: '9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', buyback: 'Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG',
     treasuryUsdc: 'GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', buybackUsdc: 'AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD', usdcLaunches: true,
-    amm: 'HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', cpmm: 'DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb',
-    cpmmConfig: '5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy', cpmmAuth: 'CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq',
-    cpmmFee: '3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
+    amm: 'HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', cpmm: 'CPMDWBwJDtYax9qW7AyRuVC19Cc4L4Vcy4n2BHAbHkCW',
+    cpmmConfig: '9zSzfkYy6awexsHvmggeH36pfVUdDGyCcwmjT3AQPBj6', cpmmAuth: '7rQ1QFNosMkUCuh7Z7fPbTHvh73b68sQYdirycEzJVuw',
+    cpmmFee: 'G11FKBRaAkHAKuLCgLM6K6NUc9rTjPAznRCjZifrTQe2', lend: 1200000000n, damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
     lock: 'DLockwT7X7sxtLmGH9g5kmfcjaBtncdbUmi738m5bvQC', lockAuth: '7AFUeLVRjBfzqK3tTGw8hN48KLQWSk6DTE8xprWdPqix',
   },
@@ -67,10 +68,11 @@ export const NETS = {
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
 export const PROGRAM_IDS = {
   mainnet: { amm: '3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG', cpmm: 'AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt', damm: '3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx' },
-  devnet: { amm: '9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J', cpmm: '6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP', damm: 'EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg' },
+  devnet: { amm: 'ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr', cpmm: '6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi', damm: '8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj' },
 };
 /** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
-export const ALTS = { mainnet: 'AJEm4911Hhezf2i7rL9jGZp4gGdG8nP2QdyWmhbfVXzX', devnet: '9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU' };
+// (mainnet: the v4 table AJEm4911… lacks the locking program and Metaplex; v5's is made with the mainnet deploy)
+export const ALTS = { mainnet: null, devnet: '5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR' };
 
 /** The program's custom errors. */
 export const ERRORS = {
@@ -375,11 +377,11 @@ export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quo
 }
 /** What a SOL Finalize sends before it: the authority's empty wSOL account (`wsol`, a new keypair), and on CPMM and
  * DAMM v2 the lent lamports. `rent165`: the rent-exempt minimum of 165 bytes. */
-export function finalizePrelude({ program, L, finalizer, wsol, rent165 }) {
+export function finalizePrelude({ program, L, finalizer, wsol, rent165, lend = LEND }) {
   const auth = authOf(L, program), out = [];
   if (L.quote === 0) out.push(createAccount({ from: finalizer, account: wsol, space: 165, program: TOKEN, lamports: rent165 }),
     ix(TOKEN, [[wsol, 0, 1], [NATIVE_MINT, 0, 0]], u8(18), auth.toBytes()));
-  if (L.venue !== 1) out.push(ix(SYSTEM, [[finalizer, 1, 1], [auth, 0, 1]], uN(2, 4), u64(LEND)));
+  if (L.venue !== 1) out.push(ix(SYSTEM, [[finalizer, 1, 1], [auth, 0, 1]], uN(2, 4), u64(lend)));
   return out;
 }
 

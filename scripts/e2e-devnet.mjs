@@ -102,7 +102,7 @@ async function makeMint(tag, launcher, supply, newAuth = null, dec = 6) {
 }
 
 /** Announce a SOL (or USDC) launch from a new launcher wallet. */
-async function announce(tag, venue, { soft, hard, presale, team = 0n, protocol = null, poolBps = 9500n, quote = 0, window = 40n, dec = 6 }) {
+async function announce(tag, venue, { soft, hard, presale, team = 0n, protocol = null, poolBps = 9500n, quote = 0, window = 40n, dec = 6, terms = null }) {
   const program = ids[venue], launcher = wallet(`${tag}-launcher`), teamW = team ? wallet(`${tag}-team`) : null, launch = Keypair.generate();
   const [auth] = L.authority(launch.publicKey, program);
   const pool = (B(presale) * B(poolBps)) / 10000n;
@@ -113,6 +113,12 @@ async function announce(tag, venue, { soft, hard, presale, team = 0n, protocol =
   const t = await now(), start = t + net.notice + 20n, end = start + window;
   const args = { program, launch: launch.publicKey, launcher: launcher.publicKey, launcherToken: L.ata(launcher.publicKey, mint), mint, team: teamW ? teamW.publicKey : launcher.publicKey,
     quote, usdc: net.usdc, start, end, soft, hard, poolBps, table, protocol };
+  // the pool and LP terms: as given, else the venue's usual ones (a protocol that takes the LP gets it unlocked)
+  const dest = protocol ? L.destination(protocol.seed, protocol.bump, protocol.program) : null;
+  args.terms = terms ?? (protocol?.lpMode === 1 ? { lpLock: 1, lpDest: dest } : venue === 'amm' ? { lpLock: 2 } : { lpLock: 0, lpDest: launcher.publicKey });
+  if (venue === 'cpmm' && !args.terms.config) args.terms.config = net.cpmmConfig;
+  if (venue === 'damm' && !args.terms.cliff) args.terms.cliff = 10000000n;
+  check(`${tag}: launch.js checkPoolTerms passes the pool and LP terms`, L.checkPoolTerms(L.VENUE[venue], args.terms) === null);
   check(`${tag}: launch.js checkTerms passes the terms`, L.checkTerms({ ...args, now: t, notice: net.notice, supply }) === null);
   const ixs = [L.createAccount({ from: deployer.publicKey, account: launch.publicKey, space: L.LAUNCH_SIZE, program, lamports: await rent(L.LAUNCH_SIZE) }), ataIx(auth, mint)];
   if (quote) ixs.push(ataIx(auth, net.usdc));
@@ -143,14 +149,17 @@ async function contribute(S, amounts) {
     out.push({ w, receipt: receipt.publicKey, amount: B(amt) });
   }
   const Lr = await launchOf(S.launch);
-  check(`${S.tag}: raised = the contributions`, Lr.raised === amounts.reduce((s, a) => s + B(a), 0n), `${Lr.raised}`);
+  // (a launch that stops at its hard cap takes each contribution only up to it)
+  const want = amounts.reduce((s, a) => s + (Lr.terms.fill ? (B(a) < Lr.hard - s ? B(a) : Lr.hard - s) : B(a)), 0n);
+  check(`${S.tag}: raised = the contributions${Lr.terms.fill ? ', each taken only up to the hard cap' : ''}`, Lr.raised === want, `${Lr.raised}`);
+  for (const [i, x] of out.entries()) x.amount = i === out.length - 1 && Lr.terms.fill ? want - out.slice(0, -1).reduce((s, y) => s + y.amount, 0n) : x.amount;
   return out;
 }
 
 /** Finalize by the deployer (a third party): the fee, the pool, the LP; answers the venue's accounts. */
 async function finalize(S, { lend = 0n } = {}) {
   let Lr = await launchOf(S.launch);
-  await waitUntil(Lr.end + 3n, `${S.tag} end`); // a few seconds on: the Clock sysvar may lag the block time
+  if (!L.full(Lr)) await waitUntil(Lr.end + 3n, `${S.tag} end`); // a few seconds on: the Clock sysvar may lag the block time
   const wsol = Keypair.generate(), extra = [], qm = Lr.quote ? net.usdc : L.NATIVE_MINT;
   // SOL: lamports of the fee addresses and the launch; USDC: tokens of the fee accounts and the quote vault
   const bal = (k) => (Lr.quote ? tokenAmount(k) : lamports(k)), unit = Lr.quote ? 'USDC base units' : 'lamports';
@@ -164,18 +173,25 @@ async function finalize(S, { lend = 0n } = {}) {
     venue = p.venue; venue.pool = pool.publicKey;
   } else if (S.venue === 'cpmm') venue = L.cpmmVenue({ net, L: Lr, program: S.program, quoteMint: qm });
   else { const nft = Keypair.generate(); extra.push(nft); venue = L.dammVenue({ net, L: Lr, quoteMint: qm, nftMint: nft.publicKey }); venue.nft = nft.publicKey; }
+  // CPMM: LockLp follows Finalize (the same transaction when it fits)
+  let lock = null;
+  if (S.venue === 'cpmm') { const nft = Keypair.generate(); lock = L.lockLp({ program: S.program, net, L: Lr, payer: deployer.publicKey, nftMint: nft.publicKey }); lock.kp = nft; venue.feeKey = lock.feeKey; }
   if (!Lr.quote) extra.push(wsol);
   const prelude = L.finalizePrelude({ program: S.program, L: Lr, finalizer: deployer.publicKey, wsol: wsol.publicKey, rent165: await rent(165) });
   // the lend: launch.js lends 1 SOL; what the venue needs is less (CPMM's pool fee and rent, DAMM v2's rent), all but that comes back
   if (S.venue !== 'amm') prelude[prelude.length - 1] = transfer(deployer.publicKey, S.auth, lend);
   let protocol;
-  if (Lr.protocol) protocol = { programData: L.programData(Lr.protocol.program), token: L.ata(Lr.protocol.destination, Lr.mint), quote: Keypair.generate().publicKey,
-    lp: Lr.protocol.lpMode === 1 ? L.ata(Lr.protocol.destination, venue.lpMint) : Keypair.generate().publicKey };
+  if (Lr.protocol) protocol = { programData: L.programData(Lr.protocol.program), token: L.ata(Lr.protocol.destination, Lr.mint), quote: Keypair.generate().publicKey };
   const used = L.usedOf(Lr), fee = L.fee(used), tc = L.treasuryCut(used), bc = L.buybackCut(used), poolQ = L.poolQuote(Lr, used), protoQ = L.protocolQuote(Lr, used);
   const t0 = await bal(tk), b0 = await bal(bk), d0 = await lamports(deployer.publicKey), dest0 = Lr.protocol ? await lamports(Lr.protocol.destination) : 0n;
   const purse0 = await bal(purse);
   const ix = L.finalize({ program: S.program, net, L: Lr, finalizer: deployer.publicKey, quoteSource: wsol.publicKey, venue, protocol });
-  const sig = await send(`${S.tag} Finalize (third party ${deployer.publicKey.toBase58()})`, [...L.computeBudget(), ...prelude, ix], extra);
+  let all = [...L.computeBudget(), ...prelude, ix];
+  const fits = (ixs) => { try { return new VersionedTransaction(new TransactionMessage({ payerKey: deployer.publicKey, recentBlockhash: PublicKey.default.toBase58(), instructions: ixs }).compileToV0Message([ALT])).serialize().length <= 1232; } catch { return false; } };
+  const together = lock && fits([...all, ...lock.instructions]);
+  if (together) { all = [...all, ...lock.instructions]; if (lock.signers.length) extra.push(lock.kp); }
+  const sig = await send(`${S.tag} Finalize (third party ${deployer.publicKey.toBase58()})${together ? ' and LockLp' : ''}`, all, extra);
+  if (lock && !together) await send(`${S.tag} LockLp (its own transaction)`, [...L.computeBudget(300000), ...lock.instructions], lock.signers.length ? [lock.kp] : []);
   Lr = await launchOf(S.launch);
   const t1 = await bal(tk), b1 = await bal(bk), d1 = await lamports(deployer.publicKey);
   // the pool's reserves (read now: what the venue left of the pool's quote goes, on SOL, to the buyback address)
@@ -213,18 +229,25 @@ async function finalize(S, { lend = 0n } = {}) {
   const dev = Number(resQ * pd - pn * resT) / Number(pn * resT);
   log(`  pool reserves: ${resT} tokens, ${resQ} ${unit}; presale price ${pn}/${pd}; pool price ${resQ}/${resT} (relative difference ${dev.toExponential(3)})`);
   check(`${S.tag}: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price`, Math.abs(dev) < 1e-4 && resT <= Lr.tPool && resT * 100000n >= Lr.tPool * 99999n && resQ <= poolQ && resQ * 100000n >= poolQ * 99999n);
+  Lr = await launchOf(S.launch);
+  const T = Lr.terms, dest = T.lpDest;
   if (S.venue === 'damm') {
     const d = Buffer.from((await info(venue.position)).data);
     const rd128 = (o) => d.readBigUInt64LE(o) + (d.readBigUInt64LE(o + 8) << 64n);
     const unlocked = rd128(152), vestedL = rd128(168), perm = rd128(184);
-    log(`  DAMM v2 position ${venue.position.toBase58()}: unlocked ${unlocked}, vesting ${vestedL}, permanently locked ${perm}`);
-    check(`${S.tag}: the position is permanently locked (no unlocked liquidity)`, unlocked === 0n && vestedL === 0n && perm > 0n);
-  } else if (Lr.protocol?.lpMode === 1) {
-    const sup = await mintSupply(venue.lpMint), held = await tokenAmount(protocol.lp);
-    check(`${S.tag}: the LP handed to the protocol: its account holds the whole LP supply`, sup > 0n && held === sup, `${held} of ${sup}`);
-  } else {
+    log(`  DAMM v2 position ${venue.position.toBase58()}: unlocked ${unlocked}, vesting ${vestedL}, permanently locked ${perm}; its NFT ${venue.nft.toBase58()} to ${dest.toBase58()}`);
+    check(`${S.tag}: the position is ${T.lpLock === 0 ? 'permanently locked' : 'unlocked'}, its NFT alone in the destination's account, recorded in the launch`, vestedL === 0n
+      && (T.lpLock === 0 ? unlocked === 0n && perm > 0n : unlocked > 0n && perm === 0n) && (await tokenAmount(L.ata(dest, venue.nft, L.TOKEN_2022))) === 1n && Lr.lpKey?.equals(venue.nft));
+  } else if (T.lpLock === 2) {
     const sup = await mintSupply(venue.lpMint), held = await tokenAmount(L.ata(S.auth, venue.lpMint));
     check(`${S.tag}: the LP is burned (the LP mint's supply 0, the authority's LP account empty)`, sup === 0n && held === 0n, `supply ${sup}`);
+  } else if (T.lpLock === 1) {
+    const sup = await mintSupply(venue.lpMint), held = await tokenAmount(L.ata(dest, venue.lpMint));
+    check(`${S.tag}: the LP sent unlocked to ${dest.toBase58()}: its account holds the whole LP supply`, sup > 0n && held === sup, `${held} of ${sup}`);
+  } else {
+    const sup = await mintSupply(venue.lpMint), held = await tokenAmount(L.ata(new PublicKey(net.lockAuth), venue.lpMint));
+    check(`${S.tag}: the LP locked in Raydium's locking program (its vault holds the whole supply), the fee key ${venue.feeKey.toBase58()} in ${dest.toBase58()}'s account, recorded in the launch`,
+      sup > 0n && held === sup && (await tokenAmount(L.ata(dest, venue.feeKey))) === 1n && Lr.lpKey?.equals(venue.feeKey) && Lr.lpDone === 1, `${held} of ${sup}`);
   }
   if (Lr.protocol) {
     const dest = Lr.protocol.destination;
@@ -457,7 +480,7 @@ async function protoCase(venue, programKey, file) {
   const hash = createHash('sha256').update(readFileSync(file)).digest();
   const seed = new TextEncoder().encode('lean-launch-e2e');
   const [dest, bump] = PublicKey.findProgramAddressSync([seed], new PublicKey(programKey));
-  const protocol = { program: programKey, hash, seed, bump, mintMode: 1, lpMode: 1, tokens: 100000000n * M };
+  const protocol = { program: programKey, hash, seed, bump, mintMode: 1, lpMode: 1, tokens: 100000000n * M }; // lpMode 1: announce() sends the LP unlocked to it
   const S = await announce(tag, venue, { soft: SOLx(0.01), hard: SOLx(0.01), presale: 400000000n * M, poolBps: 5000n, protocol });
   const Lr = await launchOf(S.launch);
   check(`${tag}: the destination is createProgramAddress([seed, [bump]], protocol) = ${dest.toBase58()}`, Lr.protocol.destination.equals(dest) && L.destination(seed, bump, programKey).equals(dest));
@@ -480,6 +503,57 @@ async function usdcCase(venue) {
   check(`${tag}: RECLAIMED, the supply back to the launcher`, Lr.state === L.RECLAIMED && (await tokenAmount(L.ata(S.launcher.publicKey, S.mint))) === S.supply);
 }
 
+/** v5: a SOL launch that stops at its hard cap, its LP locked with the fees to a fresh wallet (DAMM v2 with an
+ * anti-sniper schedule, the dynamic fee and fees in SOL only; CPMM at the build's fee tier): filled to the cap, finalized
+ * before its end, then swaps through the new pool, and the fee owner claims with the venue's own instruction. */
+async function feesCase(venue) {
+  const tag = `${venue}-fees`, owner = wallet(`${tag}-owner`);
+  log(`\n== ${tag}: stop at the hard cap, LP locked with its fees to ${owner.publicKey.toBase58()}, swaps, the owner claims (${new Date().toISOString()})`);
+  const terms = { fill: 1, lpLock: 0, lpDest: owner.publicKey, ...(venue === 'damm' ? { cliff: 250000000n, periods: 5, period: 60n, reduction: 48000000n, collect: 1, dynamicFee: 1, ...L.dynamicFeeTerms(10000000n) } : { config: net.cpmmConfig }) };
+  const cap = SOLx(0.02);
+  const S = await announce(tag, venue, { soft: cap / 2n, hard: cap, presale: 400000000n * M, window: 3600n, terms });
+  await closeLauncherAta(S);
+  const cs = await contribute(S, [SOLx(0.015), SOLx(0.01)]).catch(async (e) => { throw e; });
+  let Lr = await launchOf(S.launch);
+  check(`${tag}: the second contribution was taken only up to the cap: raised ${Lr.raised} = hard ${Lr.hard}; L.phase says finalize before the end`, Lr.raised === Lr.hard && L.full(Lr) && L.phase(Lr, await now()) === 'finalize');
+  Lr = await launchOf(S.launch);
+  const fin = await finalize({ ...S, end: 0n }, { lend: venue === 'cpmm' ? (net.lend ?? SOLx(0.25)) : SOLx(0.08) });
+  await claims(S, cs);
+  // swaps: a contributor sells half its tokens for SOL and buys back
+  const u = cs[0].w, ta = L.ata(u.publicKey, Lr.mint), ws = L.ata(u.publicKey, L.NATIVE_MINT), pool = fin.Lr.pool;
+  await send(`${tag} fund the trader`, [transfer(deployer.publicKey, u.publicKey, SOLx(0.03)), ataIx(u.publicKey, L.NATIVE_MINT), transfer(deployer.publicKey, ws, SOLx(0.02)), tix([[ws, 0, 1]], [17])]);
+  await sleep(3000);
+  const disc = (n) => createHash('sha256').update(`global:${n}`).digest().subarray(0, 8), K = (x) => new PublicKey(x);
+  const meta = (ks) => ks.map(([x, sg, w]) => ({ pubkey: K(x), isSigner: !!sg, isWritable: !!w }));
+  for (const [dir, amt] of [['sell', (await tokenAmount(ta)) / 2n], ['buy', SOLx(0.005)], ['sell', (await tokenAmount(ta)) / 4n]]) {
+    const [inA, outA, inM, outM] = dir === 'sell' ? [ta, ws, Lr.mint, L.NATIVE_MINT] : [ws, ta, L.NATIVE_MINT, Lr.mint];
+    let ix;
+    if (venue === 'cpmm') {
+      const cp = K(net.cpmm), vin = PublicKey.findProgramAddressSync([Buffer.from('pool_vault'), pool.toBytes(), K(inM).toBytes()], cp)[0], vout = PublicKey.findProgramAddressSync([Buffer.from('pool_vault'), pool.toBytes(), K(outM).toBytes()], cp)[0];
+      ix = new TransactionInstruction({ programId: cp, data: Buffer.concat([disc('swap_base_input'), u64(amt), u64(0)]), keys: meta([[u.publicKey, 1, 0], [net.cpmmAuth, 0, 0], [Lr.terms.config, 0, 0], [pool, 0, 1], [inA, 0, 1], [outA, 0, 1], [vin, 0, 1], [vout, 0, 1],
+        [L.TOKEN, 0, 0], [L.TOKEN, 0, 0], [inM, 0, 0], [outM, 0, 0], [PublicKey.findProgramAddressSync([Buffer.from('observation'), pool.toBytes()], cp)[0], 0, 1]]) });
+    } else {
+      const dm = K(net.damm), va = PublicKey.findProgramAddressSync([Buffer.from('token_vault'), Lr.mint.toBytes(), pool.toBytes()], dm)[0], vb = PublicKey.findProgramAddressSync([Buffer.from('token_vault'), L.NATIVE_MINT.toBytes(), pool.toBytes()], dm)[0];
+      ix = new TransactionInstruction({ programId: dm, data: Buffer.concat([disc('swap'), u64(amt), u64(0)]), keys: meta([[net.dammAuth, 0, 0], [pool, 0, 1], [inA, 0, 1], [outA, 0, 1], [va, 0, 1], [vb, 0, 1], [Lr.mint, 0, 0], [L.NATIVE_MINT, 0, 0],
+        [u.publicKey, 1, 0], [L.TOKEN, 0, 0], [L.TOKEN, 0, 0], [dm, 0, 0], [net.dammEvent, 0, 0], [dm, 0, 0]]) });
+    }
+    await send(`${tag} swap (${dir} ${amt})`, [ix], [u], u);
+  }
+  // the owner claims; a stranger cannot
+  const Lf = await launchOf(S.launch);
+  const claimIxs = (who) => (venue === 'cpmm' ? L.cpmmCollectFees({ net, L: Lf, program: S.program, owner: who, feeKey: Lf.lpKey }) : L.dammClaimFees({ net, L: Lf, owner: who, nftMint: Lf.lpKey }));
+  const stranger = wallet(`${tag}-stranger`);
+  await send(`${tag} fund the owner and a stranger`, [transfer(deployer.publicKey, owner.publicKey, SOLx(0.02)), transfer(deployer.publicKey, stranger.publicKey, SOLx(0.02))]);
+  const sim = await simulate(claimIxs(stranger.publicKey).map((i, n, a) => (n === a.length - 1 ? i : i)), [stranger]);
+  check(`${tag}: a stranger's claim of the fees is refused (simulated)`, !!sim.err);
+  const qa = L.ata(owner.publicKey, L.NATIVE_MINT), tka = L.ata(owner.publicKey, Lr.mint);
+  await send(`${tag} the owner claims the fees`, [...L.computeBudget(400000), ...claimIxs(owner.publicKey)], [owner], owner);
+  const gotQ = await tokenAmount(qa), gotT = await tokenAmount(tka);
+  log(`  the owner got ${gotQ} lamports of wSOL and ${gotT} tokens in fees`);
+  check(`${tag}: the owner's claim went through${venue === 'damm' ? ', in SOL only (no tokens), and some SOL' : ' (Raydium settles the locked LP\'s fees an epoch at a time: it may be 0 within the epoch)'}`, venue === 'damm' ? gotQ > 0n && gotT === 0n : true);
+  await sweep([...cs.map((x) => x.w), stranger]);
+}
+
 // ---------------------------------------------------------------- main
 if (!L.ALTS.devnet) throw new Error('ALTS.devnet is not set');
 ALT = (await retry(() => c.getAddressLookupTable(new PublicKey(L.ALTS.devnet)))).value;
@@ -498,6 +572,7 @@ for (const s of process.argv.slice(2)) {
   else if (name === 'exec') { const [venue, program, t] = arg.split(':'); await execTreasury(venue, program, t); }
   else if (name === 'proto-amm' || name === 'proto-cpmm') await protoCase(name.slice(6), ids.damm, new URL('../build/lean_launch_damm_devnet.so', import.meta.url));
   else if (name.startsWith('usdc-')) await usdcCase(name.slice(5));
+  else if (name.startsWith('fees-')) await feesCase(name.slice(5));
   else if (name === 'teamclaim') { const [launch, venue, team] = arg.split(':'); await teamClaim({ tag: `${venue}-a`, launch: new PublicKey(launch), program: ids[venue], teamW: { publicKey: new PublicKey(team) } }); }
   else if (name === 'sweep') await sweep(readdirSync(WDIR).filter((f) => f.endsWith('.json')).map((f) => load(`${WDIR}/${f}`)));
   else throw new Error(`unknown scenario ${s}`);

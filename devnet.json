@@ -1,232 +1,248 @@
 {
   "cluster": "devnet",
   "deployedAt": "2026-12-11",
-  "source": "v4: the fee paid by direct lamport moves from the launch after the last call (a program deployed at a fee address no longer stops Finalize), F6 on the pool vault's increase, dammLiquidity by bisection; on main after eba9d2d",
+  "source": "v5: the pool and LP terms (stop at the hard cap; LP locked with its fee rights, sent unlocked, or burned; CPMM fee tiers; DAMM v2 fees). Devnet CPMM is Raydium's current devnet CPMM CPMDWBwJ\u2026 (the one its devnet locking program DLockwT7\u2026 takes).",
   "deployer": "GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8",
-  "fundedFrom": {
-    "address": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B",
-    "sol": "1.0",
-    "signature": "67583d9Uxfm8E5FZXGni5nXWdtLrnKuS5oKd8JrGnFvmx5z9PkUCeDHxk6CBgKtxN17dqjFZqrR5z6hrrKZz3Pza",
-    "note": "top-up; the rest was left from v3 (0.855 SOL)"
-  },
+  "fundedFrom": "APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B (0.5 + 0.8 + 0.4 devnet SOL)",
   "programs": {
-    "leanAmm": {
-      "id": "HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ",
-      "programData": "5diAHfFHF13Aes988yrA3j2rTpPTwiggftqgZskpzN31",
-      "file": "tests/programs/lean_amm.so",
-      "bytes": 22408,
-      "sha256": "c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a",
-      "authority": null,
-      "deploySignature": "355hp8jMWhmn1aXcVQXNq5CZfF6omdsyCNQ1LD9UMad6NvBXMq1ZTK9rrNYL8NTHYZW6GV5EfE1dRoaDvg8ameFK",
-      "note": "reused: the build is unchanged (c4f6e7e8…), its dump equal to it"
+    "amm": {
+      "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
+      "build": "f59dbc94c8cc8794094e4640b4550ddce97e5c9234e3ee3a815693e680786b93",
+      "size": 67872,
+      "deploy": "u218Ykor5gPQAdmWiqYKzHDWebF2ccGhss3TrbrhY2CJwjYHJ6KADB9KHboou54v7aBw7mHmx88iXBGZCzJ1H2d"
     },
-    "launchCpmm": {
-      "id": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
-      "programData": "44ctVeCypARx8Knuyq3LJsnva7qTjCteeFVAmghDkdcQ",
-      "file": "build/lean_launch_cpmm_devnet.so",
-      "bytes": 66592,
-      "sha256": "c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da",
-      "authority": null,
-      "deploySignature": "2tNvCkHQSFwjhJv8rk5gkVRBS7RywrrR4yG2uqB2QDVyQ5C38VSN2cQx6borG9Pmb5gNP7SjeLSexw2NbBYnZJ9g",
-      "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_cpmm.json"
+    "cpmm": {
+      "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
+      "build": "2a8199db9f27c7c0748ae1a6fe4a7f9b8b017d915bd63ddb16a625f2a8405f9c",
+      "size": 73296,
+      "deploy": "nAw4meeGyoFsEVMSuSz6Coom2STeg6NHSvZSBVxBcbN3vJ2HzMJr5XBeivvG6C788PpgKS5ZkPAfNkKWhCtk5F9"
     },
-    "launchDamm": {
-      "id": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-      "programData": "WTbsDREVxwAADBaExwYt32sM3UDK9BZij9NtMeQ28A5",
-      "file": "build/lean_launch_damm_devnet.so",
-      "bytes": 65144,
-      "sha256": "017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c",
-      "authority": null,
-      "deploySignature": "sErUo1yfmb4CmHBxyJQTGUiEmMyejaobfimiiR5LKagVgk69aAJRn9hmePYJcjc7x2jCbpmXukaAZpP2nZRRSa7",
-      "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_damm.json"
-    },
-    "launchAmm": {
-      "id": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-      "programData": "Gw5azyijL5Zxkx9tHWhgMjNGHpSz6JryjzFBnDJNtLC7",
-      "file": "build/lean_launch_amm_devnet.so",
-      "bytes": 64584,
-      "sha256": "ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c",
-      "authority": null,
-      "deploySignature": "4cnzsnMJKKKfpsPX1hAMhSasYBK4rimezkk9BuMdAVPQMeNWeKn5g2RbZy2yuThTT7pm4u5qwiJX9aHgyVibwmjf",
-      "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_amm.json"
+    "damm": {
+      "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
+      "build": "798fcaec59565cda08bff856499acb0bd16d9b058882a868b120bf1c9ebae294",
+      "size": 70592,
+      "deploy": "378Ds6NZpCcb9JeeQytjqEQsg1wTWLAYpRgv8TpuJnPNze1a8zaAdXTKFWRjqPxprbVDDE4fWEFkfVzGxbsMipGe"
     }
   },
-  "lookupTable": {
-    "address": "9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU",
-    "authority": null,
-    "entries": 19,
-    "signatures": {
-      "create": "4bPJnSQ3KiMP14PHwhxCPEA8GaeD9ujdaY5HMQXk1v6GbKWfd1GG6jektyghr7u8S2d7KvojEb9QdzZTKzjTbyy4",
-      "extend": "akQRUcxYaCuaM3BmG3SxqKCxMAto5SmRCHNFg9TfCnrzKUYGFEMhxg36WrJp8NSwBwXZPyeSpBgXUKqMn72Ydh8",
-      "freeze": "3pbdC9U5XddzsSUQRY6ywfyzUhSv8Xqy3nufwnzmFS2b5j5HqegkNNa7F9waRiZB2f8EqaUmS3w9sHmCb3EeBLXL"
-    },
-    "note": "reused: altOk(table, NETS.devnet) holds (the table names no launch program)"
-  },
-  "fees": {
-    "sol": {
-      "treasury": "9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4",
-      "buyback": "Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG"
-    },
-    "usdc": {
-      "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
-      "treasury": {
-        "account": "GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL",
-        "owner": "9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4",
-        "signature": "4GMSuJAusWDzQM23MxgrhkPuE8xfPeRmWM5sbtFB8hjf17ojQ4tztwLPD8SeQgUgXR4dUWfJjmNDag6aZXgkhzKb"
-      },
-      "buyback": {
-        "account": "AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD",
-        "owner": "Fx5djnXxfGUJ5AjFsnVdJtTPENosFXevH4FmkB8bnH9",
-        "signature": "4artkZ3edVL5GECiLtydGkRJyf5PfjeDCWhauFdHmxcj5DWMR68BySYq3ZpbZrUTx2zFR7JKEBgPPxZWExtNi3bt"
-      }
-    }
-  },
-  "venues": {
-    "raydiumCpmm": {
-      "program": "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb",
-      "config": "5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy",
-      "createPoolFeeLamports": 150000000,
-      "authority": "CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq",
-      "feeReceiver": "3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy"
-    },
-    "meteoraDammV2": {
-      "program": "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG",
-      "poolAuthority": "HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC",
-      "eventAuthority": "3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet"
-    }
-  },
+  "lookupTable": "5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR",
   "e2e": {
     "log": "devnet-e2e.log",
     "script": "scripts/e2e-devnet.mjs",
-    "status": "passed: 259 checks, 0 failed (bounds on all three builds; SOL over the hard cap with team + vest and with no team on all three venues; DAMM v2 at an extreme low price; refunds and Reclaim on all three; USDC over the hard cap on the Lean AMM and AnnounceUsdc then Reclaim; protocol handover on the Lean AMM and on CPMM; a build whose treasury address is an executable program); test wallets swept",
-    "feeFix": "every SOL Finalize: the fee by direct lamport moves from the launch, each address exactly its cut (the buyback also what the venue left: 0 lamports every time), the finalizer gaining nothing beyond the return of its lend",
-    "execTreasury": {
-      "build": "the AMM devnet build with treasuryDev set to 2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg (executable, loader-v3); sha256 add906342e1f6d72cb7bf12e84d8b527e58db69081a0185665b8652310a6b913, 32 bytes from the v4 AMM build",
-      "program": "CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t",
-      "deploySignature": "2jvd6uKfYnugYFSt1nBBNweTHVkLfFUgybsRaMUhCrE4TGWy7jFfbfMyqxv4mC85NA1149szDyjr9Ni6Nt5ytm3d",
-      "finalize": "nFSaLDE9rTagvDVMH76E1riQ2aRtEsTz5gFG5nw1CKTtLcktLTD5xqwzXBTZhxTXcnsPAp7UV9vQRhprAhXg3cM",
-      "result": "the executable treasury +250,000 lamports, exactly its cut",
-      "closed": "the program closed after the test, 0.1667 SOL back"
-    },
-    "usdcSwap": {
-      "pool": "CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm",
-      "note": "0.03 and 0.04 SOL swapped for devnet USDC"
-    },
-    "protocol": {
-      "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-      "seed": "lean-launch-e2e"
-    },
     "launches": {
-      "amm-a": {
-        "launch": "6kMdAouJ1JzRcqqn4RoiTkAMhEMdKjpv7xUhRRDaZLn7",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "GxNzzVLDE8jVC264jreGrT5dVCudG2V321tjmpot4vij",
-        "pool": "5fcV6zVkerfEn4kECGDuW269NEvpBM5Hjj6ZxzGUSBT1",
-        "finalize": "5sQ1mY1rocttwyqQtvmop3en5F3vyrDyPKrX9BqBVyuLESUkUQwFa6YGsTnnXLRC5bZeA1YPzpEp5rvbFhmUS2DD",
-        "teamclaim": "hE1C7SLxbrV1FAYAoNvDd11rXpy2LkDamXVNjD96yodVx8UUjPNiANxYNh1RqzUPoMPAHk4Quhtq7qh4pDsGKw7"
+      "damm-fees": {
+        "launch": "R1yVwzMLtP91fknFiX3EMyxm7oFqkLzb6SeD7uRvPhb",
+        "program": "8uuutf6ixQ3Qu94jBJYhSq7Je5QjndoHPLcGuAAfuMzj",
+        "note": "stop at the hard cap, anti-sniper fee, dynamic fee, fees in SOL only; LP locked, the owner claimed 2,618,316 lamports of fees"
+      },
+      "cpmm-fees": {
+        "launch": "BEqS6KnH7kjhzEL4GXZCdB82sST6DVLLnWrqdvzjivD8",
+        "program": "6oPwgKsPy19qjZUDnefax5a37NDX2PZDx2rc4auidEbi",
+        "finalize": "SFhpo2pUdXaDbJo5CYjQhtP326FCsSxtYfMtm5Z9uiGEGhKyLZzVnLfU1Eb5kqUBczhVjk4t1W5mP3c7FRtRYhr",
+        "note": "Finalize and LockLp in one transaction; LP locked in Raydium's locking program, the fee key to the owner, who collected fees"
       },
       "amm-a-team0": {
-        "launch": "5MUXP2SG1X1BGAJpCcH5B5XE6cxC5AUM57B1S71H7ZZV",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "3mY45pWVkU5jJL1nBMg4XAwkAhJBbfF5umcS4Ri5HUTM",
-        "pool": "RupUY7u84qB9MnFnYLj8qUWr8N5CXSZNqUvfRiX9mQY",
-        "finalize": "4evhZryVix2LsGXjbzJqwjWAgA1L3FhS3qEpRWAJWNrrWuHG7vFwsewnLVfWwTAX3PgsAXEVHW2GnFz9oBbe1NXw"
-      },
-      "cpmm-a": {
-        "launch": "G67LxkcdA12oN8kVQ25TKtF4yQRgpyPmYngeFScx5SV3",
-        "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
-        "mint": "Cx6UeDFxY5JbRpywgDWVUtXyX45bL1n8fCWHkYdDasTx",
-        "finalize": "62FioNbsVJgp7PEZ3TLRWNVstBHWKHuEXpvUCseqkVLAAoNESErbcLGwKGuYKBHBVkB5wifMbSDucSrko2rVmpT5",
-        "teamclaim": "44zCsh8riapP6rVXdCsCtoeANjv9KN46YbovpkcXgYXAqdxLBWt7AtkkZVHHiU7NyYKA52LTBJZJGPuHTQSdnmhU",
-        "pool": "GJRmaHFrAKX9ffXiYN7e3tfgWqqchKo7xpvS72zyTBZj"
-      },
-      "cpmm-a-team0": {
-        "launch": "FwZZQvS4zehVxn2j3Poa8EDbnoVqvwf1wJsgqjLXeGWr",
-        "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
-        "mint": "FY8gnrhXdpiJpnLCAsHS4kCM7c7n8jgtXdVvv1hYyL25",
-        "finalize": "S8jbuYZYJhtdPYu6Hs9XoypATDVXZZhVSVF5WHKdymYRFqLYdBh2GhUDXLFU7q9E7kwgFeh9TruJRS7Vdw8F3Fr",
-        "pool": "FphjvCwnhgrPZ7XfA2H5LLByLpxd4mzz1JaHf261TDN7"
-      },
-      "damm-a": {
-        "launch": "BAYUbT7TgcwymB8SEyWi4JDCxZYqTzZH5pxTj4ACwsfU",
-        "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-        "mint": "F1NCduSdnLUJAWbrRVZyykjJsVELwhoX4RDuYT44BCuh",
-        "finalize": "62xuWDaZafcV3DpA51tYQtV3joKRft85n2WkqPMYBxs51BQpv4wj5MWHad1TdVwiRQ8U1RNAPF7g52a1Hto2hJpn",
-        "teamclaim": "Nx5kYuUZdV6JGVb1QBk3z2pnpq8ASH3cK6LMgWR9UScmybUjfrTxquvvW2Hk8GCfNSJ1SVEdFVzmb3B78ekxSLN",
-        "pool": "5s7TSTdN6BqW9u8Kd1k5mJaai9ihCJ32TEgSaRzn3dD"
-      },
-      "damm-a-team0": {
-        "launch": "8b9V769qG4VuQMdzEQDSwVvGWT41tHRJrZfD2nDxaKTd",
-        "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-        "mint": "BL5zG7wz6YHUU22nCTf6fHUb9KPoYoxbDV8gPhYA98Uh",
-        "finalize": "2pmbSn6Uvxb5XAcaZmU9XajKgvSaJMvidhra9bYvMnawLHvWMRyZr1ihX4NiKvWNBY5JMYx6bHPXmJQrJhizJhPL",
-        "pool": "9LPpLe5JW7nBAcxLhNFp79JJFadzSiUbcV6eNNEoYgZF"
-      },
-      "damm-low": {
-        "launch": "UEhG9AWm1RWarDgk3BfFN1cK3zZEP3yyRAsyaTgL3Db",
-        "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-        "mint": "BQpfFqJfhViuyy5ZC1MBUgnbh2mrVqgoEKTcfyErkKVq",
-        "finalize": "3fVuwe91VVHi6mrTM4HVyu9QgLoc9pcpdmP4SfhKBemNZ8vgB5KxCmfRmwF6DyHzbJQVVmR53Cc2h7XmwR1FSMG6",
-        "pool": "Cne5dSggPhmrMWFjc1SpsMb7CtjyHGow6xgizYs5jEtE"
-      },
-      "amm-refund": {
-        "launch": "5BedPTrg8tpUKGoDwhmGp6QCkWFvVbxaLoCD6z6wvWFT",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "33Z7exHSstUN1TnXkYwaSpAR6ayMYp2N1X5owZdQkHd4"
-      },
-      "cpmm-refund": {
-        "launch": "CdLkKZC8ugVMXvStnh5yqN2BZDgLmz4wkwtddEcscrti",
-        "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
-        "mint": "BzW5NwVHAsrXdHyRPzZ1CrPbBZ7TWRJ4RhVuv12r5vch"
-      },
-      "damm-refund": {
-        "launch": "2JidpdLwoqoBHGVoQbvC5m6kAs9ofrTu9qMAkq9mpL1c",
-        "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
-        "mint": "3rALGPT1X9YHWoGwwsKPAWXWXU9eQuWXhBwA7DZr35eQ"
-      },
-      "amm-proto": {
-        "launch": "8vqEsMfRYb7Rz8tAb9tU5TTs1whsWujg4Jypossg7pVW",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "3y54Ubew7xeXWtznhdJ7XMH21cnJw2aLeeBqLHZL8yHR",
-        "pool": "4Bt3XTAZKFUmAn6mBNHhMyKg6WkWhFsHyCdRcbarhhQ4",
-        "finalize": "4sqBGUJbNj9swEvzyuPjyNoSdbJ3y8AR8WJrdBsnhv8VdyxPMX3dzF29EQgzWUGAYUnfrKtVf1i3q2zGcPrDf5mh"
-      },
-      "cpmm-proto": {
-        "launch": "GbMDeSKbLzXxSPk484J9L59n9nyz99DU1Dd1D7RvvTwG",
-        "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
-        "mint": "E6r2pS8RtCGizBXrBQkw4X3i1RPmexAfqmbGVQn6LXVd",
-        "finalize": "5iDn91Q67f8x5S1KyETiA38Wr91p9MBgXgLtXGjSiwZ9bULkBwAnXDcKGSVba1CyuXJuF612Qpp7jo6D99YRjoUA",
-        "pool": "FAC7xXK5HP6eCeGLYkgA2ZTHJbKtCKVqLroEiPP1m5Zj",
-        "note": "finalized by the resume scenario (the first attempt simulated a second before the Clock sysvar reached the end)"
-      },
-      "amm-usdc": {
-        "launch": "5umvWVJX47Fp4xTXyqWDzcedzNLqH1FDDp62jKzz2vUW",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "BPfcrD6g7JnngH3mmUAYT1Gf2JXSWX71kLSxBQfBENti"
-      },
-      "amm-a-usdc": {
-        "launch": "5SpdaJVL6ZuENwLr8sdHddEurtVaQfXQT2NeUDUCELbG",
-        "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
-        "mint": "3XSDdWT7ggi3Qi1pQwacH4d3KRRmRfhn8nSTWSc1VKhc",
-        "pool": "Cv7VP8euQhMbFDkEL2dafVYhibUCZ4FFgGkPKCaAWARm",
-        "finalize": "18W4uESFmcKrU5mQzdyTcBEDsyAvtt78f4g5ZE7YATizGoqL4NpHCaSmhfBZsMckypAF3saMTtpKptChSRCrNZw",
-        "teamclaim": "5WMJjFsQTMSj3nbskUQdhoT69udv2MT91xNAmsBqtwudSgKMb3yan7wnJ23jWcXmrbWkENaasD3GG2UpgFVNgs1V"
-      },
-      "exec-amm": {
-        "launch": "XGJrTU8hYpKTGGAKYQm6xQ2oTSWnY3Mdg96D15UJakE",
-        "program": "CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t",
-        "mint": "4NXvAAV2emsLMjv2JEANnkM5fbCtEy5WLnvLioqVZKum",
-        "pool": "3zUpXgXncZKSZnGK7mH5Hd7c9VVMWyciC6eiqpR3uHpU",
-        "finalize": "nFSaLDE9rTagvDVMH76E1riQ2aRtEsTz5gFG5nw1CKTtLcktLTD5xqwzXBTZhxTXcnsPAp7UV9vQRhprAhXg3cM",
-        "note": "the treasury address 2hBNXjjw… (executable) got exactly its cut, 250,000 lamports"
+        "launch": "8s9Cd2yNVuiitTLsEBQoxcwJVDFUaSMULnJYiNCDUc5x",
+        "program": "ANH4HVv4Y24vsAWkoGhzZF3exysbwoLzFifRC2rLkcYr",
+        "note": "LP burned"
       }
     },
     "abandoned": {
-      "9MQVnckEmN3Mf8LujWUnJkjebf4jMUJJt5uqhZpLPvBs": "announced on the v4 AMM build, no contributions: the run stopped on a blockhash the RPC had not seen (now retried)",
-      "G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165": "a USDC launch on the v4 AMM build: its second contribution was under the 1 USDC minimum (8); its receipt refunded in full (refundall)",
-      "D6o6N6B7pijwjGHtGAk7VAjXW4H4Ce2re1raEnS5HbEn": "stopped: devnet USDC short for the second contribution; its receipt refunded in full (refundall)"
+      "v5-old-cpmm": "a cpmm-fees launch on CYcoQ3jC\u2026 (the first v5 CPMM devnet build, pinning DRaycpLY\u2026, which Raydium's devnet locking program refuses): full, never finalized; refunds at its deadline"
+    }
+  },
+  "superseded_v5a": {
+    "cpmm": "CYcoQ3jCnpvzhmM1nk5oGX7zWsCY2xv3czyiyWWnSx5K (pinned the older devnet CPMM DRaycpLY\u2026)",
+    "lookupTable": "EM3ga6jpiMqgqExe9oxUiEesyQfkkiwXrezrsj4hh11N"
+  },
+  "superseded_v4": {
+    "deployedAt": "2026-12-11",
+    "source": "v4: the fee paid by direct lamport moves from the launch after the last call (a program deployed at a fee address no longer stops Finalize), F6 on the pool vault's increase, dammLiquidity by bisection; on main after eba9d2d",
+    "programs": {
+      "leanAmm": {
+        "id": "HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ",
+        "programData": "5diAHfFHF13Aes988yrA3j2rTpPTwiggftqgZskpzN31",
+        "file": "tests/programs/lean_amm.so",
+        "bytes": 22408,
+        "sha256": "c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a",
+        "authority": null,
+        "deploySignature": "355hp8jMWhmn1aXcVQXNq5CZfF6omdsyCNQ1LD9UMad6NvBXMq1ZTK9rrNYL8NTHYZW6GV5EfE1dRoaDvg8ameFK",
+        "note": "reused: the build is unchanged (c4f6e7e8\u2026), its dump equal to it"
+      },
+      "launchCpmm": {
+        "id": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
+        "programData": "44ctVeCypARx8Knuyq3LJsnva7qTjCteeFVAmghDkdcQ",
+        "file": "build/lean_launch_cpmm_devnet.so",
+        "bytes": 66592,
+        "sha256": "c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da",
+        "authority": null,
+        "deploySignature": "2tNvCkHQSFwjhJv8rk5gkVRBS7RywrrR4yG2uqB2QDVyQ5C38VSN2cQx6borG9Pmb5gNP7SjeLSexw2NbBYnZJ9g",
+        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_cpmm.json"
+      },
+      "launchDamm": {
+        "id": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+        "programData": "WTbsDREVxwAADBaExwYt32sM3UDK9BZij9NtMeQ28A5",
+        "file": "build/lean_launch_damm_devnet.so",
+        "bytes": 65144,
+        "sha256": "017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c",
+        "authority": null,
+        "deploySignature": "sErUo1yfmb4CmHBxyJQTGUiEmMyejaobfimiiR5LKagVgk69aAJRn9hmePYJcjc7x2jCbpmXukaAZpP2nZRRSa7",
+        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_damm.json"
+      },
+      "launchAmm": {
+        "id": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+        "programData": "Gw5azyijL5Zxkx9tHWhgMjNGHpSz6JryjzFBnDJNtLC7",
+        "file": "build/lean_launch_amm_devnet.so",
+        "bytes": 64584,
+        "sha256": "ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c",
+        "authority": null,
+        "deploySignature": "4cnzsnMJKKKfpsPX1hAMhSasYBK4rimezkk9BuMdAVPQMeNWeKn5g2RbZy2yuThTT7pm4u5qwiJX9aHgyVibwmjf",
+        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_amm.json"
+      }
     },
-    "deployer": "1.8551 SOL after the top-up -> 0.4476 SOL (deploys 0.509, the runs the rest)"
+    "lookupTable": {
+      "address": "9T4ks5mBhimsvxxCbdUH2eNWRszN9zQW3o5qErxHHDmU",
+      "authority": null,
+      "entries": 19,
+      "signatures": {
+        "create": "4bPJnSQ3KiMP14PHwhxCPEA8GaeD9ujdaY5HMQXk1v6GbKWfd1GG6jektyghr7u8S2d7KvojEb9QdzZTKzjTbyy4",
+        "extend": "akQRUcxYaCuaM3BmG3SxqKCxMAto5SmRCHNFg9TfCnrzKUYGFEMhxg36WrJp8NSwBwXZPyeSpBgXUKqMn72Ydh8",
+        "freeze": "3pbdC9U5XddzsSUQRY6ywfyzUhSv8Xqy3nufwnzmFS2b5j5HqegkNNa7F9waRiZB2f8EqaUmS3w9sHmCb3EeBLXL"
+      },
+      "note": "reused: altOk(table, NETS.devnet) holds (the table names no launch program)"
+    },
+    "e2e": {
+      "log": "devnet-e2e.log",
+      "script": "scripts/e2e-devnet.mjs",
+      "status": "passed: 259 checks, 0 failed (bounds on all three builds; SOL over the hard cap with team + vest and with no team on all three venues; DAMM v2 at an extreme low price; refunds and Reclaim on all three; USDC over the hard cap on the Lean AMM and AnnounceUsdc then Reclaim; protocol handover on the Lean AMM and on CPMM; a build whose treasury address is an executable program); test wallets swept",
+      "feeFix": "every SOL Finalize: the fee by direct lamport moves from the launch, each address exactly its cut (the buyback also what the venue left: 0 lamports every time), the finalizer gaining nothing beyond the return of its lend",
+      "execTreasury": {
+        "build": "the AMM devnet build with treasuryDev set to 2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg (executable, loader-v3); sha256 add906342e1f6d72cb7bf12e84d8b527e58db69081a0185665b8652310a6b913, 32 bytes from the v4 AMM build",
+        "program": "CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t",
+        "deploySignature": "2jvd6uKfYnugYFSt1nBBNweTHVkLfFUgybsRaMUhCrE4TGWy7jFfbfMyqxv4mC85NA1149szDyjr9Ni6Nt5ytm3d",
+        "finalize": "nFSaLDE9rTagvDVMH76E1riQ2aRtEsTz5gFG5nw1CKTtLcktLTD5xqwzXBTZhxTXcnsPAp7UV9vQRhprAhXg3cM",
+        "result": "the executable treasury +250,000 lamports, exactly its cut",
+        "closed": "the program closed after the test, 0.1667 SOL back"
+      },
+      "usdcSwap": {
+        "pool": "CVNF3wQAoXSVepTWXvyQeVAkxfEoXm2658hHEgKpD8Dm",
+        "note": "0.03 and 0.04 SOL swapped for devnet USDC"
+      },
+      "protocol": {
+        "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+        "seed": "lean-launch-e2e"
+      },
+      "launches": {
+        "amm-a": {
+          "launch": "6kMdAouJ1JzRcqqn4RoiTkAMhEMdKjpv7xUhRRDaZLn7",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "GxNzzVLDE8jVC264jreGrT5dVCudG2V321tjmpot4vij",
+          "pool": "5fcV6zVkerfEn4kECGDuW269NEvpBM5Hjj6ZxzGUSBT1",
+          "finalize": "5sQ1mY1rocttwyqQtvmop3en5F3vyrDyPKrX9BqBVyuLESUkUQwFa6YGsTnnXLRC5bZeA1YPzpEp5rvbFhmUS2DD",
+          "teamclaim": "hE1C7SLxbrV1FAYAoNvDd11rXpy2LkDamXVNjD96yodVx8UUjPNiANxYNh1RqzUPoMPAHk4Quhtq7qh4pDsGKw7"
+        },
+        "amm-a-team0": {
+          "launch": "5MUXP2SG1X1BGAJpCcH5B5XE6cxC5AUM57B1S71H7ZZV",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "3mY45pWVkU5jJL1nBMg4XAwkAhJBbfF5umcS4Ri5HUTM",
+          "pool": "RupUY7u84qB9MnFnYLj8qUWr8N5CXSZNqUvfRiX9mQY",
+          "finalize": "4evhZryVix2LsGXjbzJqwjWAgA1L3FhS3qEpRWAJWNrrWuHG7vFwsewnLVfWwTAX3PgsAXEVHW2GnFz9oBbe1NXw"
+        },
+        "cpmm-a": {
+          "launch": "G67LxkcdA12oN8kVQ25TKtF4yQRgpyPmYngeFScx5SV3",
+          "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
+          "mint": "Cx6UeDFxY5JbRpywgDWVUtXyX45bL1n8fCWHkYdDasTx",
+          "finalize": "62FioNbsVJgp7PEZ3TLRWNVstBHWKHuEXpvUCseqkVLAAoNESErbcLGwKGuYKBHBVkB5wifMbSDucSrko2rVmpT5",
+          "teamclaim": "44zCsh8riapP6rVXdCsCtoeANjv9KN46YbovpkcXgYXAqdxLBWt7AtkkZVHHiU7NyYKA52LTBJZJGPuHTQSdnmhU",
+          "pool": "GJRmaHFrAKX9ffXiYN7e3tfgWqqchKo7xpvS72zyTBZj"
+        },
+        "cpmm-a-team0": {
+          "launch": "FwZZQvS4zehVxn2j3Poa8EDbnoVqvwf1wJsgqjLXeGWr",
+          "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
+          "mint": "FY8gnrhXdpiJpnLCAsHS4kCM7c7n8jgtXdVvv1hYyL25",
+          "finalize": "S8jbuYZYJhtdPYu6Hs9XoypATDVXZZhVSVF5WHKdymYRFqLYdBh2GhUDXLFU7q9E7kwgFeh9TruJRS7Vdw8F3Fr",
+          "pool": "FphjvCwnhgrPZ7XfA2H5LLByLpxd4mzz1JaHf261TDN7"
+        },
+        "damm-a": {
+          "launch": "BAYUbT7TgcwymB8SEyWi4JDCxZYqTzZH5pxTj4ACwsfU",
+          "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+          "mint": "F1NCduSdnLUJAWbrRVZyykjJsVELwhoX4RDuYT44BCuh",
+          "finalize": "62xuWDaZafcV3DpA51tYQtV3joKRft85n2WkqPMYBxs51BQpv4wj5MWHad1TdVwiRQ8U1RNAPF7g52a1Hto2hJpn",
+          "teamclaim": "Nx5kYuUZdV6JGVb1QBk3z2pnpq8ASH3cK6LMgWR9UScmybUjfrTxquvvW2Hk8GCfNSJ1SVEdFVzmb3B78ekxSLN",
+          "pool": "5s7TSTdN6BqW9u8Kd1k5mJaai9ihCJ32TEgSaRzn3dD"
+        },
+        "damm-a-team0": {
+          "launch": "8b9V769qG4VuQMdzEQDSwVvGWT41tHRJrZfD2nDxaKTd",
+          "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+          "mint": "BL5zG7wz6YHUU22nCTf6fHUb9KPoYoxbDV8gPhYA98Uh",
+          "finalize": "2pmbSn6Uvxb5XAcaZmU9XajKgvSaJMvidhra9bYvMnawLHvWMRyZr1ihX4NiKvWNBY5JMYx6bHPXmJQrJhizJhPL",
+          "pool": "9LPpLe5JW7nBAcxLhNFp79JJFadzSiUbcV6eNNEoYgZF"
+        },
+        "damm-low": {
+          "launch": "UEhG9AWm1RWarDgk3BfFN1cK3zZEP3yyRAsyaTgL3Db",
+          "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+          "mint": "BQpfFqJfhViuyy5ZC1MBUgnbh2mrVqgoEKTcfyErkKVq",
+          "finalize": "3fVuwe91VVHi6mrTM4HVyu9QgLoc9pcpdmP4SfhKBemNZ8vgB5KxCmfRmwF6DyHzbJQVVmR53Cc2h7XmwR1FSMG6",
+          "pool": "Cne5dSggPhmrMWFjc1SpsMb7CtjyHGow6xgizYs5jEtE"
+        },
+        "amm-refund": {
+          "launch": "5BedPTrg8tpUKGoDwhmGp6QCkWFvVbxaLoCD6z6wvWFT",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "33Z7exHSstUN1TnXkYwaSpAR6ayMYp2N1X5owZdQkHd4"
+        },
+        "cpmm-refund": {
+          "launch": "CdLkKZC8ugVMXvStnh5yqN2BZDgLmz4wkwtddEcscrti",
+          "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
+          "mint": "BzW5NwVHAsrXdHyRPzZ1CrPbBZ7TWRJ4RhVuv12r5vch"
+        },
+        "damm-refund": {
+          "launch": "2JidpdLwoqoBHGVoQbvC5m6kAs9ofrTu9qMAkq9mpL1c",
+          "program": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
+          "mint": "3rALGPT1X9YHWoGwwsKPAWXWXU9eQuWXhBwA7DZr35eQ"
+        },
+        "amm-proto": {
+          "launch": "8vqEsMfRYb7Rz8tAb9tU5TTs1whsWujg4Jypossg7pVW",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "3y54Ubew7xeXWtznhdJ7XMH21cnJw2aLeeBqLHZL8yHR",
+          "pool": "4Bt3XTAZKFUmAn6mBNHhMyKg6WkWhFsHyCdRcbarhhQ4",
+          "finalize": "4sqBGUJbNj9swEvzyuPjyNoSdbJ3y8AR8WJrdBsnhv8VdyxPMX3dzF29EQgzWUGAYUnfrKtVf1i3q2zGcPrDf5mh"
+        },
+        "cpmm-proto": {
+          "launch": "GbMDeSKbLzXxSPk484J9L59n9nyz99DU1Dd1D7RvvTwG",
+          "program": "6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP",
+          "mint": "E6r2pS8RtCGizBXrBQkw4X3i1RPmexAfqmbGVQn6LXVd",
+          "finalize": "5iDn91Q67f8x5S1KyETiA38Wr91p9MBgXgLtXGjSiwZ9bULkBwAnXDcKGSVba1CyuXJuF612Qpp7jo6D99YRjoUA",
+          "pool": "FAC7xXK5HP6eCeGLYkgA2ZTHJbKtCKVqLroEiPP1m5Zj",
+          "note": "finalized by the resume scenario (the first attempt simulated a second before the Clock sysvar reached the end)"
+        },
+        "amm-usdc": {
+          "launch": "5umvWVJX47Fp4xTXyqWDzcedzNLqH1FDDp62jKzz2vUW",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "BPfcrD6g7JnngH3mmUAYT1Gf2JXSWX71kLSxBQfBENti"
+        },
+        "amm-a-usdc": {
+          "launch": "5SpdaJVL6ZuENwLr8sdHddEurtVaQfXQT2NeUDUCELbG",
+          "program": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
+          "mint": "3XSDdWT7ggi3Qi1pQwacH4d3KRRmRfhn8nSTWSc1VKhc",
+          "pool": "Cv7VP8euQhMbFDkEL2dafVYhibUCZ4FFgGkPKCaAWARm",
+          "finalize": "18W4uESFmcKrU5mQzdyTcBEDsyAvtt78f4g5ZE7YATizGoqL4NpHCaSmhfBZsMckypAF3saMTtpKptChSRCrNZw",
+          "teamclaim": "5WMJjFsQTMSj3nbskUQdhoT69udv2MT91xNAmsBqtwudSgKMb3yan7wnJ23jWcXmrbWkENaasD3GG2UpgFVNgs1V"
+        },
+        "exec-amm": {
+          "launch": "XGJrTU8hYpKTGGAKYQm6xQ2oTSWnY3Mdg96D15UJakE",
+          "program": "CuMoGQW1UcN7nyR8jYiFmJVWuts2FT8iwJU3aQ1ff92t",
+          "mint": "4NXvAAV2emsLMjv2JEANnkM5fbCtEy5WLnvLioqVZKum",
+          "pool": "3zUpXgXncZKSZnGK7mH5Hd7c9VVMWyciC6eiqpR3uHpU",
+          "finalize": "nFSaLDE9rTagvDVMH76E1riQ2aRtEsTz5gFG5nw1CKTtLcktLTD5xqwzXBTZhxTXcnsPAp7UV9vQRhprAhXg3cM",
+          "note": "the treasury address 2hBNXjjw\u2026 (executable) got exactly its cut, 250,000 lamports"
+        }
+      },
+      "abandoned": {
+        "9MQVnckEmN3Mf8LujWUnJkjebf4jMUJJt5uqhZpLPvBs": "announced on the v4 AMM build, no contributions: the run stopped on a blockhash the RPC had not seen (now retried)",
+        "G8Kw4kvHzqrj3CAeRTXKh1xo9PiNrSaP3Pq3nkAZM165": "a USDC launch on the v4 AMM build: its second contribution was under the 1 USDC minimum (8); its receipt refunded in full (refundall)",
+        "D6o6N6B7pijwjGHtGAk7VAjXW4H4Ce2re1raEnS5HbEn": "stopped: devnet USDC short for the second contribution; its receipt refunded in full (refundall)"
+      },
+      "deployer": "1.8551 SOL after the top-up -> 0.4476 SOL (deploys 0.509, the runs the rest)"
+    }
   },
   "superseded_v3": {
     "note": "the third devnet deployment (builds of 1436381): frozen; a fee address made executable (a program deployed at it) would make every SOL Finalize fail (E.moved), superseded by v4",

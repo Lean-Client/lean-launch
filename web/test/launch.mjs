@@ -16,11 +16,12 @@ const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''
 const rd = (d, o, n = 8) => { let x = 0n; for (let i = n - 1; i >= 0; i--) x = (x << 8n) | BigInt(d[o + i]); return x; };
 const same = (i, e) => i.programId.toBase58() === e.program && hex(i.data) === e.data && i.keys.length === e.keys.length
   && i.keys.every((k, n) => k.pubkey.toBase58() === e.keys[n][0] && k.isSigner === e.keys[n][1] && k.isWritable === e.keys[n][2]);
-const NAMES = ['AnnounceSol', 'AnnounceUsdc', 'ContributeSol', 'ContributeUsdc', 'Finalize', 'ClaimSol', 'ClaimUsdc', 'RefundSol', 'RefundUsdc', 'Reclaim', 'TeamClaim'];
+const NAMES = ['AnnounceSol', 'AnnounceUsdc', 'ContributeSol', 'ContributeUsdc', 'Finalize', 'ClaimSol', 'ClaimUsdc', 'RefundSol', 'RefundUsdc', 'Reclaim', 'TeamClaim', 'LockLp'];
+const FIN_ACCOUNTS = { Amm: 21, Cpmm: 24, Damm: 25 };
 
 // the build's addresses in launch.js are Keys.lean's
 const pairs = { usdc: 'usdcMain', treasury: 'treasuryMain', buyback: 'buybackMain', treasuryUsdc: 'treasuryUsdcMain', buybackUsdc: 'buybackUsdcMain', amm: 'ammMain',
-  cpmm: 'cpmmMain', cpmmConfig: 'cpmmConfigMain', cpmmAuth: 'cpmmAuthMain', cpmmFee: 'cpmmFeeMain', damm: 'damm', dammAuth: 'dammAuth', dammEvent: 'dammEvent' };
+  cpmm: 'cpmmMain', lock: 'lockMain', lockAuth: 'lockAuthMain', cpmmAuth: 'cpmmAuthMain', cpmmFee: 'cpmmFeeMain', damm: 'damm', dammAuth: 'dammAuth', dammEvent: 'dammEvent' };
 for (const [net, sfx] of [['mainnet', 'Main'], ['devnet', 'Dev']])
   for (const [k, v] of Object.entries(pairs)) { const kk = v.endsWith('Main') ? v.replace('Main', sfx) : v; check(`NETS.${net}.${k} is Keys.lean's ${kk}`, L.NETS[net][k] === keysJson[kk]); }
 
@@ -33,8 +34,9 @@ const seen = {};
 // cluster's lookup table
 const alt = new AddressLookupTableAccount({ key: Keypair.generate().publicKey, state: { deactivationSlot: 2n ** 64n - 1n,
   lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, authority: undefined, addresses: L.altAddresses(net) } });
-const txSize = (payer, ixs, alts) => new VersionedTransaction(new TransactionMessage({ payerKey: new PublicKey(payer),
-  recentBlockhash: PublicKey.default.toBase58(), instructions: ixs }).compileToV0Message(alts)).serialize().length;
+// (past what a transaction may be, web3.js refuses to serialize: Infinity)
+const txSize = (payer, ixs, alts) => { try { return new VersionedTransaction(new TransactionMessage({ payerKey: new PublicKey(payer),
+  recentBlockhash: PublicKey.default.toBase58(), instructions: ixs }).compileToV0Message(alts)).serialize().length; } catch { return Infinity; } };
 const sizes = {};
 for (const e of fx.filter((e) => e.program !== e.launchProgram)) {
   // the Lean AMM's OpenPool, as ammPrepare writes it, from the launch it was for (mint A the token)
@@ -49,16 +51,17 @@ for (const e of fx.filter((e) => e.program !== e.launchProgram)) {
 for (const e of fx) {
   if (e.program !== e.launchProgram) continue;
   e.program = e.launchProgram;
-  const k = e.keys.map((x) => x[0]), d = unhex(e.data), tag = d[0], now = BigInt(e.now), name = `${e.venue} ${NAMES[tag]}${tag === 4 && k.length > 24 ? ' (protocol)' : ''}`;
+  const k = e.keys.map((x) => x[0]), d = unhex(e.data), tag = d[0], now = BigInt(e.now), name = `${e.venue} ${NAMES[tag]}${tag === 4 && k.length > FIN_ACCOUNTS[e.venue] ? ' (protocol)' : ''}`;
   const b = e.before, a = e.after, L0 = L.decodeLaunch(unhex(b[0].data), k[0]), L1 = L.decodeLaunch(unhex(a[0].data), k[0]);
   const tok = (s, i) => BigInt(s[i].token), lam = (s, i) => BigInt(s[i].lamports);
   const n = (seen[name] = (seen[name] ?? 0) + 1);
   const label = `${name} #${n}`;
   if (tag <= 1) {
     const table = []; for (let i = 0; i < 6; i++) table.push([d[46 + 9 * i], rd(d, 47 + 9 * i)]);
-    const proto = !d.slice(100, 132).every((x) => x === 0) ? { program: new PublicKey(d.slice(100, 132)), hash: d.slice(132, 164), seed: d.slice(164, 164 + d[44]), bump: d[45], mintMode: d[42], lpMode: d[43] } : null;
+    const proto = !d.slice(100, 132).every((x) => x === 0) ? { program: new PublicKey(d.slice(100, 132)), hash: d.slice(132, 164), seed: d.slice(164, 164 + d[44]), bump: d[45], mintMode: d[42] } : null;
+    const terms = L.decodeTerms(d.slice(196, 304));
     const args = { program: e.program, launch: k[0], launcher: k[1], launcherToken: k[2], mint: k[4], tokenProgram: k[6], team: k[7], quote: tag, usdc: k[9],
-      start: rd(d, 2), end: rd(d, 10), soft: rd(d, 18), hard: rd(d, 26), poolBps: rd(d, 34), table: table.filter(([kk]) => kk), protocol: proto };
+      start: rd(d, 2), end: rd(d, 10), soft: rd(d, 18), hard: rd(d, 26), poolBps: rd(d, 34), table: table.filter(([kk]) => kk), protocol: proto, terms };
     check(`${label}: the same instruction`, same(L.announce(args), e));
     const window = L1.deadline - L1.end, nt = window === 600n ? L.NETS.devnet : net;
     const supply = table.reduce((s, [, x]) => s + x, 0n);
@@ -66,7 +69,8 @@ for (const e of fx) {
       L1.state === 1 && L1.quote === tag && L1.start === args.start && L1.end === args.end && L1.soft === args.soft && L1.hard === args.hard && window === nt.window
       && L1.announced === now && L1.vest === L.VEST && L1.poolBps === args.poolBps && L1.mint.toBase58() === k[4] && L1.vault.toBase58() === k[3]
       && JSON.stringify(L1.table.map((x) => [x.kind, String(x.amount)])) === JSON.stringify(args.table.map(([x, y]) => [x, String(y)]))
-      && L.allocations(L1).supply === supply && L.checkTerms({ ...args, now, notice: nt.notice, supply }) === null);
+      && L.allocations(L1).supply === supply && L.checkTerms({ ...args, now, notice: nt.notice, supply }) === null
+      && L.checkPoolTerms(L1.venue, terms) === null && JSON.stringify(L1.terms, (_, x) => (typeof x === 'bigint' ? String(x) : x)) === JSON.stringify(terms, (_, x) => (typeof x === 'bigint' ? String(x) : x)));
     if (proto) check(`${label}: the destination is createProgramAddress([seed, [bump]], protocol)`, L.destination(proto.seed, proto.bump, proto.program)?.toBase58() === L1.protocol.destination.toBase58());
   } else if (tag <= 3) {
     const amount = rd(d, 1), R0 = L.decodeReceipt(unhex(b[1].data)), R1 = L.decodeReceipt(unhex(a[1].data));
@@ -76,14 +80,21 @@ for (const e of fx) {
   } else if (tag === 4) {
     const net = netOf(L0);
     const quoteMint = L0.quote ? net.usdc : L.NATIVE_MINT;
-    const venue = L0.venue === 1 ? L.ammVenue({ pool: k[13], ammAuthority: k[14], vaultA: k[15], vaultB: k[16], lpMint: k[17], lpAccount: k[18], quoteFirst: d[1] === 1 })
-      : L0.venue === 2 ? L.cpmmVenue({ net, L: L0, program: e.program, quoteMint }) : L.dammVenue({ net, L: L0, quoteMint, nftMint: k[13] });
-    const m = k.length - 6, protocol = L0.protocol && { programData: k[m + 1], token: k[m + 3], quote: k[m + 4], lp: k[m + 5] };
+    const venue = L0.venue === 1 ? L.ammVenue({ pool: k[13], ammAuthority: k[14], vaultA: k[15], vaultB: k[16], lpMint: k[17], lpAccount: k[18], quoteFirst: d[1] === 1, lpDest: k[19], lpOut: k[20] })
+      : L0.venue === 2 ? L.cpmmVenue({ net, L: L0, program: e.program, quoteMint }) : L.dammVenue({ net, L: L0, quoteMint, nftMint: k[13], lpDest: k[22] });
+    const m = k.length - 5, protocol = L0.protocol && { programData: k[m + 1], token: k[m + 3], quote: k[m + 4] };
     const fixIx = new TransactionInstruction({ programId: new PublicKey(e.program), keys: e.keys.map(([k, a, b]) => ({ pubkey: new PublicKey(k), isSigner: a, isWritable: b })), data: Buffer.from(d) });
-    const all = [...L.computeBudget(), ...L.finalizePrelude({ program: e.program, L: L0, finalizer: k[1], wsol: k[6], rent165: 2039280 }), fixIx];
+    // on CPMM, LockLp goes in the same transaction
+    const lock = L0.venue === 2 ? L.lockLp({ program: e.program, net, L: L0, payer: k[1], nftMint: Keypair.generate().publicKey }).instructions : [];
+    const all = [...L.computeBudget(), ...L.finalizePrelude({ program: e.program, L: L0, finalizer: k[1], wsol: k[6], rent165: 2039280 }), fixIx, ...lock];
     const [n0, n1] = [txSize(k[1], all, []), txSize(k[1], all, [alt])];
     sizes[name] = Math.max(sizes[name] ?? 0, n1);
-    check(`${label}: with its prelude and the compute budget, ${n1} bytes with the lookup table (${n0} without): within 1232`, n1 <= 1232);
+    if (n1 <= 1232 || !lock.length) check(`${label}: with its prelude and the compute budget${lock.length ? ' and LockLp' : ''}, ${n1} bytes with the lookup table (${n0} without): within 1232`, n1 <= 1232);
+    else {
+      // too large with LockLp (CPMM with a protocol): Finalize goes alone, LockLp in a second transaction
+      const [f1, l1] = [txSize(k[1], all.slice(0, -lock.length), [alt]), txSize(k[1], [...L.computeBudget(200000), ...lock], [alt])];
+      check(`${label}: ${n1} bytes with LockLp, so two transactions: Finalize ${f1} bytes, then LockLp ${l1}: each within 1232`, f1 <= 1232 && l1 <= 1232);
+    }
     check(`${label}: the same instruction${L0.venue === 3 ? ' (liquidity and price from dammLiquidity)' : ''}`,
       same(L.finalize({ program: e.program, net, L: L0, finalizer: k[1], tokenProgram: k[5], quoteSource: k[6], venue, protocol }), e));
     const used = L.usedOf(L0), cut = (i) => (L0.quote ? tok(a, i) - tok(b, i) : lam(a, i) - lam(b, i));
@@ -95,6 +106,10 @@ for (const e of fx) {
       const pq = L0.quote ? tok(a, m + 4) - tok(b, m + 4) : lam(a, m + 2) - lam(b, m + 2);
       check(`${label}: the protocol got its tokens and its share of the raise (used − fee − pool's)`, tok(a, m + 3) - tok(b, m + 3) === L0.tProtocol && pq === L.protocolQuote(L0, used));
     }
+  } else if (tag === 11) {
+    const r = L.lockLp({ program: e.program, net: netOf(L0), L: L0, payer: k[1], nftMint: k[17], unused: k.slice(17, 21) });
+    check(`${label}: the same instruction (the LP ${L0.terms.lpLock === 0 ? 'locked, its fee key to the destination' : 'sent unlocked'})`, same(r.instructions.at(-1), e));
+    check(`${label}: once, after Finalize (its transaction's or an earlier one): lpDone 0 → 1`, L1.state === 2 && L0.lpDone === 0 && L1.lpDone === 1);
   } else if (tag <= 6) {
     const R0 = L.decodeReceipt(unhex(b[1].data)), s = L.shares(L0, R0.amount);
     check(`${label}: the same instruction`, same(L.claim({ program: e.program, L: L0, receipt: k[1], contributor: k[2], tokenAccount: k[3], tokenProgram: k[7], contributorUsdc: k[8], usdc: k[10] }), e));

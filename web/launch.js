@@ -2,7 +2,7 @@
 // program computes them (LeanLaunch/Program.lean; web/INTERFACE.md says the same in prose). One dependency,
 // @solana/web3.js 1.x (PublicKey, TransactionInstruction). Amounts are BigInt in what the decoders return; builders
 // take numbers, BigInts or decimal strings. web/test/launch.mjs checks this file against the LiteSVM run of the builds.
-import { PublicKey, TransactionInstruction, AddressLookupTableProgram } from '@solana/web3.js';
+import { PublicKey, Keypair, TransactionInstruction, AddressLookupTableProgram } from '@solana/web3.js';
 import { Buffer } from 'buffer';
 
 const P = (k) => (k instanceof PublicKey ? k : new PublicKey(k));
@@ -15,7 +15,7 @@ export const RENT_SYSVAR = P('SysvarRent111111111111111111111111111111111');
 export const COMPUTE_BUDGET = P('ComputeBudget111111111111111111111111111111');
 export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
 
-export const LAUNCH_SIZE = 600, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
+export const LAUNCH_SIZE = 712, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
 /** Announce's bounds: least tokens for the contributors and the pool; the window opens within MAX_DELAY seconds and
  * lasts at most MAX_LEN; the protocol's data account has at most MAX_PROTO bytes after its 45-byte header. */
 export const MIN_PRESALE = 1000000n, MIN_POOL = 10000n, MAX_DELAY = 2592000n, MAX_LEN = 2592000n, MAX_PROTO = 1048576;
@@ -27,6 +27,15 @@ export const FEE_PREFUND = 1000000n;
 export const ANNOUNCED = 1, FINALIZED = 2, RECLAIMED = 3;
 export const KIND = { presale: 1, pool: 2, team: 3, protocol: 4 };
 export const VENUE = { amm: 1, cpmm: 2, damm: 3 };
+/** How the LP leaves at Finalize (`terms.lpLock`): locked for ever with its fee rights at the destination (CPMM, DAMM
+ * v2), sent unlocked to the destination, or burned (the Lean AMM). */
+export const LP = { locked: 0, unlocked: 1, burned: 2 };
+/** Raydium's liquidity locking program (Burn & Earn) per cluster with its authority, and Metaplex. */
+export const METAPLEX = P('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+export const MEMO = P('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+/** DAMM v2's fee bounds Announce takes (of 10^9): a base fee from 0.01% to 10%, a schedule starting at most at 50%
+ * and lasting at most a day; the dynamic fee's fixed bin step. */
+export const DAMM_FEE = { min: 100000n, max: 100000000n, maxStart: 500000000n, maxSpan: 86400n, denom: 1000000000n };
 /** The lamports a CPMM or DAMM v2 Finalize lends the authority for the venue's rent and pool fee (the rest comes back). */
 export const LEND = 1000000000n;
 
@@ -42,6 +51,7 @@ export const NETS = {
     cpmmConfig: 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', cpmmAuth: 'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',
     cpmmFee: 'DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
+    lock: 'LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE', lockAuth: '3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH',
   },
   devnet: {
     notice: 60n, window: 600n, usdc: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
@@ -51,6 +61,7 @@ export const NETS = {
     cpmmConfig: '5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy', cpmmAuth: 'CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq',
     cpmmFee: '3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
+    lock: 'DLockwT7X7sxtLmGH9g5kmfcjaBtncdbUmi738m5bvQC', lockAuth: '7AFUeLVRjBfzqK3tTGw8hN48KLQWSk6DTE8xprWdPqix',
   },
 };
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
@@ -68,10 +79,11 @@ export const ERRORS = {
   5: 'a token account the launch must hold is not plain, empty or its own, or (after the calls) a vault has a delegate or close authority', 6: 'the launch\'s authority signed',
   7: 'not open at this time or in this state', 8: 'under the minimum contribution (0.01 SOL, 1 USDC)',
   9: 'the other quote currency, or a USDC launch on a build that takes none (mainnet)', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
-  12: 'the venue took less than offered (SOL: beyond 16 lamports)', 13: 'the LP is not burned or the position not locked', 14: 'the vault does not hold the whole supply',
+  12: 'the venue took less than offered (SOL: beyond 16 lamports)', 13: 'the LP, its fee key or the position NFT is not where the launch recorded, or not locked as recorded', 14: 'the vault does not hold the whole supply',
   15: 'a call did not move exactly what was asked', 16: 'the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4',
   17: 'the protocol program is not the upgradeable loader\'s, can still be upgraded, is over 1 MiB, or is not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
-  19: 'a protocol account is not its destination\'s', 20: 'the counters would pay back more than the launch holds',
+  19: 'a protocol account, or the LP\'s destination or its account, is not the recorded one', 20: 'the counters would pay back more than the launch holds',
+  21: 'this launch stops at its hard cap, and it is full', 22: 'the pool or LP terms are out of the rules (Announce), or the recorded CPMM fee tier is not CPMM\'s or is closed to new pools (Finalize)',
 };
 
 // ---------------------------------------------------------------- bytes
@@ -105,7 +117,7 @@ const pda = (seeds, prog) => PublicKey.findProgramAddressSync(seeds.map((s) => (
 // ---------------------------------------------------------------- records
 
 const MAGIC_L = 0x3148434e55414c4cn, MAGIC_R = 0x3130545043524c4cn;
-/** A launch record (600 bytes), or null. `key` (optional) is kept as `key`. */
+/** A launch record (712 bytes), or null. `key` (optional) is kept as `key`. */
 export function decodeLaunch(data, k = null) {
   const d = Uint8Array.from(data);
   if (d.length !== LAUNCH_SIZE || rd(d, 0) !== MAGIC_L) return null;
@@ -120,9 +132,59 @@ export function decodeLaunch(data, k = null) {
     used: rd(d, 272), opened: rd(d, 280), paidBack: rd(d, 288), claimed: rd(d, 296), teamClaimed: rd(d, 304), base: rd(d, 312),
     pool: zero(d, 320) ? null : key(d, 320), table, poolBps: rd(d, 448), tProtocol: rd(d, 456),
     protocol: hasProto ? { program: key(d, 472), hash: d.slice(504, 536), destination: key(d, 536), seed: d.slice(568, 568 + d[466]),
-      destBump: d[467], mintMode: d[464], lpMode: d[465] } : null,
+      destBump: d[467], mintMode: d[464] } : null,
+    terms: decodeTerms(d.slice(600, 708)), lpDone: d[708],
   };
 }
+/** The pool and LP terms (Announce's data 196–304, the record's 600–708). */
+export function decodeTerms(t) {
+  const d = Uint8Array.from(t);
+  return { fill: d[0], lpLock: d[1], collect: d[2], dynamicFee: d[3], periods: Number(rd(d, 4, 2)), cliff: rd(d, 6), period: rd(d, 14), reduction: rd(d, 22),
+    filter: Number(rd(d, 30, 2)), decay: Number(rd(d, 32, 2)), dynReduction: Number(rd(d, 34, 2)), maxVolatility: Number(rd(d, 36, 4)), variableFeeControl: Number(rd(d, 40, 4)),
+    lpDest: zero(d, 44) ? null : key(d, 44), config: zero(d, 76) ? null : key(d, 76) };
+}
+/** The terms' 108 bytes. `t`: { fill, lpLock, lpDest, config, collect, dynamicFee, periods, cliff, period, reduction,
+ * filter, decay, dynReduction, maxVolatility, variableFeeControl } (absent: 0 / none). */
+export function encodeTerms(t = {}) {
+  const k = (v) => (v ? P(v).toBytes() : new Uint8Array(32));
+  return concat(u8(t.fill ?? 0), u8(t.lpLock ?? 0), u8(t.collect ?? 0), u8(t.dynamicFee ?? 0), uN(t.periods ?? 0, 2), u64(t.cliff ?? 0), u64(t.period ?? 0),
+    u64(t.reduction ?? 0), uN(t.filter ?? 0, 2), uN(t.decay ?? 0, 2), uN(t.dynReduction ?? 0, 2), uN(t.maxVolatility ?? 0, 4), uN(t.variableFeeControl ?? 0, 4),
+    k(t.lpDest), k(t.config));
+}
+/** Meteora's recommended dynamic fee terms for a base fee (of 10^9), as its SDK's getDynamicFeeParams: the
+ * variable fee at most a fifth of the base fee at a 15% price move. */
+export function dynamicFeeTerms(baseNumerator) {
+  const ONE = 1n << 64n, BIN = 1844674407370955n;
+  const sqrt = (n) => { if (n < 2n) return n; let x = n, y = (x + 1n) / 2n; while (y < x) { x = y; y = (x + n / x) / 2n; } return x; };
+  const sqrtRatio = sqrt((11500n * ONE * ONE) / 10000n); // sqrt(1.15) in Q64
+  const maxVolatility = ((sqrtRatio - ONE) / BIN) * 2n * 10000n;
+  const square = (maxVolatility * 1n) ** 2n;
+  const maxDyn = (B(baseNumerator) * 20n) / 100n;
+  const vFee = maxDyn * 100000000000n - 99999999999n;
+  return { filter: 10, decay: 120, dynReduction: 5000, maxVolatility: Number(maxVolatility), variableFeeControl: Number(vFee / square) };
+}
+/** Announce's rules on the pool and LP terms for a venue (null when they pass, else 22), as `poolTerms`. */
+export function checkPoolTerms(venue, t = {}) {
+  const lock = t.lpLock ?? 0, cliff = B(t.cliff ?? 0), periods = B(t.periods ?? 0), period = B(t.period ?? 0), red = B(t.reduction ?? 0);
+  if ((t.fill ?? 0) > 1) return 22;
+  if (venue === 1 ? !(lock === 1 || lock === 2) : lock > 1) return 22;
+  if ((lock === 2) !== !t.lpDest) return 22;
+  if ((venue === 2) !== !!t.config) return 22;
+  if (venue !== 3) return [t.collect, t.dynamicFee, t.periods, t.cliff, t.period, t.reduction, t.filter, t.decay, t.dynReduction, t.maxVolatility, t.variableFeeControl].some((x) => x && B(x) !== 0n) ? 22 : null;
+  if ((t.collect ?? 0) > 1 || (t.dynamicFee ?? 0) > 1 || cliff < DAMM_FEE.min || cliff > DAMM_FEE.maxStart) return 22;
+  if (periods === 0n && period === 0n && red === 0n) { if (cliff > DAMM_FEE.max) return 22; }
+  else {
+    if (!(periods && period && period <= DAMM_FEE.maxSpan && red && red < cliff) || periods * period > DAMM_FEE.maxSpan || red * periods >= cliff) return 22;
+    const last = cliff - red * periods;
+    if (last < DAMM_FEE.min || last > DAMM_FEE.max) return 22;
+  }
+  const dyn = [t.filter ?? 0, t.decay ?? 0, t.dynReduction ?? 0, t.maxVolatility ?? 0, t.variableFeeControl ?? 0];
+  if (t.dynamicFee) { if (!(dyn[0] < dyn[1] && dyn[2] < 10000 && dyn[3] <= 0xffffff && dyn[4] <= 0xffffff)) return 22; }
+  else if (dyn.some((x) => x !== 0)) return 22;
+  return null;
+}
+/** The DAMM v2 pool's base fee (of 10^9) `secs` seconds after it opens, under the terms' linear schedule. */
+export const dammFeeAt = (t, secs) => { const c = B(t.cliff); if (!t.periods || !t.period) return c; const n = B(secs) / B(t.period); return c - B(t.reduction) * (n < B(t.periods) ? n : B(t.periods)); };
 /** A receipt (80 bytes), or null. */
 export function decodeReceipt(data, k = null) {
   const d = Uint8Array.from(data);
@@ -159,13 +221,18 @@ export function vested(L, now) {
   return { vested: v, claimable: v > L.teamClaimed ? v - L.teamClaimed : 0n, fullAt: L.opened + L.vest };
 }
 export const refundable = (L, now) => L.state !== FINALIZED && ((B(now) >= L.end && L.raised < L.soft) || B(now) >= L.deadline);
-/** The launch's phase at `now`: notice, open, finalize, refund, claim or reclaimed. */
+/** Is a launch that stops at its hard cap full (no contribution taken, Finalize open)? */
+export const full = (L) => L.terms?.fill === 1 && L.raised >= L.hard;
+/** What a contribution of `amount` takes: all of it, or (stopping at the hard cap) at most what is left under it. */
+export const takes = (L, amount) => (L.terms?.fill === 1 ? min(B(amount), L.hard > L.raised ? L.hard - L.raised : 0n) : B(amount));
+/** The launch's phase at `now`: notice, open, finalize, refund, claim or reclaimed (a launch that stops at its hard
+ * cap is in finalize as soon as it is full). */
 export function phase(L, now) {
   const t = B(now);
   if (L.state === FINALIZED) return 'claim';
   if (L.state === RECLAIMED) return 'reclaimed';
   if (t < L.start) return 'notice';
-  if (t < L.end) return 'open';
+  if (t < L.end && !full(L)) return 'open';
   return refundable(L, t) ? 'refund' : 'finalize';
 }
 /** The contributors' price, in quote base units per token base unit, as [numerator, denominator]; and the pool's. */
@@ -196,8 +263,8 @@ export const createAccount = ({ from, account, space, program, lamports }) =>
 /** ComputeBudget: a heap frame and a unit limit (Finalize wants 256 KB and 1,400,000). */
 export const computeBudget = (units = 1400000, heap = 262144) => [ix(COMPUTE_BUDGET, [], u8(1), uN(heap, 4)), ix(COMPUTE_BUDGET, [], u8(2), uN(units, 4))];
 
-/** Announce. `table`: up to six [kind, amount]; `protocol`: { program, hash (32 bytes), seed (≤ 32 bytes), bump,
- * mintMode, lpMode, programData? } or null (the program must be the upgradeable loader's, frozen, of those bytes:
+/** Announce. `table`: up to six [kind, amount]; `terms`: the pool and LP terms (`encodeTerms`); `protocol`: { program,
+ * hash (32 bytes), seed (≤ 32 bytes), bump, mintMode, programData? } or null (the program must be the upgradeable loader's, frozen, of those bytes:
  * Announce checks it). The vault and the USDC quote vault default to the authority's associated accounts. A launch
  * with no team share may name the launcher as `team`. */
 export function announce(a) {
@@ -208,8 +275,9 @@ export function announce(a) {
   if (table.length > 6) throw new RangeError('six allocations at most');
   const seed = new Uint8Array(32); if (x) seed.set(x.seed);
   const data = concat(u8(a.quote ? 1 : 0), u8(a.bump ?? bump), u64(a.start), u64(a.end), u64(a.soft), u64(a.hard), u64(a.poolBps ?? 9500),
-    u8(x ? x.mintMode ?? 0 : 0), u8(x ? x.lpMode ?? 0 : 0), u8(x ? x.seed.length : 0), u8(x ? x.bump : 0),
-    ...table.map(([k, n]) => concat(u8(k), u64(n))), x ? P(x.program).toBytes() : new Uint8Array(32), x ? Uint8Array.from(x.hash) : new Uint8Array(32), seed);
+    u8(x ? x.mintMode ?? 0 : 0), u8(0), u8(x ? x.seed.length : 0), u8(x ? x.bump : 0),
+    ...table.map(([k, n]) => concat(u8(k), u64(n))), x ? P(x.program).toBytes() : new Uint8Array(32), x ? Uint8Array.from(x.hash) : new Uint8Array(32), seed,
+    encodeTerms(a.terms));
   const keys = [[a.launch, 1, 1], [a.launcher, 1, 0], [a.launcherToken, 0, 1], [vault, 0, 1], [a.mint, 0, 0], [auth, 0, 0], [tp, 0, 0], [a.team, 0, 0]];
   if (a.quote) keys.push([a.quoteVault ?? ata(auth, a.usdc), 0, 1], [a.usdc, 0, 0]);
   if (x) keys.push([x.program, 0, 0], [x.programData ?? programData(x.program), 0, 0]);
@@ -242,27 +310,52 @@ export const teamClaim = ({ program, L, teamToken, tokenProgram = TOKEN }) =>
 // ---------------------------------------------------------------- Finalize
 
 /** The Lean AMM's six accounts of a pool its OpenPool made; `quoteFirst` when the pool's mint A is the quote. */
-export const ammVenue = ({ pool, ammAuthority, vaultA, vaultB, lpMint, lpAccount, quoteFirst }) =>
-  ({ quoteFirst, lpMint, keys: [[pool, 0, 1], [ammAuthority, 0, 0], [vaultA, 0, 1], [vaultB, 0, 1], [lpMint, 0, 1], [lpAccount, 0, 1]] });
+export const ammVenue = ({ pool, ammAuthority, vaultA, vaultB, lpMint, lpAccount, quoteFirst, lpDest, lpOut }) =>
+  ({ quoteFirst, lpMint, keys: [[pool, 0, 1], [ammAuthority, 0, 0], [vaultA, 0, 1], [vaultB, 0, 1], [lpMint, 0, 1], [lpAccount, 0, 1], [lpDest, 0, 1], [lpOut, 0, 1]] });
 /** Raydium CPMM's eleven accounts, all derived. */
 export function cpmmVenue({ net, L, program, quoteMint }) {
   const prog = P(net.cpmm), q = P(quoteMint), auth = authOf(L, program);
   const quoteFirst = cmp(q.toBytes(), L.mint.toBytes()) < 0;
   const [m0, m1] = quoteFirst ? [q, L.mint] : [L.mint, q];
-  const pool = pda(['pool', net.cpmmConfig, m0, m1], prog), lpMint = pda(['pool_lp_mint', pool], prog);
-  return { quoteFirst, lpMint, pool, keys: [[net.cpmmConfig, 0, 0], [net.cpmmAuth, 0, 0], [pool, 0, 1], [lpMint, 0, 1], [ata(auth, lpMint), 0, 1],
+  const config = L.terms?.config ?? P(net.cpmmConfig);
+  const pool = pda(['pool', config, m0, m1], prog), lpMint = pda(['pool_lp_mint', pool], prog);
+  return { quoteFirst, lpMint, pool, m0, m1, keys: [[config, 0, 0], [net.cpmmAuth, 0, 0], [pool, 0, 1], [lpMint, 0, 1], [ata(auth, lpMint), 0, 1],
     [pda(['pool_vault', pool, m0], prog), 0, 1], [pda(['pool_vault', pool, m1], prog), 0, 1], [net.cpmmFee, 0, 1], [pda(['observation', pool], prog), 0, 1], [ATA, 0, 0], [RENT_SYSVAR, 0, 0]] };
 }
-/** Meteora DAMM v2's nine accounts for a fresh position NFT mint (a keypair that signs); A = the token, B = the quote. */
-export function dammVenue({ net, L, quoteMint, nftMint }) {
-  const prog = P(net.damm), q = P(quoteMint), nft = P(nftMint);
+/** Meteora DAMM v2's nine accounts for a fresh position NFT mint (a keypair that signs); A = the token, B = the quote;
+ * then the LP's three: the destination, its associated account of the NFT (Token-2022) and the ATA program. */
+export function dammVenue({ net, L, quoteMint, nftMint, lpDest }) {
+  const prog = P(net.damm), q = P(quoteMint), nft = P(nftMint), dest = P(lpDest ?? L.terms.lpDest);
   const [hi, lo] = cmp(L.mint.toBytes(), q.toBytes()) > 0 ? [L.mint, q] : [q, L.mint];
   const pool = pda(['cpool', hi, lo], prog), position = pda(['position', nft], prog);
-  return { quoteFirst: false, pool, position, keys: [[nft, 1, 1], [pda(['position_nft_account', nft], prog), 0, 1], [net.dammAuth, 0, 0], [pool, 0, 1],
-    [position, 0, 1], [pda(['token_vault', L.mint, pool], prog), 0, 1], [pda(['token_vault', q, pool], prog), 0, 1], [TOKEN_2022, 0, 0], [net.dammEvent, 0, 0]] };
+  return { quoteFirst: false, pool, position, nftOut: ata(dest, nft, TOKEN_2022), keys: [[nft, 1, 1], [pda(['position_nft_account', nft], prog), 0, 1], [net.dammAuth, 0, 0], [pool, 0, 1],
+    [position, 0, 1], [pda(['token_vault', L.mint, pool], prog), 0, 1], [pda(['token_vault', q, pool], prog), 0, 1], [TOKEN_2022, 0, 0], [net.dammEvent, 0, 0],
+    [dest, 0, 1], [ata(dest, nft, TOKEN_2022), 0, 1], [ATA, 0, 0]] };
 }
-/** Finalize: the common accounts, the venue's (`venue` from ammVenue / cpmmVenue / dammVenue), and with a protocol
- * its six (`protocol`: { programData, token, quote, lp }; unused ones any distinct accounts). `quoteSource`: SOL, the
+/** CPMM's LockLp, after a Finalize (the same transaction, or later): the LP the authority holds locked through Raydium's
+ * locking program, its fee key NFT (`nftMint`, a new keypair that signs) to the destination's associated account; or
+ * (unlocked) the destination's associated LP account made, then the whole LP sent to it. Paid by `payer`. Answers
+ * the instructions and the signers' public keys beyond the payer. */
+export function lockLp({ program, net, L, payer, nftMint, unused }) {
+  const v = cpmmVenue({ net, L, program, quoteMint: L.quote ? P(net.usdc) : NATIVE_MINT });
+  const prog = P(net.cpmm), dest = L.terms.lpDest, auth = authOf(L, program), locked = L.terms.lpLock === 0;
+  const nft = locked ? P(nftMint) : P(nftMint ?? unused?.[0] ?? Keypair.generate().publicKey);
+  const lockAuth = P(net.lockAuth), lock = P(net.lock);
+  const out = locked ? ata(dest, nft) : ata(dest, v.lpMint);
+  const pre = locked ? [] : [ix(ATA, [[payer, 1, 1], [out, 0, 1], [dest, 0, 0], [v.lpMint, 0, 0], [SYSTEM, 0, 0], [TOKEN, 0, 0]], u8(1))];
+  // unlocked: the locking program's four slots are unused (any distinct accounts)
+  const spare = unused ?? [0, 1, 2, 3].map(() => Keypair.generate().publicKey);
+  const filler = ((i) => () => P(spare[++i]))(0);
+  const keys = [[L.key, 0, 1], [payer, 1, 1], [auth, 0, 1], [prog, 0, 0], [v.pool, 0, 0], [v.lpMint, 0, 1], [ata(auth, v.lpMint), 0, 1],
+    [pda(['pool_vault', v.pool, v.m0], prog), 0, 1], [pda(['pool_vault', v.pool, v.m1], prog), 0, 1], [TOKEN, 0, 0], [SYSTEM, 0, 0], [ATA, 0, 0], [RENT_SYSVAR, 0, 0],
+    [dest, 0, 1], [out, 0, 1], [lock, 0, 0], [lockAuth, 0, 0], [nft, locked, 1],
+    [locked ? pda(['locked_liquidity', nft], lock) : filler(), 0, 1], [locked ? ata(lockAuth, v.lpMint) : filler(), 0, 1],
+    [locked ? pda(['metadata', METAPLEX, nft], METAPLEX) : filler(), 0, 1], [METAPLEX, 0, 0]];
+  return { instructions: [...pre, ix(program, keys, u8(11))], signers: locked ? [nft] : [], feeKey: locked ? nft : null, out };
+}
+/** Finalize: the common accounts, the venue's (`venue` from ammVenue / cpmmVenue / dammVenue, the LP's accounts
+ * included), and with a protocol its five (`protocol`: { programData, token, quote }; unused ones any distinct
+ * accounts). On CPMM, `lockLp` follows in the same transaction. `quoteSource`: SOL, the
  * fresh wSOL account of the authority; USDC, omitted (the quote vault). */
 export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quoteSource, venue, protocol, liquidity, sqrtPrice }) {
   const auth = authOf(L, program), q = L.quote ? P(net.usdc) : NATIVE_MINT;
@@ -270,7 +363,7 @@ export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quo
   const vprog = L.venue === 1 ? net.amm : L.venue === 2 ? net.cpmm : net.damm;
   const keys = [[L.key, 0, 1], [finalizer, 1, 1], [auth, 0, 1], [L.vault, 0, 1], [L.mint, 0, mm], [tokenProgram, 0, 0], [L.quote ? L.quoteVault : quoteSource, 0, 1],
     [q, 0, 0], [TOKEN, 0, 0], [SYSTEM, 0, 0], [L.quote ? net.treasuryUsdc : net.treasury, 0, 1], [L.quote ? net.buybackUsdc : net.buyback, 0, 1], [vprog, 0, 0], ...venue.keys];
-  if (L.protocol) keys.push([L.protocol.program, 0, 0], [protocol.programData, 0, 0], [L.protocol.destination, 0, 1], [protocol.token, 0, 1], [protocol.quote, 0, 1], [protocol.lp, 0, 1]);
+  if (L.protocol) keys.push([L.protocol.program, 0, 0], [protocol.programData, 0, 0], [L.protocol.destination, 0, 1], [protocol.token, 0, 1], [protocol.quote, 0, 1]);
   let data = concat(u8(4), u8(venue.quoteFirst ? 1 : 0));
   if (L.venue === 3) {
     if (liquidity === undefined) ({ liquidity, sqrtPrice } = dammLiquidity(L.tPool, poolQuote(L)));
@@ -288,6 +381,40 @@ export function finalizePrelude({ program, L, finalizer, wsol, rent165 }) {
   return out;
 }
 
+// ---------------------------------------------------------------- the fees of a launched pool
+
+const disc = (name) => { // Anchor's instruction discriminators the two venues' fee instructions use
+  const known = { collect_cp_fees: [8, 30, 51, 199, 209, 184, 247, 133], claim_position_fee: [180, 38, 154, 17, 133, 33, 162, 211] };
+  return Uint8Array.from(known[name]);
+};
+/** CPMM: the fee key's holder (`owner`, who signs) collects the locked LP's share of the pool's fees, through Raydium's
+ * locking program, into its associated accounts of the two mints (made first, idempotently). `feeKey`: the fee key's
+ * mint (the locked-liquidity record's, `cpmmFeeKey`). */
+export function cpmmCollectFees({ net, L, program, owner, feeKey, tokenProgram = TOKEN }) {
+  const v = cpmmVenue({ net, L, program, quoteMint: L.quote ? P(net.usdc) : NATIVE_MINT }), prog = P(net.cpmm), lock = P(net.lock), lockAuth = P(net.lockAuth);
+  const tp = (m) => (P(m).equals(L.mint) ? P(tokenProgram) : TOKEN);
+  const r0 = ata(owner, v.m0, tp(v.m0)), r1 = ata(owner, v.m1, tp(v.m1));
+  const ataIx = (acct, mint) => ix(ATA, [[owner, 1, 1], [acct, 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp(mint), 0, 0]], u8(1));
+  return [ataIx(r0, v.m0), ataIx(r1, v.m1), ix(lock, [[lockAuth, 0, 0], [owner, 1, 0], [ata(owner, feeKey), 0, 0], [pda(['locked_liquidity', feeKey], lock), 0, 1],
+    [prog, 0, 0], [net.cpmmAuth, 0, 0], [v.pool, 0, 1], [v.lpMint, 0, 1], [r0, 0, 1], [r1, 0, 1], [pda(['pool_vault', v.pool, v.m0], prog), 0, 1],
+    [pda(['pool_vault', v.pool, v.m1], prog), 0, 1], [v.m0, 0, 0], [v.m1, 0, 0], [ata(lockAuth, v.lpMint), 0, 1], [TOKEN, 0, 0], [TOKEN_2022, 0, 0], [MEMO, 0, 0]],
+    disc('collect_cp_fees'), u64(18446744073709551615n))];
+}
+/** Filters for the CPMM locked-liquidity record of a pool (Raydium's locking program): its fee key's mint is at 96. */
+export const cpmmLockedFilters = (pool) => [{ memcmp: { offset: 64, bytes: P(pool).toBase58() } }];
+/** DAMM v2: the position NFT's holder (`owner`, who signs) claims the position's fees into its associated accounts of
+ * the two mints (made first). `nftMint`: the position's NFT (`dammPositionFilters`). */
+export function dammClaimFees({ net, L, owner, nftMint, tokenProgram = TOKEN }) {
+  const prog = P(net.damm), q = L.quote ? P(net.usdc) : NATIVE_MINT, nft = P(nftMint), pool = L.pool;
+  const ra = ata(owner, L.mint, tokenProgram), rb = ata(owner, q, TOKEN);
+  const ataIx = (acct, mint, tp) => ix(ATA, [[owner, 1, 1], [acct, 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp, 0, 0]], u8(1));
+  return [ataIx(ra, L.mint, tokenProgram), ataIx(rb, q, TOKEN), ix(prog, [[net.dammAuth, 0, 0], [pool, 0, 0], [pda(['position', nft], prog), 0, 1], [ra, 0, 1], [rb, 0, 1],
+    [pda(['token_vault', L.mint, pool], prog), 0, 1], [pda(['token_vault', q, pool], prog), 0, 1], [L.mint, 0, 0], [q, 0, 0], [ata(owner, nft, TOKEN_2022), 0, 0],
+    [owner, 1, 0], [tokenProgram, 0, 0], [TOKEN, 0, 0], [net.dammEvent, 0, 0], [prog, 0, 0]], disc('claim_position_fee'))];
+}
+/** Filters for a DAMM v2 pool's positions (its record names the pool at 8; the NFT's mint is at 40). */
+export const dammPositionFilters = (pool) => [{ memcmp: { offset: 8, bytes: P(pool).toBase58() } }];
+
 // ---------------------------------------------------------------- the Lean AMM's pool, opened before Finalize
 
 const AMM_FEE = 100, POOL_SIZE = 256, MINT_SIZE = 82;
@@ -302,7 +429,7 @@ export function ammPrepare({ program, net, L, payer, pool, lpMint, rent, tokenPr
   const [ammAuth, bump] = PublicKey.findProgramAddressSync([enc.encode('auth'), P(pool).toBytes()], amm);
   const vA = ata(ammAuth, L.mint, tokenProgram), vB = ata(ammAuth, q, TOKEN);
   const ataIx = (owner, mint, tp) => ix(ATA, [[payer, 1, 1], [ata(owner, mint, tp), 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp, 0, 0]], u8(1));
-  const lpAccount = ata(authOf(L, program), lpMint);
+  const lpAccount = ata(authOf(L, program), lpMint), sent = L.terms?.lpLock === 1;
   const instructions = [
     createAccount({ from: payer, account: pool, space: POOL_SIZE, program: amm, lamports: rent(POOL_SIZE) }),
     ataIx(ammAuth, L.mint, tokenProgram), ataIx(ammAuth, q, TOKEN),
@@ -311,9 +438,11 @@ export function ammPrepare({ program, net, L, payer, pool, lpMint, rent, tokenPr
     ix(amm, [[pool, 1, 1], [ammAuth, 0, 1], [L.mint, 0, 0], [q, 0, 0], [vA, 0, 0], [vB, 0, 0], [lpMint, 0, 0], [SYSTEM, 0, 0], [TOKEN, 0, 0],
       [tokenProgram, 0, 0], [TOKEN, 0, 0]], u8(0), u8(bump), uN(AMM_FEE, 2)),
     ataIx(authOf(L, program), lpMint, TOKEN),
-    ...(L.protocol?.lpMode === 1 ? [ataIx(L.protocol.destination, lpMint, TOKEN)] : []),
+    ...(sent ? [ataIx(L.terms.lpDest, lpMint, TOKEN)] : []),
   ];
-  return { instructions, venue: ammVenue({ pool, ammAuthority: ammAuth, vaultA: vA, vaultB: vB, lpMint, lpAccount, quoteFirst: false }) };
+  // burned: the LP's two slots are unused (any fresh accounts: the record's zero would repeat the System program)
+  const lpDest = sent ? L.terms.lpDest : Keypair.generate().publicKey, lpOut = sent ? ata(L.terms.lpDest, lpMint) : Keypair.generate().publicKey;
+  return { instructions, venue: ammVenue({ pool, ammAuthority: ammAuth, vaultA: vA, vaultB: vB, lpMint, lpAccount, quoteFirst: false, lpDest, lpOut }) };
 }
 
 // ---------------------------------------------------------------- the address lookup table
@@ -321,7 +450,8 @@ export function ammPrepare({ program, net, L, payer, pool, lpMint, rent, tokenPr
 /** The fixed addresses of the cluster's builds, which a Finalize names: with them in a lookup table, every venue's
  * Finalize (with a protocol, its prelude and the compute budget) fits a transaction. */
 export const altAddresses = (net) => [...new Set([TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, net.usdc, net.treasury, net.buyback,
-  net.treasuryUsdc, net.buybackUsdc, net.amm, net.cpmm, net.cpmmConfig, net.cpmmAuth, net.cpmmFee, net.damm, net.dammAuth, net.dammEvent].map(String))].map(P);
+  net.treasuryUsdc, net.buybackUsdc, net.amm, net.cpmm, net.cpmmConfig, net.cpmmAuth, net.cpmmFee, net.damm, net.dammAuth, net.dammEvent,
+  net.lock, net.lockAuth, METAPLEX].map(String))].map(P);
 /** Make, fill and freeze the lookup table (three transactions: create, extend, freeze one slot later). Anyone may
  * make one; a page uses the cluster's (`ALTS`) after checking it holds exactly `altAddresses(net)` and is frozen.
  * A table only shortens the message: the accounts are the same, and the program checks each of them. */

@@ -83,6 +83,10 @@ pub fn params(c: &Chain, soft: u64, hard: u64, tp: u64, tteam: u64) -> Params {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Tok { Spl, T22Meta, T22Fee, MintAuth, Freeze }
+thread_local! {
+    /// The token kind `launch` makes (the venue flows run once more with a Token-2022 token with metadata).
+    pub static TOK: std::cell::Cell<Tok> = const { std::cell::Cell::new(Tok::Spl) };
+}
 
 pub struct Launch {
     pub kp: Keypair,
@@ -188,7 +192,7 @@ pub fn announce(c: &mut Chain, l: &Launch) -> Result<(), String> {
     c.send(&[ix], &[&a, &b])
 }
 pub fn launch(c: &mut Chain, quote: u8, p: Params) -> Launch {
-    let l = prepare(c, quote, Tok::Spl, p);
+    let l = prepare(c, quote, TOK.with(|t| t.get()), p);
     announce(c, &l).expect("Announce");
     l
 }
@@ -305,6 +309,11 @@ fn main() {
             let mut c = Chain::new(so, *v, &root);
             venue_flow(&mut r, &mut c, q);
         }
+        // the same with a Token-2022 token with metadata (as the site's "Create a new token" makes it)
+        TOK.with(|t| t.set(Tok::T22Meta));
+        let mut c = Chain::new(so, *v, &root);
+        venue_flow(&mut r, &mut c, 0);
+        TOK.with(|t| t.set(Tok::Spl));
         let mut c = Chain::new(so, *v, &root);
         attack_tests(&mut r, &mut c);
         for q in [0u8, 1] {
@@ -635,7 +644,7 @@ fn freeze_tests(r: &mut Report, c: &mut Chain) {
 
 fn venue_flow(r: &mut Report, c: &mut Chain, q: u8) {
     let v = c.venue;
-    let name = format!("{v:?}{} {}", if c.amm == AMM_DEV { " devnet" } else { "" }, if q == 0 { "SOL" } else { "USDC" });
+    let name = format!("{v:?}{} {}{}", if c.amm == AMM_DEV { " devnet" } else { "" }, if q == 0 { "SOL" } else { "USDC" }, if TOK.with(|t| t.get()) == Tok::T22Meta { ", a Token-2022 token" } else { "" });
     println!("\n== A launch on {name}");
     let unit = if q == 0 { SOL } else { 1_000_000 };
     let tp = 400_000_000_000_000u64;

@@ -196,7 +196,7 @@ ok    Amm: Finalize with a protocol of 100 KB: 67347 compute units (51980 more t
 ok    Amm: Finalize with a protocol of 200 KB: 117347 compute units (101980 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 300 KB: 167347 compute units (151980 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Amm: Finalize with a protocol of 1048 KB: 541635 compute units (526268 more than the Lean AMM without a protocol; at most 1,000,000)
-ok    Cpmm: Finalize with a protocol of 1048 KB: 634120 compute units (618753 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 625120 compute units (609753 more than the Lean AMM without a protocol; at most 1,000,000)
 ok    Damm: Finalize with a protocol of 1048 KB: 641553 compute units (626186 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
@@ -410,6 +410,62 @@ ok    Amm USDC: team claim at +30000000 s
 ok    Amm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm USDC: the team got exactly t_team
 
+== A launch on Amm SOL, a Token-2022 token
+ok    Amm SOL, a Token-2022 token: Finalize before the window closes
+ok    Amm SOL, a Token-2022 token: a claim before Finalize
+ok    Amm SOL, a Token-2022 token: Finalize, sent by a stranger
+ok    Amm SOL, a Token-2022 token: Finalize went as a v0 transaction with the cluster's lookup table: 729 bytes (≤ 1232)
+ok    Amm SOL, a Token-2022 token: the venue left at most 16 lamports of the offer (0)
+ok    Amm SOL, a Token-2022 token: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
+ok    Amm SOL, a Token-2022 token: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
+ok    Amm SOL, a Token-2022 token: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Amm SOL, a Token-2022 token: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Amm SOL, a Token-2022 token: the record names the pool
+ok    Amm SOL, a Token-2022 token: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Amm SOL, a Token-2022 token: the pool opens at the presale price (ratio 1.000000000)
+ok    Amm SOL, a Token-2022 token: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Amm SOL, a Token-2022 token: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Amm SOL, a Token-2022 token: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Amm SOL, a Token-2022 token: a second Finalize
+ok    Amm SOL, a Token-2022 token: a refund after Finalize
+ok    Amm SOL, a Token-2022 token: Reclaim after Finalize
+ok    Amm SOL, a Token-2022 token: a claim to someone else's token account
+ok    Amm SOL, a Token-2022 token: claim 0, sent by someone else
+ok    Amm SOL, a Token-2022 token: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL, a Token-2022 token: claim 0: the price is the same for everyone
+ok    Amm SOL, a Token-2022 token: claim 0 again
+ok    Amm SOL, a Token-2022 token: claim 1, sent by someone else
+ok    Amm SOL, a Token-2022 token: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL, a Token-2022 token: claim 1: the price is the same for everyone
+ok    Amm SOL, a Token-2022 token: claim 1 again
+ok    Amm SOL, a Token-2022 token: claim 2, sent by someone else
+ok    Amm SOL, a Token-2022 token: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL, a Token-2022 token: claim 2: the price is the same for everyone
+ok    Amm SOL, a Token-2022 token: claim 2 again
+ok    Amm SOL, a Token-2022 token: claim 3, sent by someone else
+ok    Amm SOL, a Token-2022 token: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Amm SOL, a Token-2022 token: claim 3: the price is the same for everyone
+ok    Amm SOL, a Token-2022 token: claim 3 again
+ok    Amm SOL, a Token-2022 token: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Amm SOL, a Token-2022 token: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Amm SOL, a Token-2022 token: team tokens to an account that is not the team recipient's
+ok    Amm SOL, a Token-2022 token: team claim at +0 s
+ok    Amm SOL, a Token-2022 token: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +3942000 s
+ok    Amm SOL, a Token-2022 token: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +7884000 s
+ok    Amm SOL, a Token-2022 token: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +7884001 s
+ok    Amm SOL, a Token-2022 token: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +15767999 s
+ok    Amm SOL, a Token-2022 token: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +15768000 s
+ok    Amm SOL, a Token-2022 token: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: team claim at +30000000 s
+ok    Amm SOL, a Token-2022 token: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Amm SOL, a Token-2022 token: the team got exactly t_team
+
 == Attacks on the Amm build
 ok    Amm: before Finalize the whole supply is in the vault
 ok    Amm: a pre-made pool needs the token: an attempt with an empty account fails
@@ -587,6 +643,62 @@ ok    Cpmm USDC: team claim at +30000000 s
 ok    Cpmm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Cpmm USDC: the team got exactly t_team
 
+== A launch on Cpmm SOL, a Token-2022 token
+ok    Cpmm SOL, a Token-2022 token: Finalize before the window closes
+ok    Cpmm SOL, a Token-2022 token: a claim before Finalize
+ok    Cpmm SOL, a Token-2022 token: Finalize, sent by a stranger
+ok    Cpmm SOL, a Token-2022 token: Finalize went as a v0 transaction with the cluster's lookup table: 787 bytes (≤ 1232)
+ok    Cpmm SOL, a Token-2022 token: the venue left at most 16 lamports of the offer (0)
+ok    Cpmm SOL, a Token-2022 token: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
+ok    Cpmm SOL, a Token-2022 token: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
+ok    Cpmm SOL, a Token-2022 token: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Cpmm SOL, a Token-2022 token: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Cpmm SOL, a Token-2022 token: the record names the pool
+ok    Cpmm SOL, a Token-2022 token: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Cpmm SOL, a Token-2022 token: the pool opens at the presale price (ratio 1.000000000)
+ok    Cpmm SOL, a Token-2022 token: the LP minted to the authority is burned: the LP mint's supply is 0
+ok    Cpmm SOL, a Token-2022 token: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Cpmm SOL, a Token-2022 token: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Cpmm SOL, a Token-2022 token: a second Finalize
+ok    Cpmm SOL, a Token-2022 token: a refund after Finalize
+ok    Cpmm SOL, a Token-2022 token: Reclaim after Finalize
+ok    Cpmm SOL, a Token-2022 token: a claim to someone else's token account
+ok    Cpmm SOL, a Token-2022 token: claim 0, sent by someone else
+ok    Cpmm SOL, a Token-2022 token: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL, a Token-2022 token: claim 0: the price is the same for everyone
+ok    Cpmm SOL, a Token-2022 token: claim 0 again
+ok    Cpmm SOL, a Token-2022 token: claim 1, sent by someone else
+ok    Cpmm SOL, a Token-2022 token: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL, a Token-2022 token: claim 1: the price is the same for everyone
+ok    Cpmm SOL, a Token-2022 token: claim 1 again
+ok    Cpmm SOL, a Token-2022 token: claim 2, sent by someone else
+ok    Cpmm SOL, a Token-2022 token: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL, a Token-2022 token: claim 2: the price is the same for everyone
+ok    Cpmm SOL, a Token-2022 token: claim 2 again
+ok    Cpmm SOL, a Token-2022 token: claim 3, sent by someone else
+ok    Cpmm SOL, a Token-2022 token: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Cpmm SOL, a Token-2022 token: claim 3: the price is the same for everyone
+ok    Cpmm SOL, a Token-2022 token: claim 3 again
+ok    Cpmm SOL, a Token-2022 token: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Cpmm SOL, a Token-2022 token: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Cpmm SOL, a Token-2022 token: team tokens to an account that is not the team recipient's
+ok    Cpmm SOL, a Token-2022 token: team claim at +0 s
+ok    Cpmm SOL, a Token-2022 token: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +3942000 s
+ok    Cpmm SOL, a Token-2022 token: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +7884000 s
+ok    Cpmm SOL, a Token-2022 token: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +7884001 s
+ok    Cpmm SOL, a Token-2022 token: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +15767999 s
+ok    Cpmm SOL, a Token-2022 token: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +15768000 s
+ok    Cpmm SOL, a Token-2022 token: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: team claim at +30000000 s
+ok    Cpmm SOL, a Token-2022 token: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Cpmm SOL, a Token-2022 token: the team got exactly t_team
+
 == Attacks on the Cpmm build
 ok    Cpmm: before Finalize the whole supply is in the vault
 ok    Cpmm: a pre-made pool needs the token: an attempt with an empty account fails
@@ -761,6 +873,62 @@ ok    Damm USDC: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ pa
 ok    Damm USDC: team claim at +30000000 s
 ok    Damm USDC: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Damm USDC: the team got exactly t_team
+
+== A launch on Damm SOL, a Token-2022 token
+ok    Damm SOL, a Token-2022 token: Finalize before the window closes
+ok    Damm SOL, a Token-2022 token: a claim before Finalize
+ok    Damm SOL, a Token-2022 token: Finalize, sent by a stranger
+ok    Damm SOL, a Token-2022 token: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
+ok    Damm SOL, a Token-2022 token: the venue left at most 16 lamports of the offer (0)
+ok    Damm SOL, a Token-2022 token: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
+ok    Damm SOL, a Token-2022 token: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
+     fee: used 100000000000; treasury 5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F +2500000000, buyback 5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8 +2500000000 (of which the venue's 0)
+ok    Damm SOL, a Token-2022 token: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
+ok    Damm SOL, a Token-2022 token: the record: FINALIZED, used = min(raised, hard), opened = now
+ok    Damm SOL, a Token-2022 token: the record names the pool
+ok    Damm SOL, a Token-2022 token: the pool holds the raise less the fee and the pool tokens, within the dust
+ok    Damm SOL, a Token-2022 token: the pool opens at the presale price (ratio 1.000000000)
+ok    Damm SOL, a Token-2022 token: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
+ok    Damm SOL, a Token-2022 token: the vault keeps the contributors' and the team's tokens (and the pool's dust)
+ok    Damm SOL, a Token-2022 token: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
+ok    Damm SOL, a Token-2022 token: a second Finalize
+ok    Damm SOL, a Token-2022 token: a refund after Finalize
+ok    Damm SOL, a Token-2022 token: Reclaim after Finalize
+ok    Damm SOL, a Token-2022 token: a claim to someone else's token account
+ok    Damm SOL, a Token-2022 token: claim 0, sent by someone else
+ok    Damm SOL, a Token-2022 token: claim 0: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL, a Token-2022 token: claim 0: the price is the same for everyone
+ok    Damm SOL, a Token-2022 token: claim 0 again
+ok    Damm SOL, a Token-2022 token: claim 1, sent by someone else
+ok    Damm SOL, a Token-2022 token: claim 1: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL, a Token-2022 token: claim 1: the price is the same for everyone
+ok    Damm SOL, a Token-2022 token: claim 1 again
+ok    Damm SOL, a Token-2022 token: claim 2, sent by someone else
+ok    Damm SOL, a Token-2022 token: claim 2: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL, a Token-2022 token: claim 2: the price is the same for everyone
+ok    Damm SOL, a Token-2022 token: claim 2 again
+ok    Damm SOL, a Token-2022 token: claim 3, sent by someone else
+ok    Damm SOL, a Token-2022 token: claim 3: tokens ⌊a·tp/raised⌋, quote back ⌊a·(raised−used)/raised⌋
+ok    Damm SOL, a Token-2022 token: claim 3: the price is the same for everyone
+ok    Damm SOL, a Token-2022 token: claim 3 again
+ok    Damm SOL, a Token-2022 token: the claims together: tokens ≤ t_presale, quote back ≤ raised − used, short by less than one unit a receipt
+ok    Damm SOL, a Token-2022 token: the purse is left with less than one unit a receipt (and the venue's dust)
+ok    Damm SOL, a Token-2022 token: team tokens to an account that is not the team recipient's
+ok    Damm SOL, a Token-2022 token: team claim at +0 s
+ok    Damm SOL, a Token-2022 token: team at +0 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +3942000 s
+ok    Damm SOL, a Token-2022 token: team at +3942000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +7884000 s
+ok    Damm SOL, a Token-2022 token: team at +7884000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +7884001 s
+ok    Damm SOL, a Token-2022 token: team at +7884001 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +15767999 s
+ok    Damm SOL, a Token-2022 token: team at +15767999 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +15768000 s
+ok    Damm SOL, a Token-2022 token: team at +15768000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: team claim at +30000000 s
+ok    Damm SOL, a Token-2022 token: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
+ok    Damm SOL, a Token-2022 token: the team got exactly t_team
 
 == Attacks on the Damm build
 ok    Damm: before Finalize the whole supply is in the vault
@@ -1265,4 +1433,4 @@ ok    Damm devnet SOL: the team got exactly t_team
 ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
 ok    random run: it reached every instruction
 
-1121 passed, 0 failed
+1280 passed, 0 failed

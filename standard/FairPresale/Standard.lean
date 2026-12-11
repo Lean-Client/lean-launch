@@ -387,11 +387,14 @@ def F6.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
 def F6 : Prop := ∀ pid s s' as, Run P pid s s' as → F6.Body K A pid s s' as
 
 /-- **F7, the LP burned** (Lean AMM, Raydium CPMM): every step that finalizes a launch that does not hand its LP to
-its protocol (H1) ends with a token account
-held by an account of the step that did not sign it, holding none of the LP the venue minted to it. -/
+its protocol (H1) ends with a token account of an LP mint, held by an account of the step that did not sign it and
+that holds the launch's vault (the launch's authority), holding none of the LP the venue minted to it; and no
+token of that LP mint exists any more (its supply is 0). -/
 def F7burn.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     (¬ Declared A s l ∨ byte s l A.lpModeAt = 0) →
-    ∃ lp ∈ as, ∃ au ∈ as, tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' lp = 0
+    ∃ lp ∈ as, ∃ au ∈ as, ∃ m ∈ as, ∃ v ∈ as, tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' lp = 0 ∧
+      keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au ∧ tokenMint s' lp = keyOf s m ∧
+      82 ≤ dataLen s' m ∧ supplyOf s' m = 0
 
 def F7burn : Prop := ∀ pid s s' as, Run P pid s s' as → F7burn.Body A pid s s' as
 
@@ -399,12 +402,13 @@ def F7burn : Prop := ∀ pid s s' as, Run P pid s s' as → F7burn.Body A pid s 
 8, its NFT's mint at 40, its unlocked liquidity at 152, its vesting liquidity at 168, its permanently locked
 liquidity at 184): every step that finalizes a launch ends with a position of the venue `venue`, of the pool the
 launch records, with no liquidity unlocked or vesting and some locked for ever, whose NFT is held, alone, by an
-account of the step that did not sign it. -/
+account of the step that did not sign it and that holds the launch's vault (the launch's authority). -/
 def F7lock.Body (venue : Key) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     ∃ pos ∈ as, ∃ nft ∈ as, ∃ au ∈ as, ownerOf s' pos = venue ∧ keyAt s' pos 8 = keyAt s' l A.poolAt ∧
       word s' pos 152 = 0 ∧ word s' pos 160 = 0 ∧ word s' pos 168 = 0 ∧ word s' pos 176 = 0 ∧
       (word s' pos 184 ≠ 0 ∨ word s' pos 192 ≠ 0) ∧ keyAt s' pos 40 = tokenMint s' nft ∧
-      tokenOwner s' nft = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' nft = 1
+      tokenOwner s' nft = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' nft = 1 ∧
+      ∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au
 
 def F7lock (venue : Key) : Prop := ∀ pid s s' as, Run P pid s s' as → F7lock.Body A venue pid s s' as
 
@@ -446,28 +450,28 @@ def F8f : Prop := ∀ pid s s' as, Run P pid s s' as → F8f.Body A pid s s' as
 /-- **H1, the handover: only to the pinned, frozen program, of the pinned bytes.** In every step that finalizes a
 launch that pins a protocol: the step holds the pinned program, which (as the step found it) is of the upgradeable
 loader with a data account that has no upgrade authority and whose bytes after its 45-byte header hash to the pinned
-SHA-256, or is of the non-upgradeable loader with bytes that hash to it; and the protocol's allocation reached
+SHA-256 (no other loader's program can be pinned); and the protocol's allocation reached
 accounts of the destination the launch recorded (derived from that program, F5): exactly its tokens, in a token
 account the destination holds; exactly its share of the raise (`used − fee − pool's share`: SOL to the destination's
 lamports, USDC to a token account it holds); the mint authority, if the launch held it (mode 1); and the LP, if
-the launch hands it over (mode 1), into a token account the destination holds, none left with the authority. -/
+the launch hands it over (mode 1), into a token account of the LP mint the destination holds, which then holds the
+mint's whole supply: every LP token there is. -/
 def H1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l → Declared A s l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
     let dest := keyAt s l A.destAt
     let pq := protoQuote used (word s l A.bpsAt) true
     (∃ g ∈ as, keyOf s g = keyAt s l A.protoAt ∧
-      ((ownerOf s g = loaderUpgradeableId ∧ word32 s g 0 = 2 ∧ ∃ pd ∈ as, keyAt s g 4 = keyOf s pd ∧
-          ownerOf s pd = loaderUpgradeableId ∧ word32 s pd 0 = 3 ∧ byte s pd 12 = 0 ∧ 45 ≤ dataLen s pd ∧
-          ⟨(Sha256.hash ((List.range (dataLen s pd - 45)).map fun i => byte s pd (45 + i.toUInt64))).toArray⟩ =
-            keyAt s l A.hashAt) ∨
-       (ownerOf s g = loaderV2Id ∧
-          ⟨(Sha256.hash ((List.range (dataLen s g)).map fun i => byte s g i.toUInt64)).toArray⟩ = keyAt s l A.hashAt))) ∧
+      ownerOf s g = loaderUpgradeableId ∧ word32 s g 0 = 2 ∧ ∃ pd ∈ as, keyAt s g 4 = keyOf s pd ∧
+        ownerOf s pd = loaderUpgradeableId ∧ word32 s pd 0 = 3 ∧ byte s pd 12 = 0 ∧ 45 ≤ dataLen s pd ∧
+        ⟨(Sha256.hash ((List.range (dataLen s pd - 45)).map fun i => byte s pd (45 + i.toUInt64))).toArray⟩ =
+          keyAt s l A.hashAt) ∧
     (∃ t ∈ as, tokenOwner s t = dest ∧ tokenAmount s' t = tokenAmount s t + word s l A.protoTokensAt) ∧
     (isSol A s l → ∃ d ∈ as, keyOf s d = dest ∧ lamports s' d = lamports s d + pq) ∧
     (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = dest ∧ tokenAmount s' q = tokenAmount s q + pq) ∧
     (byte s l A.mintModeAt ≠ 0 → ∃ m ∈ as, keyOf s m = keyAt s l A.mintAt ∧ MintAuthority s' m (some dest)) ∧
-    (byte s l A.lpModeAt ≠ 0 → ∃ t ∈ as, tokenOwner s' t = dest ∧ tokenAmount s t < tokenAmount s' t)
+    (byte s l A.lpModeAt ≠ 0 → ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = dest ∧ tokenMint s' t = keyOf s m ∧
+      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m)
 
 def H1 : Prop := ∀ pid s s' as, Run P pid s s' as → H1.Body A pid s s' as
 
@@ -513,6 +517,25 @@ def F8r (refundSol : UInt8) : Prop :=
     paidBackOf A s l + word s r A.rAmountAt ≤ raisedOf A s l → 1 ≤ word s l A.openAt →
     ∃ s', P [l, r, o] ix len pidp s = .ok () s' ∧
       lamports s' o = lamports s o + word s r A.rAmountAt + lamports s r ∧ ¬ IsReceipt A pid s' r
+
+/-- A token account with no delegate and no close authority (their option tags at 72 and 129 are 0). -/
+def Custodial (s : SvmState) (v : AccountView) : Prop := word32 s v 72 = 0 ∧ word32 s v 129 = 0
+/-- The step changed one of the first `n` bytes of the account's data. -/
+def Changed (n : Nat) (s s' : SvmState) (v : AccountView) : Prop := ∃ i : Nat, i < n ∧ byte s' v i.toUInt64 ≠ byte s v i.toUInt64
+
+/-- **C1, custody of the vaults.** The launch's vault, and a USDC launch's quote vault: the step that makes the
+launch leaves each with no delegate and no close authority, held by an account of the step that did not sign it;
+every later step on the launch (one that changes its record) that changes one of them (its first 165 bytes: a
+token account; not an account of the program's) leaves it with no delegate and no close authority, held by the same account as before. Nobody but
+that holder (the launch's authority, for which only the program signs) can then move its tokens, close it or hand
+it over (F11). -/
+def C1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, ∀ v ∈ as, (keyOf s v = keyAt s' l A.vaultAt ∨ (¬ isSol A s' l ∧ keyOf s v = keyAt s' l A.quoteVaultAt)) →
+    (¬ IsLaunch A pid s l → IsLaunch A pid s' l → Custodial s' v ∧ ∃ au ∈ as, tokenOwner s' v = keyOf s au ∧ ¬ Signed s au) ∧
+    (IsLaunch A pid s l → IsLaunch A pid s' l → ownerOf s v ≠ pid → Changed (A.launchLen.toNat) s s' l →
+      Changed 165 s s' v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v)
+
+def C1 : Prop := ∀ pid s s' as, Run P pid s s' as → C1.Body A pid s s' as
 
 /-- **F10, the launcher's powers.** In every step: an open receipt that stays open is not lowered; and a step that
 takes a launch from announced to reclaimed (its supply back to the launcher) was signed by the launcher the launch

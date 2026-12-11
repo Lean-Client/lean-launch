@@ -201,6 +201,12 @@ authority's, with no delegate and no close authority. -/
   requireKey auth (acc.dataPtr + 32) E.badVault
   SolanaM.require ((← AccountView.readDataU32 acc 72) == 0 && (← AccountView.readDataU32 acc 129) == 0) E.badVault
 
+/-- `acc` is neither of the launch's vaults (the record at `d`). An instruction that does not name a vault requires
+it of each of its accounts that is not the program's, so that no vault can stand in another account's place. -/
+@[noinline] def notVault (acc : AccountView) (d : Ptr) : SolanaM Unit := do
+  SolanaM.require (!(← pubkeyEq acc.keyPtr (d + lVault)) &&
+    ((← loadU8 d lQuote) == 0 || !(← pubkeyEq acc.keyPtr (d + lQVault)))) E.badVault
+
 /-- The extension entries of a Token-2022 mint from data offset `off`: every type is metadata pointer (18) or
 token metadata (19), the two that all three venues accept and that have no part in a transfer. At most `fuel`
 entries. -/
@@ -504,6 +510,7 @@ protocol program id (32; zero: none), SHA-256 of its bytes (32), seeds (32)]`. -
   checkMint a.tokProg a.mint a.auth held
   SolanaM.require ((← AccountView.readDataU64 a.mint 36) == supply) E.supply
   checkSealed a.vault a.auth a.mint supply
+  if quote != 0 then checkCustody quoteVault a.auth
 
 /-! ## Contribute -/
 
@@ -546,6 +553,8 @@ contributor's. Writes the receipt's keys and new amount and the launch's raised 
     SolanaM Unit := do
   contributeChecks launch progId 0 amount minSol
   checkSystemProg sysProg
+  notVault contributor launch.dataPtr
+  notVault sysProg launch.dataPtr
   record launch receipt contributor progId amount
   let before ← AccountView.lamports launch
   systemTransfer sysProg contributor launch amount
@@ -558,8 +567,20 @@ contributor's. Writes the receipt's keys and new amount and the launch's raised 
   requireKey quoteVault (d + lQVault) E.badLaunch
   SolanaM.require ((← tokenKind tokProg.keyPtr) == 1) Err.incorrectProgramId
   checkOwnedBy src contributor.keyPtr E.wrongDest
+  notVault src d
+  notVault contributor d
+  notVault usdc d
+  notVault tokProg d
   record launch receipt contributor progId amount
+  let holder ← AccountView.readDataU64 quoteVault 32
+  let h1 ← AccountView.readDataU64 quoteVault 40
+  let h2 ← AccountView.readDataU64 quoteVault 48
+  let h3 ← AccountView.readDataU64 quoteVault 56
   take tokProg src usdc quoteVault contributor amount (← loadU8 d lQDec)
+  -- the quote vault keeps its holder, with no delegate and no close authority
+  SolanaM.require (← keyIs (quoteVault.dataPtr + 32) (holder, h1, h2, h3)) E.badVault
+  SolanaM.require ((← AccountView.readDataU32 quoteVault 72) == 0 && (← AccountView.readDataU32 quoteVault 129) == 0)
+    E.badVault
 
 /-! ## Claim, Refund -/
 
@@ -606,6 +627,7 @@ contributors' tokens, nor more than the excess. -/
 @[noinline] def claimSol (launch receipt owner dest vault mint auth tokProg : AccountView) (progId : Ptr) :
     SolanaM Unit := do
   let (tok, back) ← claimChecks launch receipt owner dest vault mint tokProg progId 0
+  checkCustody vault auth
   let d := launch.dataPtr
   let vw ← checkedSub64 (← AccountView.readDataU64 vault 64) tok E.moved
   let dw ← checkedAdd64 (← AccountView.readDataU64 dest 64) tok
@@ -625,6 +647,8 @@ contributors' tokens, nor more than the excess. -/
   checkSpl spl
   let d := launch.dataPtr
   requireKey quoteVault (d + lQVault) E.badLaunch
+  checkCustody vault auth
+  checkCustody quoteVault auth
   checkOwnedBy qDest owner.keyPtr E.wrongDest
   let vw ← checkedSub64 (← AccountView.readDataU64 vault 64) tok E.moved
   let dw ← checkedAdd64 (← AccountView.readDataU64 dest 64) tok
@@ -664,7 +688,13 @@ contributors' tokens, nor more than the excess. -/
   checkSpl spl
   let d := launch.dataPtr
   requireKey quoteVault (d + lQVault) E.badLaunch
+  checkCustody quoteVault auth
   checkOwnedBy qDest owner.keyPtr E.wrongDest
+  notVault qDest d
+  notVault owner d
+  notVault usdc d
+  notVault auth d
+  notVault spl d
   let qw ← checkedSub64 (← AccountView.readDataU64 quoteVault 64) amount E.moved
   let qdw ← checkedAdd64 (← AccountView.readDataU64 qDest 64) amount
   let ow ← checkedAdd64 (← AccountView.lamports owner) (← AccountView.lamports receipt)
@@ -690,7 +720,13 @@ receipts are refundable. Signed by the launcher; the launch is then RECLAIMED an
   requireKey vault (d + lVault) E.badLaunch
   requireKey mint (d + lMint) E.badLaunch
   checkTokProg tokProg mint
+  checkCustody vault auth
   checkOwnedBy launcherTok launcher.keyPtr E.wrongDest
+  notVault launcherTok d
+  notVault launcher d
+  notVault mint d
+  notVault auth d
+  notVault tokProg d
   let now ← clockNow
   let early := now < (← loadU64 d lStart)
   SolanaM.require (early || (← refundable d now)) E.notNow
@@ -718,7 +754,12 @@ Announce. Anyone may send it. -/
   requireKey vault (d + lVault) E.badLaunch
   requireKey mint (d + lMint) E.badLaunch
   checkTokProg tokProg mint
+  checkCustody vault auth
   checkOwnedBy teamTok (d + lTeam) E.wrongDest
+  notVault teamTok d
+  notVault mint d
+  notVault auth d
+  notVault tokProg d
   let v ← vested d (← clockNow)
   let due ← checkedSub64 v (← loadU64 d lTeamClaimed) Err.arithmeticOverflow
   let vw ← checkedSub64 (← AccountView.readDataU64 vault 64) due E.moved
@@ -804,10 +845,12 @@ and its accounts are its destination's. Then (SOL) the pool's share is wrapped i
   let q ← loadU8 d lQuote
   -- the fee destinations and the quote mint are the build's, for this launch's quote (`finalizeKeys`)
   SolanaM.require (q == feeKind) E.wrongQuote
+  checkCustody a.vault a.auth
   if q == 0 then
     checkWsol a.quoteSrc a.auth a.spl
   else
     requireKey a.quoteSrc (d + lQVault) E.badLaunch
+    checkCustody a.quoteSrc a.auth
   let dec ← declared d
   if dec then
     requireKey p.prog (d + lProto) E.notFrozen
@@ -921,14 +964,23 @@ exactly its part, the protocol exactly its share, and the mint authority is the 
   paySigned prog lp lpMint to a.auth n dec a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
   return n
 
-/-- The end of the instruction: the LP account the venue minted to holds nothing, and is still the authority's;
-when the LP was handed over, the protocol's LP account holds it all (`n` more than before). -/
-@[inline] def lpBurned (a : FinAccs) (p : ProtoAccs) (o : Offer) (lp : AccountView) (n : UInt64) : SolanaM Unit := do
+/-- The end of the instruction: the LP account the venue minted to holds nothing, is still the authority's and of
+the LP mint; burned, no LP exists any more (the mint's supply is 0); handed over, the protocol's LP account, of the
+LP mint, holds it all (`n` more than before, and the whole supply). -/
+@[inline] def lpBurned (a : FinAccs) (p : ProtoAccs) (o : Offer) (lp lpMint : AccountView) (n : UInt64) :
+    SolanaM Unit := do
   requireKey a.auth (lp.dataPtr + 32) E.notLocked
+  requireKey lpMint lp.dataPtr E.notLocked
   SolanaM.require ((← AccountView.readDataU64 lp 64) == 0) E.notLocked
+  SolanaM.require ((← AccountView.dataLen lpMint) >= 82) E.notLocked
+  let supply ← AccountView.readDataU64 lpMint 36
   if (← lpHanded a.launch.dataPtr) then
     checkOwnedBy p.lp (a.launch.dataPtr + lDest) E.badDest
-    SolanaM.require (n > 0 && rose (← AccountView.readDataU64 p.lp 64) o.plp0 n) E.notLocked
+    requireKey lpMint p.lp.dataPtr E.notLocked
+    let held ← AccountView.readDataU64 p.lp 64
+    SolanaM.require (n > 0 && rose held o.plp0 n && held == supply) E.notLocked
+  else
+    SolanaM.require (supply == 0) E.notLocked
 
 /-- Burn the LP, or hand it to the protocol: answers the amount handed (0 when burned). -/
 @[inline] def lpOut (a : FinAccs) (p : ProtoAccs) (lp lpMint : AccountView) : SolanaM UInt64 := do
@@ -1017,7 +1069,7 @@ the order the instruction says (`ix[1]`: the quote first). Answers that order. -
   measureWsol a o
   let n ← lpOut a p v.lpAcct v.lpMint
   finalizeEnd a p o
-  lpBurned a p o v.lpAcct n
+  lpBurned a p o v.lpAcct v.lpMint n
 
 /-! ## Finalize on Raydium CPMM -/
 
@@ -1102,7 +1154,7 @@ mint is made by the same instruction). -/
   cpmmLpAcct a p v
   let n ← lpOut a p v.lpAcct v.lpMint
   finalizeEnd a p o
-  lpBurned a p o v.lpAcct n
+  lpBurned a p o v.lpAcct v.lpMint n
 
 /-! ## Finalize on Meteora DAMM v2 -/
 

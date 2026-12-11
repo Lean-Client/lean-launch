@@ -46,38 +46,6 @@ theorem tokenKind_ro (p : Ptr) : ReadOnly (tokenKind p) := fun _ _ _ h => tokenK
 
 /-! ## The token program's id and the mint -/
 
-theorem keyBytes_tokenProg : keyBytes (TOKEN_PROG_W0, TOKEN_PROG_W1, TOKEN_PROG_W2, TOKEN_PROG_W3) = tokenProgramId := by
-  decide
-theorem keyBytes_token2022 :
-    keyBytes (TOKEN_2022_W0, TOKEN_2022_W1, TOKEN_2022_W2, TOKEN_2022_W3) = token2022ProgramId := by
-  decide
-
-/-- `tokenKind` answers 1 only for SPL Token's id, 2 only for Token-2022's. -/
-theorem tokenKind_ok {p : Ptr} {k : UInt64} {s s' : SvmState} (h : tokenKind p s = .ok k s') :
-    s' = s ∧ (k ≠ 0 → bytesAt s.mem p 32 = tokenProgramId ∨ bytesAt s.mem p 32 = token2022ProgramId) ∧
-      (k = 1 → bytesAt s.mem p 32 = tokenProgramId) := by
-  unfold tokenKind loadU64 at h
-  have h := load64_ok h; have h := load64_ok h; have h := load64_ok h; have h := load64_ok h
-  split at h
-  · rename_i hc
-    simp only [Bool.and_eq_true, beq_iff_eq] at hc
-    obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hc
-    obtain ⟨hk, e'⟩ := pure_ok h; subst hk
-    have e : bytesAt s.mem p 32 = tokenProgramId := by
-      rw [← keyBytes_tokenProg]; apply key_eq_bytes; unfold Kit.key
-      rw [UInt64.add_zero] at h0; rw [h0, h1, h2, h3]
-    exact ⟨e', fun _ => Or.inl e, fun _ => e⟩
-  · split at h
-    · rename_i _ hc
-      simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hc
-      obtain ⟨hk, e'⟩ := pure_ok h; subst hk
-      have e : bytesAt s.mem p 32 = token2022ProgramId := by
-        rw [← keyBytes_token2022]; apply key_eq_bytes; unfold Kit.key
-        rw [UInt64.add_zero] at h0; rw [h0, h1, h2, h3]
-      exact ⟨e', fun _ => Or.inr e, fun h => absurd h (by decide)⟩
-    · obtain ⟨hk, e'⟩ := pure_ok h; subst hk
-      exact ⟨e', fun h => absurd rfl h, fun h => absurd h (by decide)⟩
 
 theorem load16_ok {β : Type} {p : Ptr} {f : UInt16 → SolanaM β} {s s' : SvmState} {b : β}
     (h : (rawLoadU16 p >>= f) s = .ok b s') : f (s.readU16 p) s = .ok b s' := h

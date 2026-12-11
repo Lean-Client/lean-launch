@@ -263,7 +263,6 @@ theorem hashIs_ok {p len want : Ptr} {s s' : SvmState} {b : Bool} (hs : StackOk 
   rw [rb, hsl]
 
 theorem keyBytes_loaderUpg : keyBytes Keys.loaderUpg = loaderUpgradeableId := by decide
-theorem keyBytes_loader2 : keyBytes Keys.loader2 = loaderV2Id := by decide
 
 /-- On success, `checkFrozen prog pdata hash` found (in the state it ran on, which it changes only in its 48-byte
 stack buffer) the protocol `prog` frozen with the pinned bytes, as the standard's H1 says it. -/
@@ -271,73 +270,143 @@ theorem checkFrozen_ok {prog pdata : AccountView} {hash : Ptr} {s s' : SvmState}
     (hpr : 0x400000000 ≤ prog.toNat ∧ prog.toNat + 2 ^ 24 < 2 ^ 64) (hlp : dataLen s prog ≤ 10485760)
     (hpd : 0x400000000 ≤ pdata.toNat ∧ pdata.toNat + 2 ^ 24 < 2 ^ 64) (hld : dataLen s pdata ≤ 10485760)
     (hh : s.stackSp.toNat ≤ hash.toNat ∧ hash.toNat + 32 ≤ 2 ^ 64) (h : checkFrozen prog pdata hash s = .ok u s') :
-    ((ownerOf s prog = loaderUpgradeableId ∧ word32 s prog 0 = 2 ∧ keyAt s prog 4 = keyOf s pdata ∧
+    (ownerOf s prog = loaderUpgradeableId ∧ word32 s prog 0 = 2 ∧ keyAt s prog 4 = keyOf s pdata ∧
         ownerOf s pdata = loaderUpgradeableId ∧ word32 s pdata 0 = 3 ∧ byte s pdata 12 = 0 ∧ 45 ≤ dataLen s pdata ∧
         (⟨(Sha256.hash ((List.range (dataLen s pdata - 45)).map fun i => byte s pdata (45 + i.toUInt64))).toArray⟩ :
-          ByteArray) = bytesAt s.mem hash 32) ∨
-      (ownerOf s prog = loaderV2Id ∧
-        (⟨(Sha256.hash ((List.range (dataLen s prog)).map fun i => byte s prog i.toUInt64)).toArray⟩ : ByteArray) =
-          bytesAt s.mem hash 32)) ∧
+          ByteArray) = bytesAt s.mem hash 32) ∧
     (∀ x : UInt64, (x.toNat + 48 < s.stackSp.toNat ∨ s.stackSp.toNat ≤ x.toNat) → s'.mem x = s.mem x) ∧
     s'.cpiHandler = s.cpiHandler ∧ s'.unixTimestamp = s.unixTimestamp ∧ s'.stackSp.toNat + 48 = s.stackSp.toNat := by
   have hs2 := hs.2
   unfold checkFrozen at h
   obtain ⟨b, s1, h1, h2⟩ := bind_ok h
   obtain ⟨e, hb⟩ := keyIs_ok h1; subst s1
+  obtain ⟨_, s1, h1', h2⟩ := bind_ok h2
+  obtain ⟨hb', e⟩ := require_ok h1'; subst s1
   have own : ∀ {a : AccountView} {w : Keys.W}, Kit.key s (AccountView.ownerPtr a) = w → ownerOf s a = keyBytes w :=
     fun e => key_eq_bytes e
-  have dp : ∀ a : AccountView, 0x400000000 ≤ a.toNat ∧ a.toNat + 2 ^ 24 < 2 ^ 64 → ∀ o : UInt64, o.toNat ≤ 45 →
-      (AccountView.dataPtr a + o).toNat = a.toNat + 88 + o.toNat := fun a ha o ho => by
+  obtain ⟨a1, s2, h3, h4⟩ := bind_ok h2
+  obtain ⟨e, ha1⟩ := dataLen_ok h3; subst s2
+  obtain ⟨a2, s3, h5, h6⟩ := bind_ok h4
+  obtain ⟨e, ha2⟩ := readDataU32_word32 h5; subst s3
+  obtain ⟨_, s4, h7, h8⟩ := bind_ok h6
+  obtain ⟨hr1, e⟩ := require_ok h7; subst s4
+  obtain ⟨_, s5, h9, h10⟩ := bind_ok h8
+  obtain ⟨e, hk⟩ := requireKey_keyOf h9; subst s5
+  obtain ⟨b3, s6, h11, h12⟩ := bind_ok h10
+  obtain ⟨e, hb3⟩ := keyIs_ok h11; subst s6
+  obtain ⟨_, s7, h13, h14⟩ := bind_ok h12
+  obtain ⟨hr2, e⟩ := require_ok h13; subst s7
+  obtain ⟨n, s8, h15, h16⟩ := bind_ok h14
+  obtain ⟨e, hn⟩ := dataLen_ok h15; subst s8
+  obtain ⟨x, s9, h17, h18⟩ := bind_ok h16
+  obtain ⟨e, hx⟩ := readDataU32_word32 h17; subst s9
+  obtain ⟨y, s10, h19, h20⟩ := bind_ok h18
+  obtain ⟨e, hy⟩ := readDataU8_byte h19; subst s10
+  obtain ⟨_, s11, h21, h22⟩ := bind_ok h20
+  obtain ⟨hr3, e⟩ := require_ok h21; subst s11
+  obtain ⟨c, s12, h23, h24⟩ := bind_ok h22
+  obtain ⟨hc, e⟩ := require_ok h24; subst s'
+  simp only [Bool.and_eq_true, beq_iff_eq, ge_iff_le, decide_eq_true_eq] at hr1 hr3
+  have n45 : 45 ≤ n.toNat := UInt64.le_iff_toNat_le.mp hr3.1.1
+  have d45 : (pdata.dataPtr + 45).toNat = pdata.toNat + 133 := by
     simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h2
-    obtain ⟨b2, s2, h3, h4⟩ := bind_ok h2
-    obtain ⟨e, hb2⟩ := keyIs_ok h3; subst s2
-    obtain ⟨_, s3, h5, h6⟩ := bind_ok h4
-    obtain ⟨hb2', e⟩ := require_ok h5; subst s3
-    obtain ⟨n, s4, h7, h8⟩ := bind_ok h6
-    obtain ⟨e, hn⟩ := dataLen_ok h7; subst s4
-    obtain ⟨c, s5, h9, h10⟩ := bind_ok h8
-    obtain ⟨hc, e⟩ := require_ok h10; subst s'
-    have d0 : prog.dataPtr.toNat = prog.toNat + 88 := by
-      simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
-    obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [hn]; omega⟩ hh h9
-    refine ⟨Or.inr ⟨own (hb2.mp hb2'), ?_⟩, frame⟩
-    rw [← hhash.mp hc, ← hn]
-    simp only [AccountView.dataPtr, ABI.accDataOffset, byte]
-  · simp only [↓reduceIte] at h2
-    obtain ⟨a1, s2, h3, h4⟩ := bind_ok h2
-    obtain ⟨e, ha1⟩ := dataLen_ok h3; subst s2
-    obtain ⟨a2, s3, h5, h6⟩ := bind_ok h4
-    obtain ⟨e, ha2⟩ := readDataU32_word32 h5; subst s3
-    obtain ⟨_, s4, h7, h8⟩ := bind_ok h6
-    obtain ⟨hr1, e⟩ := require_ok h7; subst s4
-    obtain ⟨_, s5, h9, h10⟩ := bind_ok h8
-    obtain ⟨e, hk⟩ := requireKey_keyOf h9; subst s5
-    obtain ⟨b3, s6, h11, h12⟩ := bind_ok h10
-    obtain ⟨e, hb3⟩ := keyIs_ok h11; subst s6
-    obtain ⟨_, s7, h13, h14⟩ := bind_ok h12
-    obtain ⟨hr2, e⟩ := require_ok h13; subst s7
-    obtain ⟨n, s8, h15, h16⟩ := bind_ok h14
-    obtain ⟨e, hn⟩ := dataLen_ok h15; subst s8
-    obtain ⟨x, s9, h17, h18⟩ := bind_ok h16
-    obtain ⟨e, hx⟩ := readDataU32_word32 h17; subst s9
-    obtain ⟨y, s10, h19, h20⟩ := bind_ok h18
-    obtain ⟨e, hy⟩ := readDataU8_byte h19; subst s10
-    obtain ⟨_, s11, h21, h22⟩ := bind_ok h20
-    obtain ⟨hr3, e⟩ := require_ok h21; subst s11
-    obtain ⟨c, s12, h23, h24⟩ := bind_ok h22
-    obtain ⟨hc, e⟩ := require_ok h24; subst s'
-    simp only [Bool.and_eq_true, beq_iff_eq, ge_iff_le, decide_eq_true_eq] at hr1 hr3
-    have n45 : 45 ≤ n.toNat := UInt64.le_iff_toNat_le.mp hr3.1.1
-    have d45 : (pdata.dataPtr + 45).toNat = pdata.toNat + 133 := by
-      simp only [AccountView.dataPtr, ABI.accDataOffset, UInt64.toNat_add, UInt64.reduceToNat]; omega
-    have sub : (n - 45).toNat = n.toNat - 45 := UInt64.toNat_sub_of_le _ _ hr3.1.1
-    obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [sub]; omega⟩ hh h23
-    refine ⟨Or.inl ⟨own (hb.mp rfl), by rw [← ha2, hr1.2]; rfl, ?_, own (hb3.mp hr2), by rw [← hx, hr3.1.2]; rfl,
-      by rw [← hy, hr3.2], by rw [← hn]; exact n45, ?_⟩, frame⟩
-    · rw [hk]; simp only [keyAt, AccountView.dataPtr, ABI.accDataOffset]
-    · rw [← hhash.mp hc, sub, hn]
-      simp only [AccountView.dataPtr, ABI.accDataOffset, byte, UInt64.add_assoc]
+  have sub : (n - 45).toNat = n.toNat - 45 := UInt64.toNat_sub_of_le _ _ hr3.1.1
+  obtain ⟨hhash, frame⟩ := hashIs_ok hs ⟨by omega, by rw [sub]; omega⟩ hh h23
+  refine ⟨⟨own (hb.mp hb'), by rw [← ha2, hr1.2]; rfl, ?_, own (hb3.mp hr2), by rw [← hx, hr3.1.2]; rfl,
+    by rw [← hy, hr3.2], by rw [← hn]; exact n45, ?_⟩, frame⟩
+  · rw [hk]; simp only [keyAt, AccountView.dataPtr, ABI.accDataOffset]
+  · rw [← hhash.mp hc, sub, hn]
+    simp only [AccountView.dataPtr, ABI.accDataOffset, byte, UInt64.add_assoc]
+
+/-! ## The checks every instruction now makes (the red team's findings) -/
+
+theorem keyBytes_tokenProg : keyBytes (TOKEN_PROG_W0, TOKEN_PROG_W1, TOKEN_PROG_W2, TOKEN_PROG_W3) = tokenProgramId := by
+  decide
+theorem keyBytes_token2022 :
+    keyBytes (TOKEN_2022_W0, TOKEN_2022_W1, TOKEN_2022_W2, TOKEN_2022_W3) = token2022ProgramId := by
+  decide
+
+/-- `tokenKind` answers 1 only for SPL Token's id, 2 only for Token-2022's. -/
+theorem tokenKind_ok {p : Ptr} {k : UInt64} {s s' : SvmState} (h : tokenKind p s = .ok k s') :
+    s' = s ∧ (k ≠ 0 → bytesAt s.mem p 32 = tokenProgramId ∨ bytesAt s.mem p 32 = token2022ProgramId) ∧
+      (k = 1 → bytesAt s.mem p 32 = tokenProgramId) := by
+  unfold tokenKind loadU64 at h
+  have h := load64_ok h; have h := load64_ok h; have h := load64_ok h; have h := load64_ok h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, beq_iff_eq] at hc
+    obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hc
+    obtain ⟨hk, e'⟩ := pure_ok h; subst hk
+    have e : bytesAt s.mem p 32 = tokenProgramId := by
+      rw [← keyBytes_tokenProg]; apply key_eq_bytes; unfold Kit.key
+      rw [UInt64.add_zero] at h0; rw [h0, h1, h2, h3]
+    exact ⟨e', fun _ => Or.inl e, fun _ => e⟩
+  · split at h
+    · rename_i _ hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hc
+      obtain ⟨hk, e'⟩ := pure_ok h; subst hk
+      have e : bytesAt s.mem p 32 = token2022ProgramId := by
+        rw [← keyBytes_token2022]; apply key_eq_bytes; unfold Kit.key
+        rw [UInt64.add_zero] at h0; rw [h0, h1, h2, h3]
+      exact ⟨e', fun _ => Or.inr e, fun h => absurd h (by decide)⟩
+    · obtain ⟨hk, e'⟩ := pure_ok h; subst hk
+      exact ⟨e', fun h => absurd rfl h, fun h => absurd h (by decide)⟩
+
+
+/-- `checkTokProg tokProg mint`: the token program is SPL Token or Token-2022, and owns the mint. -/
+theorem checkTokProg_ok {tp mint : AccountView} {s s' : SvmState} {u : Unit} (h : checkTokProg tp mint s = .ok u s') :
+    s' = s ∧ (keyOf s tp = tokenProgramId ∨ keyOf s tp = token2022ProgramId) ∧ ownerOf s mint = keyOf s tp := by
+  unfold checkTokProg at h
+  obtain ⟨k, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hk, -⟩ := tokenKind_ok h1; subst s1
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨c, e⟩ := require_ok h1; subst s1
+  obtain ⟨e, ho⟩ := requireOwner_ownerOf h; subst s'
+  exact ⟨rfl, hk (by simpa using c), ho⟩
+
+/-- `checkSpl spl`: SPL Token. -/
+theorem checkSpl_ok {spl : AccountView} {s s' : SvmState} {u : Unit} (h : checkSpl spl s = .ok u s') :
+    s' = s ∧ keyOf s spl = tokenProgramId := by
+  unfold checkSpl at h
+  obtain ⟨k, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -, hk⟩ := tokenKind_ok h1; subst s1
+  obtain ⟨c, e⟩ := require_ok h
+  exact ⟨e, hk (by simpa using c)⟩
+
+/-- `checkCustody acc auth`: `acc` is held by `auth`, with no delegate and no close authority. -/
+theorem checkCustody_ok {acc au : AccountView} {s s' : SvmState} {u : Unit} (h : checkCustody acc au s = .ok u s') :
+    s' = s ∧ tokenOwner s acc = keyOf s au ∧ Custodial s acc := by
+  unfold checkCustody at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hk⟩ := requireKey_keyOf h1; subst s1
+  obtain ⟨x, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hx⟩ := readDataU32_word32 h1; subst s1
+  obtain ⟨y, s1, h1, h⟩ := bind_ok h; obtain ⟨e, hy⟩ := readDataU32_word32 h1; subst s1
+  obtain ⟨c, e⟩ := require_ok h
+  simp only [Bool.and_eq_true, beq_iff_eq] at c
+  refine ⟨e, ?_, by rw [← hx, c.1]; rfl, by rw [← hy, c.2]; rfl⟩
+  rw [hk]; simp only [tokenOwner, keyAt, AccountView.dataPtr, ABI.accDataOffset]
+
+/-- `notVault acc d`: `acc` is not the vault the launch at `d` records, nor (a USDC launch) its quote vault. -/
+theorem notVault_ok {acc L : AccountView} {s s' : SvmState} {u : Unit} (h : notVault acc L.dataPtr s = .ok u s') :
+    s' = s ∧ keyOf s acc ≠ keyAt s L lVault ∧ (byte s L lQuote ≠ 0 → keyOf s acc ≠ keyAt s L lQVault) := by
+  unfold notVault at h
+  obtain ⟨b1, s1, h1, h⟩ := bind_ok h; rw [pubkeyEq_eq] at h1; cases h1
+  obtain ⟨q, s1, h1, h⟩ := bind_ok h; unfold loadU8 at h1; cases h1
+  obtain ⟨b2, s1, h1, h⟩ := bind_ok h; rw [pubkeyEq_eq] at h1; cases h1
+  obtain ⟨c, e⟩ := require_ok h
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not] at c
+  have kk : ∀ o : UInt64, keyOf s acc = keyAt s L o → Kit.key s acc.keyPtr = Kit.key s (L.dataPtr + o) := fun o hk => by
+    apply key_eq_iff.mpr
+    simpa [keyOf, keyAt, AccountView.keyPtr, AccountView.dataPtr, ABI.accDataOffset, UInt64.add_assoc] using hk
+  refine ⟨e, fun hk => c.1 (kk _ hk), fun hq hk => ?_⟩
+  rcases c.2 with c2 | c2
+  · exact hq (by simpa [byte, SvmState.readU8, AccountView.dataPtr, ABI.accDataOffset, UInt64.add_assoc] using c2)
+  · exact c2 (kk _ hk)
+
+theorem checkTokProg_ro (tp mint : AccountView) : ReadOnly (checkTokProg tp mint) := fun _ _ _ h => (checkTokProg_ok h).1
+theorem checkSpl_ro (spl : AccountView) : ReadOnly (checkSpl spl) := fun _ _ _ h => (checkSpl_ok h).1
+theorem checkCustody_ro (acc au : AccountView) : ReadOnly (checkCustody acc au) := fun _ _ _ h => (checkCustody_ok h).1
+theorem notVault_ro (acc L : AccountView) : ReadOnly (notVault acc L.dataPtr) := fun _ _ _ h => (notVault_ok h).1
+
+macro_rules | `(tactic| keeps_leaf) => `(tactic| first
+  | exact keeps_readOnly (checkTokProg_ro _ _) | exact keeps_readOnly (checkSpl_ro _)
+  | exact keeps_readOnly (checkCustody_ro _ _) | exact keeps_readOnly (notVault_ro _ _))
 
 end LeanLaunch.Proofs

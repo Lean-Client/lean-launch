@@ -42,14 +42,26 @@ protocol accounts follow the venue's when the launch pins a protocol (`finalizeR
     finalizeCpmm (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) (a 12) (a 13) (a 14)
       (a 15) (a 16) (a 17) (a 18) (a 19) (a 20) (a 21) (a 22) (a 23) (p 0) (p 1) (p 2) (p 3) (p 4) (p 5) k pidp ix
 
-/-- The program after its account walk (`run`, the accounts given as a list). -/
+/-- Announce's protocol accounts after its walk (`announceProto`): when the data pins a protocol, the two accounts
+after Announce's `want`; otherwise none, and the launch stands in. -/
+@[inline] def announceParsed (as : List AccountView) (n want : UInt64) (ix : UInt64) :
+    SolanaM (AccountView × AccountView) := do
+  if !(← keyIs (ix + 100) (0, 0, 0, 0)) then
+    SolanaM.require (n == want + 2) Err.notEnoughAccountKeys
+    return (acc as want.toNat, acc as (want.toNat + 1))
+  else
+    SolanaM.require (n == want) Err.notEnoughAccountKeys
+    return (acc as 0, acc as 0)
+
+/-- The program after its account walk (`run`, the accounts given as a list). The team recipient of Announce
+(account 7) may repeat the launcher (account 1). -/
 def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
   let a := acc as
   SolanaM.require (len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix 0
   let n := as.length.toUInt64
-  SolanaM.require ((n == accountsOf net.venue op || (op == 4 && n == accountsOf net.venue op + 6)) && n != 0)
-    Err.notEnoughAccountKeys
+  SolanaM.require ((n == accountsOf net.venue op || (op == 4 && n == accountsOf net.venue op + 6) ||
+    ((op == 0 || op == 1) && n == accountsOf net.venue op + 2)) && n != 0) Err.notEnoughAccountKeys
   if op == 4 then
     let proto ← declared (acc as 0).dataPtr
     SolanaM.require (n == accountsOf net.venue 4 + (if proto then 6 else 0)) Err.notEnoughAccountKeys
@@ -65,25 +77,31 @@ def dispatch (net : Net) : FairPresale.Prog := fun as ix len pidp => do
     teamClaim (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) pidp
   else if op == 3 then
     SolanaM.require (len == 9) Err.invalidInstructionData
+    requireKeyIs (a 5) net.usdc E.wrongQuote
     contributeUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) pidp (← loadU64 ix 1)
   else if op == 9 then
     SolanaM.require (len == 1) Err.invalidInstructionData
     reclaim (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) pidp
   else if op == 0 then
     SolanaM.require (len == 196) Err.invalidInstructionData
-    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 0) (a 0) 0 net.notice net.window net.venue pidp ix
+    let (pp, pd) ← announceParsed as n (accountsOf net.venue 0) ix
+    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 0) (a 0) pp pd 0 net.notice net.window net.venue pidp ix
   else if op == 5 then
     SolanaM.require (len == 1) Err.invalidInstructionData
     claimSol (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) pidp
   else if op == 8 then
     SolanaM.require (len == 1) Err.invalidInstructionData
+    requireKeyIs (a 5) net.usdc E.wrongQuote
     refundUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) pidp
   else if op == 1 then
     SolanaM.require (len == 196) Err.invalidInstructionData
+    SolanaM.require net.usdcOn E.wrongQuote
     requireKeyIs (a 9) net.usdc E.wrongQuote
-    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) 1 net.notice net.window net.venue pidp ix
+    let (pp, pd) ← announceParsed as n (accountsOf net.venue 1) ix
+    announce (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) pp pd 1 net.notice net.window net.venue pidp ix
   else
     SolanaM.require (len == 1) Err.invalidInstructionData
+    requireKeyIs (a 10) net.usdc E.wrongQuote
     claimUsdc (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7) (a 8) (a 9) (a 10) (a 11) pidp
 
 /-- Does the first account, read as a launch, pin a protocol (what `declared` reads)? -/

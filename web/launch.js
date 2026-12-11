@@ -53,6 +53,9 @@ export const NETS = {
     cpmmFee: 'DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
     lock: 'LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE', lockAuth: '3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH',
+    // Raydium CPMM's fee tiers (AmmConfig accounts) as of 2026-12-11: a page reads these, rather than scanning CPMM's
+    // accounts (too many for a node to answer), and offers those that are, on chain, CPMM configs open to new pools
+    cpmmTiers: ['LNmHRmMvk9kmtepfTSr98kqGLThd61kH1DPWf2cVRaC', 'vzuWpAaK5JxW5nuL5n6AsKJwcNb6KBKD7GGgXJEZNoB', '2LUhdN19zFJU7fUjWyRB5CfHmGSsA32NhL7qHmNj2rnB', '2fGXL8uhqxJ4tpgtosHZXT4zcQap6j62z3bMDxdkMvy5', '2vYYfNHJqfWMFNJThADkXPWTsLBcLjihAp9maaXpfMpa', '52MZUkNsRYzP4gn2mCaLTVtJQy2tpoF79hp5K1HhAxxX', '61GwTFRpjM3emvpnNoMT54oKnmjrQF6m1UQxmZRZQFRZ', '627Jx6eN61TrdgMFSQt1QxvAmYWHXmzVA8M9FsKFtdkX', '9UQpPzgjju8DhHGcdnGDuXck4VGnHzGhRxT2NmEr6aS8', '9bVov41zAY4L81MkFzqPYirqyh2jDktxys2RdDd6Y4vq', 'B5u5x9S5pyaJdonf7bXUiEnBfEXsJWhNxXfLGAbRFtg2', 'BgxH5ifebqHDuiADWKhLjXGP5hWZeZLoCdmeWJLkRqLP', 'BhH6HphjBKXu2PkUc2aw3xEMdUvK14NXxE5LbNWZNZAA', 'Bq9YmSkZ6f13L4rPsx9MxSXuyPfKCBbvrbvarKti1LdG', 'C7Cx2pMLtjybS3mDKSfsBj4zQ3PRZGkKt7RCYTTbCSx2', 'CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ', 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', 'DDjMX8BNVQjprycffhhPFgWaL1SVx6nB8wBVrkcPaskt', 'ESLj2Rzmvn3RhDo4Z18hY1wYmGyC9xM4ZtRXhvoFkDAi', 'EUZHCdd8H7nueb2wLpxUqyuemdbe8TUxfCWcxVfARvgw', 'EwJc3KbDCfJyvCtTpLd58PMPkNBUMHnPioRLKHL3sQh1', 'FMmwToGqT9iwDgsqvzLg65vcKSzKme4szbWqX1kyCBCJ', 'G95xxie3XbkCqtE39GgQ9Ggc7xBC8Uceve7HFDEFApkc', 'GtdipqAcw8eAYxGcANs3vpN7UaN7UH7u89Kd8wPqLThd', 'GwHmAEmoVeF1UAhNcMsbGsEURUTvS4S1b2ZCr1CbAvP7', 'J8i7womMuz77H2TayV9bQ1FoxnD7nSDkaBNf5vjoBHjU'],
   },
   devnet: {
     notice: 60n, window: 600n, usdc: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
@@ -63,6 +66,7 @@ export const NETS = {
     cpmmFee: 'G11FKBRaAkHAKuLCgLM6K6NUc9rTjPAznRCjZifrTQe2', lend: 1200000000n, damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
     lock: 'DLockwT7X7sxtLmGH9g5kmfcjaBtncdbUmi738m5bvQC', lockAuth: '7AFUeLVRjBfzqK3tTGw8hN48KLQWSk6DTE8xprWdPqix',
+    cpmmTiers: ['9zSzfkYy6awexsHvmggeH36pfVUdDGyCcwmjT3AQPBj6'],
   },
 };
 /** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */

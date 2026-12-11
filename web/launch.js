@@ -2,7 +2,7 @@
 // program computes them (LeanLaunch/Program.lean; web/INTERFACE.md says the same in prose). One dependency,
 // @solana/web3.js 1.x (PublicKey, TransactionInstruction). Amounts are BigInt in what the decoders return; builders
 // take numbers, BigInts or decimal strings. web/test/launch.mjs checks this file against the LiteSVM run of the builds.
-import { PublicKey, TransactionInstruction } from '@solana/web3.js';
+import { PublicKey, TransactionInstruction, AddressLookupTableProgram } from '@solana/web3.js';
 import { Buffer } from 'buffer';
 
 const P = (k) => (k instanceof PublicKey ? k : new PublicKey(k));
@@ -27,7 +27,7 @@ export const NETS = {
     notice: 86400n, window: 172800n, usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
     treasury: '8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A', buyback: '2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4',
     treasuryUsdc: 'zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k', buybackUsdc: 'APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf',
-    amm: 'FM2be6xHEwP42C9jaxnMiDwiXxjPYkWJcd6r2GtjbZ16', cpmm: 'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C',
+    amm: 'BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', cpmm: 'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C',
     cpmmConfig: 'D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2', cpmmAuth: 'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',
     cpmmFee: 'DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
@@ -35,15 +35,20 @@ export const NETS = {
   devnet: {
     notice: 60n, window: 600n, usdc: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
     treasury: '9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', buyback: 'G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65',
-    treasuryUsdc: 'Gp3zrjn3MC5RpLoNMqh7HYTV7iZs9PdY4BMtF2UdhZG2', buybackUsdc: 'GiWyZkYmkzTjCkWDiruoWaYsW4n7b3kzvW1imuCEgPpa',
-    amm: 'H2m7SFP3NubZzQ4JPsvsHRBWjUPMtxNQiExuAySGt39j', cpmm: 'DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb',
+    treasuryUsdc: 'GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', buybackUsdc: '93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC',
+    amm: 'HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', cpmm: 'DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb',
     cpmmConfig: '5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy', cpmmAuth: 'CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq',
     cpmmFee: '3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy', damm: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
     dammAuth: 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', dammEvent: '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
   },
 };
-/** The six program ids, filled in after deployment (DEPLOY.md). */
-export const PROGRAM_IDS = { mainnet: { amm: null, cpmm: null, damm: null }, devnet: { amm: null, cpmm: null, damm: null } };
+/** The six program ids (the keypairs DEPLOY.md generated; deployed per DEPLOY.md). */
+export const PROGRAM_IDS = {
+  mainnet: { amm: '3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG', cpmm: 'AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt', damm: '3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx' },
+  devnet: { amm: '5pMfKjV4JTk4PiAzFWwRqmcPpQN7izn3rvMFXT1tNJEw', cpmm: '3me9A7nv77QEQtc5YKvgWXYvYFtV1Hc3JCM4ZS6PvRKk', damm: 'H789TidyLHEkgfiDaJXMXmwj73uTtGdrGK1K7khaQedB' },
+};
+/** The cluster's address lookup table of `altAddresses(net)`, made and frozen once (DEPLOY.md); null until then. */
+export const ALTS = { mainnet: null, devnet: null };
 
 /** The program's custom errors. */
 export const ERRORS = {
@@ -264,6 +269,53 @@ export function finalizePrelude({ program, L, finalizer, wsol, rent165 }) {
   if (L.venue !== 1) out.push(ix(SYSTEM, [[finalizer, 1, 1], [auth, 0, 1]], uN(2, 4), u64(LEND)));
   return out;
 }
+
+// ---------------------------------------------------------------- the Lean AMM's pool, opened before Finalize
+
+const AMM_FEE = 100, POOL_SIZE = 256, MINT_SIZE = 82;
+/** The transaction before a Lean AMM Finalize: a fresh pool (`pool`, a new keypair) of fee 1% opened for the token
+ * (mint A) and the quote (mint B), its two vaults (the AMM pool authority's associated accounts), its LP mint
+ * (`lpMint`, a new keypair; mint authority the AMM pool authority), the launch authority's associated LP account and,
+ * when the launch hands its LP over, the destination's. Signers: `payer`, `pool`, `lpMint`. `rent(n)`: the rent-exempt minimum of n bytes. Answers the instructions and the venue
+ * (for `finalize`). Nobody can deposit into the pool before Finalize (the whole supply is in the vault) and Finalize
+ * requires it empty, so the two transactions need not be one. */
+export function ammPrepare({ program, net, L, payer, pool, lpMint, rent, tokenProgram = TOKEN }) {
+  const amm = P(net.amm), q = L.quote ? P(net.usdc) : NATIVE_MINT;
+  const [ammAuth, bump] = PublicKey.findProgramAddressSync([enc.encode('auth'), P(pool).toBytes()], amm);
+  const vA = ata(ammAuth, L.mint, tokenProgram), vB = ata(ammAuth, q, TOKEN);
+  const ataIx = (owner, mint, tp) => ix(ATA, [[payer, 1, 1], [ata(owner, mint, tp), 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp, 0, 0]], u8(1));
+  const lpAccount = ata(authOf(L, program), lpMint);
+  const instructions = [
+    createAccount({ from: payer, account: pool, space: POOL_SIZE, program: amm, lamports: rent(POOL_SIZE) }),
+    ataIx(ammAuth, L.mint, tokenProgram), ataIx(ammAuth, q, TOKEN),
+    createAccount({ from: payer, account: lpMint, space: MINT_SIZE, program: TOKEN, lamports: rent(MINT_SIZE) }),
+    ix(TOKEN, [[lpMint, 0, 1]], u8(20), u8(9), ammAuth.toBytes(), u8(0)),
+    ix(amm, [[pool, 1, 1], [ammAuth, 0, 1], [L.mint, 0, 0], [q, 0, 0], [vA, 0, 0], [vB, 0, 0], [lpMint, 0, 0], [SYSTEM, 0, 0], [TOKEN, 0, 0],
+      [tokenProgram, 0, 0], [TOKEN, 0, 0]], u8(0), u8(bump), uN(AMM_FEE, 2)),
+    ataIx(authOf(L, program), lpMint, TOKEN),
+    ...(L.protocol?.lpMode === 1 ? [ataIx(L.protocol.destination, lpMint, TOKEN)] : []),
+  ];
+  return { instructions, venue: ammVenue({ pool, ammAuthority: ammAuth, vaultA: vA, vaultB: vB, lpMint, lpAccount, quoteFirst: false }) };
+}
+
+// ---------------------------------------------------------------- the address lookup table
+
+/** The fixed addresses of the cluster's builds, which a Finalize names: with them in a lookup table, every venue's
+ * Finalize (with a protocol, its prelude and the compute budget) fits a transaction. */
+export const altAddresses = (net) => [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, net.usdc, net.treasury, net.buyback,
+  net.treasuryUsdc, net.buybackUsdc, net.amm, net.cpmm, net.cpmmConfig, net.cpmmAuth, net.cpmmFee, net.damm, net.dammAuth, net.dammEvent].map(P);
+/** Make, fill and freeze the lookup table (three transactions: create, extend, freeze one slot later). Anyone may
+ * make one; a page uses the cluster's (`ALTS`) after checking it holds exactly `altAddresses(net)` and is frozen.
+ * A table only shortens the message: the accounts are the same, and the program checks each of them. */
+export function altInstructions({ authority, payer, recentSlot, net }) {
+  const [create, address] = AddressLookupTableProgram.createLookupTable({ authority: P(authority), payer: P(payer), recentSlot });
+  const extend = AddressLookupTableProgram.extendLookupTable({ lookupTable: address, authority: P(authority), payer: P(payer), addresses: altAddresses(net) });
+  const freeze = AddressLookupTableProgram.freezeLookupTable({ lookupTable: address, authority: P(authority) });
+  return { address, create, extend, freeze };
+}
+/** A fetched table (`getAddressLookupTable(...).value`) is the cluster's: frozen, and exactly the fixed addresses. */
+export const altOk = (table, net) => !!table && table.state.authority === undefined &&
+  table.state.addresses.map((k) => k.toBase58()).join() === altAddresses(net).map((k) => k.toBase58()).join();
 
 // ---------------------------------------------------------------- DAMM v2's liquidity (as tests/src/venues.rs)
 

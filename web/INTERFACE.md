@@ -14,15 +14,21 @@ Six builds of one source, one program id each. A build calls one venue and pins 
 | `lean_launch_amm.so`, `…_cpmm.so`, `…_damm.so` (mainnet) | 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2 | 86,400 s (1 day) | 172,800 s (2 days) |
 | `…_amm_devnet.so`, `…_cpmm_devnet.so`, `…_damm_devnet.so` | same | 60 s | 600 s |
 
-Program ids: **placeholders until deployment** (`PROGRAM_IDS` in launch.js; DEPLOY.md fills them). A page lists
-launches per program id (`getProgramAccounts`, §3).
+Program ids (`PROGRAM_IDS` in launch.js; their keypairs are generated, the programs are deployed per DEPLOY.md):
+
+| | Lean AMM build | CPMM build | DAMM v2 build |
+|---|---|---|---|
+| mainnet | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| devnet | `5pMfKjV4JTk4PiAzFWwRqmcPpQN7izn3rvMFXT1tNJEw` | `3me9A7nv77QEQtc5YKvgWXYvYFtV1Hc3JCM4ZS6PvRKk` | `H789TidyLHEkgfiDaJXMXmwj73uTtGdrGK1K7khaQedB` |
+
+A page lists launches per program id (`getProgramAccounts`, §3).
 
 Addresses each build pins (launch.js `NETS`):
 
 | | mainnet | devnet |
 |---|---|---|
 | USDC mint | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
-| Lean AMM (frozen copy) | placeholder | placeholder |
+| Lean AMM (frozen copy) | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` |
 | Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | `DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb` |
 | CPMM AmmConfig (index 0) | `D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2` | `5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy` |
 | CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` |
@@ -216,15 +222,34 @@ SPL Token, lpMint), made by the program; otherwise any unused account). Every ac
 
 Finalize totals: Lean AMM 19 (25), CPMM 24 (30), DAMM v2 22 (28) accounts.
 
-What a finalizer prepares in the same transaction: SOL launches create the wSOL account (System createAccount 165
-bytes owned by SPL Token + InitializeAccount3(native mint, owner = authority)); CPMM and DAMM v2 lend the authority
-lamports for the venue's rent and pool fee (a System transfer finalizer → authority; launch.js uses 1 SOL; what is
-not spent, and the wSOL account's rent, come back to the finalizer in the same instruction); the Lean AMM pool is
-opened beforehand (createAccount pool 256 bytes owned by the AMM, ATAs of the AMM pool authority for both mints, an
-LP mint with the AMM pool authority as mint authority, OpenPool `[0, bump, 100 u16]`, the authority's LP account). DAMM
-v2's `liquidity` and `sqrtPrice` (Q64.64) are computed from t_pool and the pool's quote (launch.js `dammLiquidity`).
-Set the compute budget to 1,400,000 units and a 256 KB heap frame (`ComputeBudget` 1 and 2) for Finalize; a protocol
-check adds about 0.5 CU per byte of its program.
+What a finalizer sends:
+
+1. **Lean AMM only, a transaction before** (`ammPrepare`): System createAccount of the pool (a new keypair, 256 bytes,
+   owner the AMM), the AMM pool authority's (`["auth", pool]`) associated accounts for the token and the quote, an LP
+   mint (a new keypair, 82 bytes, InitializeMint2 with 9 decimals, mint authority the AMM pool authority, no freeze
+   authority), OpenPool `[0, bump, 100 u16]` with the token as mint A (`quoteFirst` = 0), the launch authority's
+   associated LP account and, if the launch hands its LP over, the destination's. Signers: the payer, the pool, the
+   LP mint (980 bytes with the lookup table; 1,054 with the destination's LP account). It cannot be folded into the Finalize transaction (the size
+   limit), and need not be: before Finalize the whole supply is in the vault, so nobody can deposit into the pool,
+   and Finalize requires it empty (reserves, shares) and of fee 1%. A pool someone else opened is simply not used:
+   each finalizer opens its own.
+2. **The Finalize transaction**: ComputeBudget (256 KB heap frame, 1,400,000 units; a protocol check adds about
+   0.5 CU per byte of its program), then `finalizePrelude`: SOL launches create the wSOL account (System createAccount
+   165 bytes owned by SPL Token + InitializeAccount3(native mint, owner = authority)); CPMM and DAMM v2 lend the
+   authority lamports for the venue's rent and pool fee (a System transfer finalizer → authority; launch.js uses 1
+   SOL; what is not spent, and the wSOL account's rent, come back in the same instruction); then Finalize. DAMM v2's
+   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`).
+   **Send it as a v0 transaction with the cluster's address lookup table** (`ALTS`, its contents `altAddresses(net)`:
+   the token programs, System, ATA, Rent, the native mint, USDC, the four fee destinations, the three venues and their
+   fixed accounts). Without it a Finalize with a protocol is over 1,232 bytes on CPMM and DAMM v2; with it the largest
+   is 1,170 bytes (DAMM v2 with a protocol, USDC), checked for every Finalize of the fixtures.
+
+**The lookup table.** One per cluster, made once by the deployer after deployment and **frozen** (no authority left:
+nobody can change or close it), `altInstructions` (create, extend, then freeze a slot later; DEPLOY.md). Before using
+it a page checks it with `altOk(table, net)` (frozen, exactly the fixed addresses). A table cannot be abused: it only
+shortens how the message names accounts, the transaction still lists exactly those accounts, and the program checks
+every one of them. If `ALTS` is not set yet, a finalizer may make a table of its own with `altInstructions` (anyone
+can; about 0.003 SOL of rent).
 
 ## 5. Errors
 

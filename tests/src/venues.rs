@@ -34,26 +34,37 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let mut pre = vec![];
     let mut signers = vec![fin.insecure_clone()];
     let mut data = vec![4u8];
+    let mut amm_plp: Option<Address> = None;
     match c.venue {
         Venue::Amm => {
-            let pool = Keypair::new();
-            c.svm.set_account(pool.pubkey(), Account { lamports: rent(256), data: vec![0; 256], owner: AMM, ..Default::default() }).unwrap();
+            // as web/launch.js's ammPrepare: one transaction makes the pool (A the token, B the quote), its vaults,
+            // its LP mint and the authority's LP account (and the destination's, when the LP is handed over)
+            let (pool, lp) = (Keypair::new(), Keypair::new());
             let (amm_auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &AMM);
-            let (ma, mb, pa, pb) = (qmint, l.mint, TOKEN, l.tprog);
-            let va = c.ata(&ma, &amm_auth);
-            let vb = c.ata(&mb, &amm_auth);
-            let lp = Address::new_unique();
-            c.put_mint(&lp, &TOKEN, 9, Some(&amm_auth), None, 0);
+            let (ma, mb, pa, pb) = (l.mint, qmint, l.tprog, TOKEN);
+            let (va, vb) = (c.ata_addr(&ma, &amm_auth), c.ata_addr(&mb, &amm_auth));
+            let pk = c.payer.pubkey();
+            let ata_ix = |owner: Address, mint: Address, prog: Address| Instruction { program_id: ATA,
+                accounts: vec![ws(pk), w(Address::find_program_address(&[owner.as_ref(), prog.as_ref(), mint.as_ref()], &ATA).0), ro(owner), ro(mint), ro(SYSTEM), ro(prog)], data: vec![1] };
+            let lp_acct = Address::find_program_address(&[l.auth.as_ref(), TOKEN.as_ref(), lp.pubkey().as_ref()], &ATA).0;
             let fee: u16 = if o.bad == Bad::AmmFee { 30 } else { 100 };
             let mut d = vec![0u8, bump];
             d.extend_from_slice(&fee.to_le_bytes());
-            let open = Instruction { program_id: AMM, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(ma), ro(mb), ro(va), ro(vb), ro(lp), ro(SYSTEM),
-                ro(TOKEN), ro(pa), ro(pb)], data: d };
-            c.send(&[open], &[&pool]).expect("OpenPool");
+            let mut ixs = vec![c.create_account(&pk, &pool.pubkey(), 256, &AMM), ata_ix(amm_auth, ma, pa), ata_ix(amm_auth, mb, pb),
+                c.create_account(&pk, &lp.pubkey(), 82, &TOKEN),
+                Instruction { program_id: TOKEN, accounts: vec![w(lp.pubkey())], data: [vec![20u8, 9], amm_auth.as_ref().to_vec(), vec![0]].concat() },
+                Instruction { program_id: AMM, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(ma), ro(mb), ro(va), ro(vb), ro(lp.pubkey()), ro(SYSTEM),
+                    ro(TOKEN), ro(pa), ro(pb)], data: d },
+                ata_ix(l.auth, lp.pubkey(), TOKEN)];
+            if let Some(x) = l.proto.as_ref().filter(|x| x.lp_mode == 1) {
+                ixs.push(ata_ix(x.dest, lp.pubkey(), TOKEN));
+                amm_plp = Some(Address::find_program_address(&[x.dest.as_ref(), TOKEN.as_ref(), lp.pubkey().as_ref()], &ATA).0);
+            }
+            let pp = c.payer.insecure_clone();
+            c.send(&ixs, &[&pp, &pool, &lp]).expect("the pool is not opened");
             if o.bad == Bad::AmmUsed { c.set_u64(&pool.pubkey(), 208, 5); }
-            let lp_acct = c.token_account_of(&TOKEN, &lp, &l.auth);
-            accounts.extend([w(pool.pubkey()), ro(amm_auth), w(va), w(vb), w(lp), w(lp_acct)]);
-            data.push(1);
+            accounts.extend([w(pool.pubkey()), ro(amm_auth), w(va), w(vb), w(lp.pubkey()), w(lp_acct)]);
+            data.push(0);
         }
         Venue::Cpmm => {
             let qfirst = qmint.as_ref() < l.mint.as_ref();
@@ -95,10 +106,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     if let Some(x) = &l.proto {
         let ptok = c.token_account(&l.mint, &x.dest);
         let pquote = if l.quote == 1 { c.token_account(&USDC, &x.dest) } else { Address::new_unique() };
-        let plp = if x.lp_mode == 0 { Address::new_unique() } else if c.venue == Venue::Amm {
-            let lp = Address::try_from(&accounts[17].pubkey.as_ref()[..]).unwrap();
-            c.token_account_of(&TOKEN, &lp, &x.dest)
-        } else { pda(&[x.dest.as_ref(), TOKEN.as_ref(), accounts[16].pubkey.as_ref()], &ATA) };
+        let plp = if x.lp_mode == 0 { Address::new_unique() } else if c.venue == Venue::Amm { amm_plp.unwrap() } else { pda(&[x.dest.as_ref(), TOKEN.as_ref(), accounts[16].pubkey.as_ref()], &ATA) };
         let pdest = if o.bad == Bad::Dest { Address::new_unique() } else { x.dest };
         accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote), w(plp)]);
     }

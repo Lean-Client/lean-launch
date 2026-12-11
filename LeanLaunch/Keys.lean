@@ -43,10 +43,10 @@ abbrev damm : W := (0x9c157a6535212d09, 0x8edb706ab6d4872b, 0x20af6af79f385297, 
 abbrev dammAuth : W := (0x73f1a5ac35d5ccf2, 0xd9e47307dd22c86a, 0x500394b2598abd2f, 0xe5a9731c01a99502)
 /-- DAMM v2 event authority ["__event_authority"]: `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` -/
 abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1c01, 0xad77eb0822fb33a8)
-/-- PLACEHOLDER: the frozen Lean AMM, mainnet (not deployed yet): `FM2be6xHEwP42C9jaxnMiDwiXxjPYkWJcd6r2GtjbZ16` -/
-abbrev ammMain : W := (0xc9b6dfcf050a25d5, 0x4aa3f4e953ed4148, 0xd90b679c2a0dd14a, 0x9504e02c532a7c32)
-/-- PLACEHOLDER: the frozen Lean AMM, devnet (not deployed yet): `H2m7SFP3NubZzQ4JPsvsHRBWjUPMtxNQiExuAySGt39j` -/
-abbrev ammDev : W := (0x6c782413b3722eee, 0xfd93e06d25a3a6a2, 0xdcd04d3d5b34c28f, 0x4a25c8690fa126de)
+/-- the frozen Lean AMM, mainnet (its program keypair: ~/.config/lean-launch/mainnet/lean_amm.json; DEPLOY.md): `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` -/
+abbrev ammMain : W := (0x05bb8dd593beb19e, 0x0cddb5bbe239ce53, 0xb79462a9838ae9fe, 0x6f379c4287b212af)
+/-- the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
+abbrev ammDev : W := (0xc7f3dd76b6595df6, 0x853f75368635bb81, 0xe6042fb9679438d7, 0xed0607919f5c430c)
 /-- PLACEHOLDER: the treasury share of SOL fees, mainnet: `8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A` -/
 abbrev treasuryMain : W := (0xd76f362f4584a26e, 0xc940a7eea92ea4e9, 0x0940411e58a2c486, 0x51e2850c622d1892)
 /-- PLACEHOLDER: the treasury config (fee vault its Buyback spends), mainnet: `2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4` -/
@@ -59,9 +59,9 @@ abbrev buybackUsdcMain : W := (0x8908fbb135ef748b, 0xdefb39c33554216b, 0xe450f40
 abbrev treasuryDev : W := (0xc7a4da86490e6a80, 0x2e3358f241901d12, 0x34eb8a9550c8e970, 0xa18c7d8b57c1a828)
 /-- the treasury config (fee vault), devnet: `G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65` -/
 abbrev buybackDev : W := (0x5456b9fbe660dc03, 0xa3dc9b69e8826e62, 0x84a97781fc71ac39, 0xca3e0eaafed648c0)
-/-- PLACEHOLDER: the treasury share of USDC fees, devnet: `Gp3zrjn3MC5RpLoNMqh7HYTV7iZs9PdY4BMtF2UdhZG2` -/
-abbrev treasuryUsdcDev : W := (0x5160deeac2fdecea, 0x69f8e33d6c40629e, 0x350c2cf319a693c7, 0x87a049f59426711c)
-/-- PLACEHOLDER: the buyback share of USDC fees, devnet: `GiWyZkYmkzTjCkWDiruoWaYsW4n7b3kzvW1imuCEgPpa` -/
-abbrev buybackUsdcDev : W := (0x265a22119c0282e9, 0x16ae5bdf78cb0cbd, 0x7480ba8e72bf2a61, 0xa7071d42f191ffa8)
+/-- the treasury share of USDC fees, devnet: the treasury admin's associated USDC account: `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL` -/
+abbrev treasuryUsdcDev : W := (0x20eb1b0aad9d4cec, 0x63a16f081295bd2d, 0xa22c0d191a17daca, 0xbb07a0c5702aaf29)
+/-- the buyback share of USDC fees, devnet: the treasury authority's (8aAhqKyf…) associated USDC account: `93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC` -/
+abbrev buybackUsdcDev : W := (0x0632e31b0bbb9977, 0xbee04614ac4c7f88, 0x1f96f5e02e9755d1, 0xb987b7cce1d36269)
 
 end LeanLaunch.Keys

@@ -4,7 +4,7 @@
 // be the same accounts, flags and bytes; and every figure launch.js computes (the phase, the shares, the fee, the
 // vesting, the record after Announce) must be what the program did.
 import { readFileSync } from 'fs';
-import { PublicKey } from '@solana/web3.js';
+import { PublicKey, Keypair, TransactionMessage, VersionedTransaction, AddressLookupTableAccount, TransactionInstruction } from '@solana/web3.js';
 import * as L from '../launch.js';
 
 const fx = JSON.parse(readFileSync(process.argv[2] ?? new URL('./fixtures.json', import.meta.url), 'utf8'));
@@ -26,7 +26,26 @@ for (const [net, sfx] of [['mainnet', 'Main'], ['devnet', 'Dev']])
 
 const net = L.NETS.mainnet;
 const seen = {};
+// the transaction size of a Finalize (the compute budget, its prelude, the instruction), with and without the
+// cluster's lookup table
+const alt = new AddressLookupTableAccount({ key: Keypair.generate().publicKey, state: { deactivationSlot: 2n ** 64n - 1n,
+  lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, authority: undefined, addresses: L.altAddresses(net) } });
+const txSize = (payer, ixs, alts) => new VersionedTransaction(new TransactionMessage({ payerKey: new PublicKey(payer),
+  recentBlockhash: PublicKey.default.toBase58(), instructions: ixs }).compileToV0Message(alts)).serialize().length;
+const sizes = {};
+for (const e of fx.filter((e) => e.program !== e.launchProgram)) {
+  // the Lean AMM's OpenPool, as ammPrepare writes it, from the launch it was for (mint A the token)
+  const k = e.keys.map((x) => x[0]);
+  const Lf = { key: Keypair.generate().publicKey, mint: new PublicKey(k[2]), quote: k[3] === net.usdc ? 1 : 0, protocol: null };
+  Lf.bump = L.authority(Lf.key, e.launchProgram)[1];
+  const r = L.ammPrepare({ program: e.launchProgram, net, L: Lf, payer: Keypair.generate().publicKey, pool: k[0], lpMint: k[6],
+    rent: () => 1, tokenProgram: k[9] });
+  check(`Amm OpenPool (${Lf.quote ? 'USDC' : 'SOL'}): ammPrepare writes the instruction the LiteSVM run sent, and the venue's vaults`,
+    same(r.instructions[5], e) && r.venue.keys[2][0].toBase58() === k[4] && r.venue.keys[3][0].toBase58() === k[5]);
+}
 for (const e of fx) {
+  if (e.program !== e.launchProgram) continue;
+  e.program = e.launchProgram;
   const k = e.keys.map((x) => x[0]), d = unhex(e.data), tag = d[0], now = BigInt(e.now), name = `${e.venue} ${NAMES[tag]}${tag === 4 && k.length > 24 ? ' (protocol)' : ''}`;
   const b = e.before, a = e.after, L0 = L.decodeLaunch(unhex(b[0].data), k[0]), L1 = L.decodeLaunch(unhex(a[0].data), k[0]);
   const tok = (s, i) => BigInt(s[i].token), lam = (s, i) => BigInt(s[i].lamports);
@@ -56,6 +75,11 @@ for (const e of fx) {
     const venue = L0.venue === 1 ? L.ammVenue({ pool: k[13], ammAuthority: k[14], vaultA: k[15], vaultB: k[16], lpMint: k[17], lpAccount: k[18], quoteFirst: d[1] === 1 })
       : L0.venue === 2 ? L.cpmmVenue({ net, L: L0, program: e.program, quoteMint }) : L.dammVenue({ net, L: L0, quoteMint, nftMint: k[13] });
     const m = k.length - 6, protocol = L0.protocol && { programData: k[m + 1], token: k[m + 3], quote: k[m + 4], lp: k[m + 5] };
+    const fixIx = new TransactionInstruction({ programId: new PublicKey(e.program), keys: e.keys.map(([k, a, b]) => ({ pubkey: new PublicKey(k), isSigner: a, isWritable: b })), data: Buffer.from(d) });
+    const all = [...L.computeBudget(), ...L.finalizePrelude({ program: e.program, L: L0, finalizer: k[1], wsol: k[6], rent165: 2039280 }), fixIx];
+    const [n0, n1] = [txSize(k[1], all, []), txSize(k[1], all, [alt])];
+    sizes[name] = Math.max(sizes[name] ?? 0, n1);
+    check(`${label}: with its prelude and the compute budget, ${n1} bytes with the lookup table (${n0} without): within 1232`, n1 <= 1232);
     check(`${label}: the same instruction${L0.venue === 3 ? ' (liquidity and price from dammLiquidity)' : ''}`,
       same(L.finalize({ program: e.program, net, L: L0, finalizer: k[1], tokenProgram: k[5], quoteSource: k[6], venue, protocol }), e));
     const used = L.usedOf(L0), cut = (i) => (L0.quote ? tok(a, i) - tok(b, i) : lam(a, i) - lam(b, i));
@@ -88,6 +112,16 @@ for (const e of fx) {
     check(`${label}: paid what vested and was not paid (${v.claimable} of ${L0.tTeam})`, tok(a, 1) - tok(b, 1) === v.claimable && L1.teamClaimed === v.vested);
   }
 }
+for (const [quote, proto] of [[0, false], [1, false], [0, true], [1, true]]) {
+  const Lf = { key: Keypair.generate().publicKey, mint: Keypair.generate().publicKey, quote, protocol: proto ? { lpMode: 1, destination: Keypair.generate().publicKey } : null };
+  const prog = Keypair.generate().publicKey;
+  Lf.bump = L.authority(Lf.key, prog)[1];
+  const r = L.ammPrepare({ program: prog, net, L: Lf, payer: Keypair.generate().publicKey, pool: Keypair.generate().publicKey, lpMint: Keypair.generate().publicKey,
+    rent: () => 1 });
+  const n = txSize(Keypair.generate().publicKey, r.instructions, [alt]);
+  check(`ammPrepare (${quote ? 'USDC' : 'SOL'}${proto ? ', LP handed over' : ''}): ${n} bytes with the lookup table, within 1232`, n <= 1232);
+}
+console.log('largest Finalize transactions (bytes, with the table):', JSON.stringify(sizes));
 for (const t of NAMES) check(`the fixtures exercise ${t}`, Object.keys(seen).some((x) => x.includes(` ${t}`)));
 check('the fixtures exercise a Finalize with a protocol on every venue', ['Amm', 'Cpmm', 'Damm'].every((v) => seen[`${v} Finalize (protocol)`]));
 console.log(`\n${passed} passed, ${failed} failed`);

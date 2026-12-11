@@ -930,7 +930,7 @@ when the LP was handed over, the protocol's LP account holds it all (`n` more th
   SolanaM.require ((← AccountView.readDataU64 lp 64) == 0) E.notLocked
   if (← lpHanded a.launch.dataPtr) then
     checkOwnedBy p.lp (a.launch.dataPtr + lDest) E.badDest
-    SolanaM.require (rose (← AccountView.readDataU64 p.lp 64) o.plp0 n) E.notLocked
+    SolanaM.require (n > 0 && rose (← AccountView.readDataU64 p.lp 64) o.plp0 n) E.notLocked
 
 /-- Burn the LP, or hand it to the protocol: answers the amount handed (0 when burned). -/
 @[inline] def lpOut (a : FinAccs) (p : ProtoAccs) (lp lpMint : AccountView) : SolanaM UInt64 := do
@@ -991,14 +991,9 @@ structure AmmAccs where
   put metas infos 13 pB 0 0
   invokeAuth buf a.venueProg metas infos 14 data 25 (data + 32) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
 
-@[noinline] def finalizeAmm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
-    venueProg pool ammAuth vaultA vaultB lpMint lpAcct pprog pdata pdest ptok pquote plp : AccountView) (feeKind : UInt8) (progId ix : Ptr) :
-    SolanaM Unit := do
-  let p : ProtoAccs := ⟨pprog, pdata, pdest, ptok, pquote, plp⟩
-  let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
-    buyback, venueProg⟩
-  let v : AmmAccs := ⟨pool, ammAuth, vaultA, vaultB, lpMint, lpAcct⟩
-  -- the pool: the pinned AMM's, fresh (no reserves, no shares, not a curve), of this build's fee and the two mints
+/-- The pool: the pinned AMM's, fresh (no reserves, no shares, not a curve), of this build's fee and the two mints in
+the order the instruction says (`ix[1]`: the quote first). Answers that order. -/
+@[inline] def ammPool (a : FinAccs) (v : AmmAccs) (ix : Ptr) : SolanaM Bool := do
   requireOwner v.pool a.venueProg.keyPtr E.venue
   SolanaM.require ((← AccountView.dataLen v.pool) == 256) E.venue
   let pd := v.pool.dataPtr
@@ -1009,6 +1004,16 @@ structure AmmAccs where
     (← loadU64 pd 232) == 0 && (← loadU64 pd 240) == 0) E.venue
   requireKey mA (pd + 16) E.venue
   requireKey mB (pd + 48) E.venue
+  return qFirst
+
+@[noinline] def finalizeAmm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
+    venueProg pool ammAuth vaultA vaultB lpMint lpAcct pprog pdata pdest ptok pquote plp : AccountView) (feeKind : UInt8) (progId ix : Ptr) :
+    SolanaM Unit := do
+  let p : ProtoAccs := ⟨pprog, pdata, pdest, ptok, pquote, plp⟩
+  let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
+    buyback, venueProg⟩
+  let v : AmmAccs := ⟨pool, ammAuth, vaultA, vaultB, lpMint, lpAcct⟩
+  let qFirst ← ammPool a v ix
   let o ← finalizeBegin a p v.pool feeKind progId
   ammDeposit a v qFirst o
   measureWsol a o
@@ -1072,6 +1077,19 @@ what the finalizer lent it. -/
   put metas infos 19 v.rent 0 0
   invokeAuth buf a.venueProg metas infos 20 data 32 (data + 40) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
 
+/-- The ATA program and the Rent sysvar are the real ones; answers the order of the mints (`ix[1]`: the quote first). -/
+@[inline] def cpmmPre (v : CpmmAccs) (ix : Ptr) : SolanaM Bool := do
+  requireKeyIs v.ataProg Keys.ataProg E.venue
+  requireKeyIs v.rent Keys.rentSysvar E.venue
+  return (← loadU8 ix 1) != 0
+
+/-- When the launch hands its LP over: the destination's associated LP account, made through the ATA program (the LP
+mint is made by the same instruction). -/
+@[inline] def cpmmLpAcct (a : FinAccs) (p : ProtoAccs) (v : CpmmAccs) : SolanaM Unit := do
+  if (← lpHanded a.launch.dataPtr) then
+    ataCreateSigned v.ataProg a.auth p.lp p.dest v.lpMint a.sysProg a.spl a.launch.keyPtr
+      (← loadU8 a.launch.dataPtr lBump)
+
 @[noinline] def finalizeCpmm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
     venueProg config cpmmAuth pool lpMint lpAcct vault0 vault1 feeRecv observation ataProg rent pprog pdata pdest ptok pquote plp : AccountView) (feeKind : UInt8) (progId ix : Ptr) :
     SolanaM Unit := do
@@ -1079,15 +1097,11 @@ what the finalizer lent it. -/
   let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
     buyback, venueProg⟩
   let v : CpmmAccs := ⟨config, cpmmAuth, pool, lpMint, lpAcct, vault0, vault1, feeRecv, observation, ataProg, rent⟩
-  requireKeyIs v.ataProg Keys.ataProg E.venue
-  requireKeyIs v.rent Keys.rentSysvar E.venue
-  let qFirst := (← loadU8 ix 1) != 0
+  let qFirst ← cpmmPre v ix
   let o ← finalizeBegin a p v.pool feeKind progId
   cpmmInit a v qFirst o
   measureWsol a o
-  if (← lpHanded a.launch.dataPtr) then
-    ataCreateSigned v.ataProg a.auth p.lp p.dest v.lpMint a.sysProg a.spl a.launch.keyPtr
-      (← loadU8 a.launch.dataPtr lBump)
+  cpmmLpAcct a p v
   let n ← lpOut a p v.lpAcct v.lpMint
   finalizeEnd a p o
   lpBurned a p o v.lpAcct n
@@ -1175,10 +1189,9 @@ owner. -/
   put metas infos 5 a.venueProg 0 0
   invokeAuth buf a.venueProg metas infos 6 data 24 (data + 32) a.launch.keyPtr (← loadU8 a.launch.dataPtr lBump)
 
-/-- The position at the end, read from its own record: the venue's, of this pool. Locked: no liquidity unlocked or
-vesting and some locked for ever, its NFT in a token account the authority holds. Handed to the protocol: its NFT
-in the protocol's account (one more than before), none left with the authority. -/
-@[inline] def checkLocked (a : FinAccs) (p : ProtoAccs) (o : Offer) (v : DammAccs) (handed : Bool) : SolanaM Unit := do
+/-- The position at the end, read from its own record: the venue's, of this pool, with no liquidity unlocked or
+vesting and some locked for ever, its NFT alone in a token account the authority holds. -/
+@[inline] def checkLocked (a : FinAccs) (v : DammAccs) : SolanaM Unit := do
   requireOwner v.position a.venueProg.keyPtr E.notLocked
   SolanaM.require ((← AccountView.dataLen v.position) >= 200) E.notLocked
   let q := v.position.dataPtr
@@ -1188,13 +1201,18 @@ in the protocol's account (one more than before), none left with the authority. 
   requireKey v.nftMint v.nftAcct.dataPtr E.notLocked
   SolanaM.require ((← AccountView.dataLen v.nftAcct) >= 165) E.notLocked
   requireKey a.auth (v.nftAcct.dataPtr + 32) E.notLocked
-  if handed then
-    SolanaM.require ((← AccountView.readDataU64 v.nftAcct 64) == 0 &&
-      rose (← AccountView.readDataU64 p.lp 64) o.plp0 1) E.notLocked
-  else
-    SolanaM.require ((← loadU64 q 152) == 0 && (← loadU64 q 160) == 0 && (← loadU64 q 168) == 0 &&
-      (← loadU64 q 176) == 0 && ((← loadU64 q 184) != 0 || (← loadU64 q 192) != 0)) E.notLocked
-    SolanaM.require ((← AccountView.readDataU64 v.nftAcct 64) == 1) E.notLocked
+  SolanaM.require ((← loadU64 q 152) == 0 && (← loadU64 q 160) == 0 && (← loadU64 q 168) == 0 &&
+    (← loadU64 q 176) == 0 && ((← loadU64 q 184) != 0 || (← loadU64 q 192) != 0)) E.notLocked
+  SolanaM.require ((← AccountView.readDataU64 v.nftAcct 64) == 1) E.notLocked
+
+/-- The pinned pool and event authorities, Token-2022, and no LP handover (the position's is staged); answers the
+order of the mints (`ix[1]`: the quote first). -/
+@[inline] def dammPre (a : FinAccs) (v : DammAccs) (ix : Ptr) : SolanaM Bool := do
+  requireKeyIs v.dammAuth Keys.dammAuth E.venue
+  requireKeyIs v.event Keys.dammEvent E.venue
+  SolanaM.require ((← tokenKind v.t22.keyPtr) == 2) Err.incorrectProgramId
+  SolanaM.require (!(← lpHanded a.launch.dataPtr)) E.badParams
+  return (← loadU8 ix 1) != 0
 
 @[noinline] def finalizeDamm (launch finalizer auth vault mint tokProg quoteSrc quoteMint spl sysProg treasury buyback
     venueProg nftMint nftAcct dammAuth pool position vaultA vaultB t22 event pprog pdata pdest ptok pquote plp : AccountView) (feeKind : UInt8) (progId ix : Ptr) :
@@ -1203,18 +1221,13 @@ in the protocol's account (one more than before), none left with the authority. 
   let a : FinAccs := ⟨launch, finalizer, auth, vault, mint, tokProg, quoteSrc, quoteMint, spl, sysProg, treasury,
     buyback, venueProg⟩
   let v : DammAccs := ⟨nftMint, nftAcct, dammAuth, pool, position, vaultA, vaultB, t22, event⟩
-  requireKeyIs v.dammAuth Keys.dammAuth E.venue
-  requireKeyIs v.event Keys.dammEvent E.venue
-  SolanaM.require ((← tokenKind v.t22.keyPtr) == 2) Err.incorrectProgramId
-  let qFirst := (← loadU8 ix 1) != 0
+  let qFirst ← dammPre a v ix
   let o ← finalizeBegin a p v.pool feeKind progId
   dammInit a v qFirst ix
-  let handed ← lpHanded a.launch.dataPtr
-  SolanaM.require (!handed) E.badParams
   dammLock a v ix
   measureWsol a o
   finalizeEnd a p o
-  checkLocked a p o v handed
+  checkLocked a v
 
 /-! ## Entrypoint -/
 

@@ -32,16 +32,16 @@ const K = {
   damm: ['cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG', 'Meteora DAMM v2 (mainnet and devnet)'],
   dammAuth: ['HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC', 'DAMM v2 pool authority ["pool_authority"]'],
   dammEvent: ['3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet', 'DAMM v2 event authority ["__event_authority"]'],
-  ammMain: [ph('frozen lean amm, mainnet'), 'PLACEHOLDER: the frozen Lean AMM, mainnet (not deployed yet)'],
-  ammDev: [ph('frozen lean amm, devnet'), 'PLACEHOLDER: the frozen Lean AMM, devnet (not deployed yet)'],
+  ammMain: ['BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN', 'the frozen Lean AMM, mainnet (its program keypair: ~/.config/lean-launch/mainnet/lean_amm.json; DEPLOY.md)'],
+  ammDev: ['HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ', 'the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md)'],
   treasuryMain: [ph('treasury sol, mainnet'), 'PLACEHOLDER: the treasury share of SOL fees, mainnet'],
   buybackMain: [ph('buyback pot, mainnet'), 'PLACEHOLDER: the treasury config (fee vault its Buyback spends), mainnet'],
   treasuryUsdcMain: [ph('treasury usdc, mainnet'), 'PLACEHOLDER: the treasury share of USDC fees (token account), mainnet'],
   buybackUsdcMain: [ph('buyback usdc, mainnet'), 'PLACEHOLDER: the buyback share of USDC fees (token account), mainnet'],
   treasuryDev: ['9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4', 'the treasury admin, devnet (lean-proofs devnet.json)'],
   buybackDev: ['G58N9r1aAZ1AWPPFdGGL85aAaqmAgWLazMHnrGwEG65', 'the treasury config (fee vault), devnet'],
-  treasuryUsdcDev: [ph('treasury usdc, devnet'), 'PLACEHOLDER: the treasury share of USDC fees, devnet'],
-  buybackUsdcDev: [ph('buyback usdc, devnet'), 'PLACEHOLDER: the buyback share of USDC fees, devnet'],
+  treasuryUsdcDev: ['GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL', 'the treasury share of USDC fees, devnet: the treasury admin\'s associated USDC account'],
+  buybackUsdcDev: ['93sUcuGFrTuEQsWTm6ScvmtXxqYKj9EKwCBJoCqRH3pC', 'the buyback share of USDC fees, devnet: the treasury authority\'s (8aAhqKyf…) associated USDC account'],
 };
 let out = `/-! The addresses the builds pin, as the four little-endian words a key is compared by (written by
 \`node scripts/keys.mjs\`; do not edit). PLACEHOLDER entries are sha256 of a label: they must be replaced before a

@@ -18,8 +18,8 @@ pub const CPMM_FEE: Address = address!("DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRA
 pub const DAMM: Address = address!("cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG");
 pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC");
 pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
-/// Placeholders (Keys.lean): the frozen Lean AMM and the four fee destinations of the mainnet builds.
-pub const AMM: Address = address!("FM2be6xHEwP42C9jaxnMiDwiXxjPYkWJcd6r2GtjbZ16");
+/// The frozen Lean AMM (its mainnet program id) and the four fee destinations of the mainnet builds (placeholders, Keys.lean).
+pub const AMM: Address = address!("BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN");
 pub const TREASURY: Address = address!("8SsaV91RUhR3pbWAgBFFQHcDh4CvNK2JfmcMMWNuFz3A");
 pub const BUYBACK: Address = address!("2Vy4s6sD9Kx3iJrS3y4nZQckER8cGj3f3w4nyBFpdqX4");
 pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
@@ -132,11 +132,11 @@ impl Chain {
         let mut all: Vec<&Keypair> = vec![&self.payer];
         for s in signers { if need.contains(&s.pubkey()) && !all.iter().any(|k| k.pubkey() == s.pubkey()) { all.push(s) } }
         let tx = Transaction::new(&all, msg, self.svm.latest_blockhash());
-        let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog).map(|i| self.snap(i)).collect() } else { vec![] };
+        let before: Vec<_> = if fixtures::on() { ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == AMM).map(|i| self.snap(i)).collect() } else { vec![] };
         match self.svm.send_transaction(tx) {
             Ok(m) => {
                 self.last_cu = m.compute_units_consumed;
-                for (i, b) in ixs.iter().filter(|i| i.program_id == self.prog).zip(before) { fixtures::record(self, i, b); }
+                for (i, b) in ixs.iter().filter(|i| i.program_id == self.prog || i.program_id == AMM).zip(before) { fixtures::record(self, i, b); }
                 Ok(())
             }
             Err(e) => Err(if std::env::var("LOGS").is_ok() { format!("{:?} {:#?}", e.err, e.meta.logs) } else { format!("{:?}", e.err) }),
@@ -256,14 +256,14 @@ pub mod fixtures {
     pub fn on() -> bool { std::env::var("FIXTURES").is_ok() }
     pub fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
     pub fn record(c: &Chain, i: &Instruction, before: Vec<String>) {
-        let k = format!("{:?}/{}/{}", c.venue, i.data[0], i.accounts.len());
+        let k = format!("{:?}/{}/{}/{}", c.venue, i.program_id == AMM, i.data[0], i.accounts.len());
         let mut cnt = COUNT.lock().unwrap();
         let n = match cnt.iter_mut().find(|(x, _)| *x == k) { Some(e) => { e.1 += 1; e.1 } None => { cnt.push((k, 1)); 1 } };
         if n > 6 { return; }
         let after = c.snap(i);
         let keys: Vec<String> = i.accounts.iter().map(|m| format!("[\"{}\",{},{}]", m.pubkey, m.is_signer, m.is_writable)).collect();
-        OUT.lock().unwrap().push(format!("{{\"program\":\"{}\",\"venue\":\"{:?}\",\"now\":\"{}\",\"data\":\"{}\",\"keys\":[{}],\"before\":[{}],\"after\":[{}]}}",
-            c.prog, c.venue, c.now(), hex(&i.data), keys.join(","), before.join(","), after.join(",")));
+        OUT.lock().unwrap().push(format!("{{\"program\":\"{}\",\"launchProgram\":\"{}\",\"venue\":\"{:?}\",\"now\":\"{}\",\"data\":\"{}\",\"keys\":[{}],\"before\":[{}],\"after\":[{}]}}",
+            i.program_id, c.prog, c.venue, c.now(), hex(&i.data), keys.join(","), before.join(","), after.join(",")));
     }
     pub fn write() {
         if let Ok(p) = std::env::var("FIXTURES") {

@@ -24,10 +24,16 @@ abbrev cpmmDev : W := (0x3452ca2d799998b8, 0xdf31b06274e76f79, 0x5c7c36aefe5f3f4
 abbrev cpmmAuthMain : W := (0x21b492b2f5d900eb, 0x64f0d6b437d0c74a, 0x0573f30d6064b950, 0x679a8e2f4fe8b52b)
 /-- CPMM authority, devnet: `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` -/
 abbrev cpmmAuthDev : W := (0xf0ca242777ab53ab, 0xcfc8e25cd550a1b6, 0xc5caafaea1512e30, 0x2af7d933749a8c42)
-/-- CPMM AmmConfig index 0 ["amm_config", 0u16 BE], mainnet: `D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2` -/
-abbrev cpmmConfigMain : W := (0x7fc8f98bba3f21b3, 0x83c3289681471ea9, 0x3ea0c7987eea0be0, 0xf3f6c3cf6910ba03)
-/-- CPMM AmmConfig index 0, devnet: `5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy` -/
-abbrev cpmmConfigDev : W := (0x76291e5cb9efcc40, 0xb8a0598516036e7b, 0x094719b678d829f8, 0x8c3c76484a8aee33)
+/-- Raydium liquidity locking (Burn & Earn), mainnet: `LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE` -/
+abbrev lockMain : W := (0x4adfe82cabbe1205, 0x712591c9f13edfe4, 0xb5eb25099725a45b, 0x81b64bd36f2e06dc)
+/-- its authority ["lock_cp_authority_seed"], mainnet: `3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH` -/
+abbrev lockAuthMain : W := (0x0c2974f47b887a27, 0x9769dcaa6b9a1261, 0xd226c9918262c298, 0x1a609aa7d9243643)
+/-- Raydium liquidity locking, devnet: `DLockwT7X7sxtLmGH9g5kmfcjaBtncdbUmi738m5bvQC` -/
+abbrev lockDev : W := (0x68e762eae9fc5eb7, 0x6db8447e8eaad9ed, 0x98fcf74b59f9ebd3, 0x85db010c184880f4)
+/-- its authority ["lock_cp_authority_seed"], devnet: `7AFUeLVRjBfzqK3tTGw8hN48KLQWSk6DTE8xprWdPqix` -/
+abbrev lockAuthDev : W := (0xe3016bbdb4b7845b, 0xbcffe46831871861, 0x4054c18ac1d2afb9, 0xd179a24c0f793bbb)
+/-- Metaplex token metadata (the fee key NFT's metadata): `metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s` -/
+abbrev metaplex : W := (0x457cd1e3b165700b, 0xcdc3046b7f529d38, 0xb5fda01a736cb858, 0x4629f803bcd1b649)
 /-- CPMM create_pool_fee receiver, mainnet: `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` -/
 abbrev cpmmFeeMain : W := (0xe307ac545222d0b7, 0x10f1f0c1863fbdb2, 0x14ef5ac18c70c03f, 0x69ea553f45a63a07)
 /-- CPMM create_pool_fee receiver, devnet: `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` -/

@@ -69,7 +69,7 @@ fn damm_dust(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     c.set_time(p.end + 1);
     let fin = c.wallet();
     r.refused("DAMM v2: a Finalize leaving 9 parts in a million of the pool's SOL is refused", finalize(&mut c, &l,
-        &FinOpts { finalizer: Some(fin.insecure_clone()), bad: Bad::DammDust }), &custom(12));
+        &FinOpts { finalizer: Some(fin.insecure_clone()), bad: Bad::DammDust, ..Default::default() }), &custom(12));
     let (b0, f0) = (c.lamports(&c.buyback), c.lamports(&fin.pubkey()));
     let res = finalize(&mut c, &l, &FinOpts { finalizer: Some(fin.insecure_clone()), ..Default::default() });
     let left = (900 * SOL - fee(900 * SOL)) - c.balance(&pool_of(&c, &l).vault_q);

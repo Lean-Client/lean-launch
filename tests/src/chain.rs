@@ -18,6 +18,10 @@ pub const CPMM_FEE: Address = address!("DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRA
 pub const DAMM: Address = address!("cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG");
 pub const DAMM_AUTH: Address = address!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC");
 pub const DAMM_EVENT: Address = address!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
+/// Raydium's liquidity locking program (Burn & Earn) and its authority, and Metaplex token metadata (mainnet).
+pub const LOCK: Address = address!("LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE");
+pub const LOCK_AUTH: Address = address!("3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH");
+pub const MPL: Address = address!("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 /// The frozen Lean AMM (its mainnet program id).
 pub const AMM: Address = address!("BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN");
 /// The mainnet builds' SOL fee destinations: the owner's two addresses (scripts/keys.mjs MAINNET).
@@ -46,7 +50,7 @@ pub fn bincode_len(tx: &solana_transaction::versioned::VersionedTransaction) -> 
     (if sigs < 128 { 1 } else { 2 }) + 64 * sigs + m
 }
 pub const SOL: u64 = 1_000_000_000;
-pub const LAUNCH_SIZE: usize = 600;
+pub const LAUNCH_SIZE: usize = 712;
 pub const RECEIPT_SIZE: usize = 80;
 
 /// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).
@@ -84,6 +88,8 @@ pub struct Chain {
     pub freezer: Keypair,
     /// What a test remembers of a launch beyond its record (DAMM v2: the position Finalize made).
     pub extra: std::collections::HashMap<Address, Address>,
+    /// A LockLp kept for later by `finalize` with `skip_lock` (its instructions and the fee key's signer).
+    pub pending: Option<(Vec<Instruction>, Vec<Keypair>)>,
     /// Compute units of the last transaction sent, and the size of the last v0 one.
     pub last_cu: u64,
     pub last_size: usize,
@@ -113,9 +119,11 @@ impl Chain {
         svm.add_program(amm, &read("tests/programs/lean_amm.so")).unwrap();
         svm.add_program(CPMM, &read("tests/fixtures/raydium_cpmm.so")).unwrap();
         svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
+        svm.add_program(LOCK, &read("tests/fixtures/raydium_lock.so")).unwrap();
+        svm.add_program(MPL, &read("tests/fixtures/mpl_metadata.so")).unwrap();
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), last_cu: 0, last_size: 0, amm, treasury, buyback };
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, amm, treasury, buyback };
         c.put_alt();
         c.set_time(1_000_000);
         // the fee destinations: (mainnet) the owner's two addresses, funded with 0.001 SOL each (DEPLOY.md), (devnet) a
@@ -200,7 +208,7 @@ impl Chain {
     pub fn alt_addresses(&self) -> Vec<Address> {
         let mut v: Vec<Address> = vec![];
         for a in [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, USDC, self.treasury, self.buyback, TREASURY_USDC,
-            BUYBACK_USDC, self.amm, CPMM, CPMM_CONFIG, CPMM_AUTH, CPMM_FEE, DAMM, DAMM_AUTH, DAMM_EVENT] { if !v.contains(&a) { v.push(a) } }
+            BUYBACK_USDC, self.amm, CPMM, CPMM_CONFIG, CPMM_AUTH, CPMM_FEE, DAMM, DAMM_AUTH, DAMM_EVENT, LOCK, LOCK_AUTH, MPL] { if !v.contains(&a) { v.push(a) } }
         v
     }
     /// The frozen lookup table (no authority), as the address-lookup-table program lays it out: a 56-byte header

@@ -10,7 +10,7 @@
 # make web-test   web/launch.js against the LiteSVM fixtures (web/test/fixtures.json; make web-fixtures rewrites them)
 # make check-built  the .so files are build/SHA256SUMS, rebuilt from the proven source byte for byte, and the ones
 #                 the last make test ran (build/test.log)
-# make venues     dump the two venue programs from mainnet (RPC: $HELIUS_RPC_URL) into tests/fixtures/ (not committed)
+# make venues     dump the venue programs (and Raydium's locking program, Metaplex) from mainnet (RPC: $HELIUS_RPC_URL) into tests/fixtures/ (not committed)
 # make features   tests/features.txt: the runtime features active on both devnet and mainnet, which LiteSVM runs with
 #                 (RPC: $HELIUS_DEVNET_RPC_URL, $HELIUS_RPC_URL)
 #
@@ -56,7 +56,13 @@ entry_amm_main_test = entrypointAmm
 entry_cpmm_main_test = entrypointCpmm
 entry_damm_main_test = entrypointDamm
 
-venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so
+venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so tests/fixtures/raydium_lock.so tests/fixtures/mpl_metadata.so
+tests/fixtures/raydium_lock.so:
+	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
+	$(SOLANA) program dump -u $(RPC) LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE $@
+tests/fixtures/mpl_metadata.so:
+	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
+	$(SOLANA) program dump -u $(RPC) metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s $@
 tests/fixtures/raydium_cpmm.so:
 	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
 	$(SOLANA) program dump -u $(RPC) CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C $@

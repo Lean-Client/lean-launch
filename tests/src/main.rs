@@ -23,6 +23,7 @@ mod venues;
 mod redteam;
 mod redteam2;
 mod redteam3;
+mod v5;
 use chain::*;
 use venues::*;
 
@@ -88,6 +89,41 @@ thread_local! {
     pub static TOK: std::cell::Cell<Tok> = const { std::cell::Cell::new(Tok::Spl) };
 }
 
+/// A launch's pool and LP terms (Announce's data 196–304): the fill mode (1: it stops at the hard cap); the LP locked
+/// with its fee rights at `lp_dest` (0), sent unlocked to it (1) or burned (2, Lean AMM); DAMM v2's fees (collect mode,
+/// dynamic fee and its terms, the base fee's schedule: periods, starting fee of 10^9, period seconds, reduction);
+/// CPMM's config.
+#[derive(Clone, Debug, Default)]
+pub struct Terms { pub fill: u8, pub lp_lock: u8, pub lp_dest: Address, pub collect: u8, pub dynf: u8, pub periods: u16, pub cliff: u64,
+    pub freq: u64, pub red: u64, pub filter: u16, pub decay: u16, pub dred: u16, pub maxvol: u32, pub vfc: u32, pub config: Address }
+impl Terms {
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut d = vec![self.fill, self.lp_lock, self.collect, self.dynf];
+        d.extend_from_slice(&self.periods.to_le_bytes());
+        d.extend(le(&[self.cliff, self.freq, self.red]));
+        for x in [self.filter, self.decay, self.dred] { d.extend_from_slice(&x.to_le_bytes()); }
+        d.extend_from_slice(&self.maxvol.to_le_bytes());
+        d.extend_from_slice(&self.vfc.to_le_bytes());
+        d.extend_from_slice(self.lp_dest.as_ref());
+        d.extend_from_slice(self.config.as_ref());
+        assert_eq!(d.len(), 108);
+        d
+    }
+    /// The venue's usual terms: the LP locked with its fees to `owner` (CPMM, DAMM v2) or burned (Lean AMM); a
+    /// protocol that takes the LP gets it unlocked; CPMM's config index 0; DAMM v2 a flat 1%.
+    pub fn usual(v: Venue, owner: Address, proto: Option<&Proto>) -> Terms {
+        let mut t = Terms::default();
+        match proto.filter(|x| x.lp_mode == 1) {
+            Some(x) => { t.lp_lock = 1; t.lp_dest = x.dest; }
+            None if v == Venue::Amm => { t.lp_lock = 2; }
+            None => { t.lp_lock = 0; t.lp_dest = owner; }
+        }
+        if v == Venue::Cpmm { t.config = CPMM_CONFIG; }
+        if v == Venue::Damm { t.cliff = 10_000_000; }
+        t
+    }
+}
+
 pub struct Launch {
     pub kp: Keypair,
     pub key: Address,
@@ -103,6 +139,7 @@ pub struct Launch {
     pub team: Keypair,
     pub p: Params,
     pub proto: Option<Proto>,
+    pub t: Terms,
 }
 impl Launch {
     pub fn supply(&self) -> u64 { self.p.tp + self.p.tpool + self.p.tteam + self.proto.as_ref().map_or(0, |x| x.tokens) }
@@ -146,7 +183,7 @@ pub fn make_token_to(c: &mut Chain, kind: Tok, dec: u8, supply: u64, to: Option<
     (mint, prog, launcher, tok)
 }
 
-/// A launch ready to announce: its account (600 zero bytes of the program), its authority, the vault (an
+/// A launch ready to announce: its account (712 zero bytes of the program), its authority, the vault (an
 /// associated token account of the authority) and, for USDC, the quote vault.
 pub fn prepare(c: &mut Chain, quote: u8, kind: Tok, p: Params) -> Launch { prepare_with(c, quote, kind, p, None) }
 pub fn prepare_with(c: &mut Chain, quote: u8, kind: Tok, p: Params, proto: Option<Proto>) -> Launch {
@@ -161,14 +198,15 @@ pub fn prepare_with(c: &mut Chain, quote: u8, kind: Tok, p: Params, proto: Optio
     let vault = c.ata(&mint, &auth);
     let qvault = if quote == 1 { c.ata(&USDC, &auth) } else { Address::default() };
     let team = c.wallet();
-    Launch { kp, key, auth, bump, quote, mint, tprog, vault, qvault, launcher, launcher_tok, team, p, proto }
+    let t = Terms::usual(c.venue, launcher.pubkey(), proto.as_ref());
+    Launch { kp, key, auth, bump, quote, mint, tprog, vault, qvault, launcher, launcher_tok, team, p, proto, t }
 }
 
 pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
     let mut d = vec![l.quote, l.bump];
     d.extend(le(&[l.p.start, l.p.end, l.p.soft, l.p.hard, l.p.bps]));
     let x = l.proto.clone();
-    d.extend([x.as_ref().map_or(0, |x| x.mint_mode), x.as_ref().map_or(0, |x| x.lp_mode), x.as_ref().map_or(0, |x| x.seeds.len() as u8),
+    d.extend([x.as_ref().map_or(0, |x| x.mint_mode), 0, x.as_ref().map_or(0, |x| x.seeds.len() as u8),
         x.as_ref().map_or(0, |x| x.bump)]);
     let mut table = vec![(1u8, l.p.tp), (2, l.p.tpool)];
     if l.p.tteam > 0 { table.push((3, l.p.tteam)); }
@@ -180,6 +218,7 @@ pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
     d.extend_from_slice(x.as_ref().map_or([0u8; 32], |x| x.prog.to_bytes()).as_ref());
     d.extend_from_slice(&x.as_ref().map_or([0u8; 32], |x| x.hash));
     d.extend_from_slice(&seeds);
+    d.extend(l.t.bytes());
     let mut a = vec![ws(l.key), rs(l.launcher.pubkey()), w(l.launcher_tok), w(l.vault), ro(l.mint), ro(l.auth), ro(l.tprog), ro(l.team.pubkey())];
     if l.quote == 1 { a.push(w(l.qvault)); a.push(ro(USDC)); }
     // with a protocol, its program and program-data accounts (Announce checks it is frozen and of the pinned bytes)
@@ -298,6 +337,7 @@ fn main() {
     if only.is_empty() || only == "redteam" { redteam::run(&mut r, &root, &builds); }
     if only.is_empty() || only == "redteam2" { redteam2::run(&mut r, &root, &builds, &mains); }
     if only.is_empty() || only == "redteam3" { redteam3::run(&mut r, &root, &builds, &mains); }
+    if only.is_empty() || only == "v5" { v5::run(&mut r, &root, &builds, &mains); }
     let mut c = Chain::new(&builds[1].1, Venue::Cpmm, &root);
     if only.is_empty() || only == "announce" { announce_tests(&mut r, &mut c); table_tests(&mut r, &mut c); devnet_notice(&mut r, &read("cpmm_devnet"), &root); }
     if only.is_empty() || only == "cost" { hash_cost(&mut r, &builds, &root); }
@@ -446,7 +486,7 @@ fn announce_tests(r: &mut Report, c: &mut Chain) {
     r.refused("Announce refuses a launcher that did not sign", c.send(&[ix], &[&a]), "MissingRequiredSignature");
     let mut ix = announce_ix(c, &l);
     ix.data[0] = 1;
-    ix.data.truncate(196);
+    ix.data.truncate(304);
     r.refused("Announce as USDC without the quote accounts", c.send(&[ix], &[&a, &b]), "NotEnoughAccountKeys");
     let pq = params(c, SOL, 2 * SOL, 1_000_000_000, 0);
     let mut lq = prepare(c, 1, Tok::Spl, pq);
@@ -968,14 +1008,6 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     // refusals at Announce
     let mut x = make_protocol(c, 60_000, None);
     x.mint_mode = 1;
-    let mut bad = x.clone();
-    bad.lp_mode = 1;
-    if v == Venue::Damm {
-        let mut p = params(c, unit, 2 * unit, 1_000_000_000, 0);
-        p.bps = 6000; p.tpool = p.tp * 6000 / 10000;
-        let l = prepare_with(c, q, Tok::Spl, p, Some(bad.clone()));
-        r.refused(&format!("{name}: the DAMM build refuses to hand over the position (staged)"), announce(c, &l), &custom(3));
-    }
     let mut p = params(c, unit, 2 * unit, 1_000_000_000, 0);
     p.bps = 6000; p.tpool = p.tp * 6000 / 10000;
     let mut l = prepare_with(c, q, Tok::Spl, p, Some(x.clone()));
@@ -983,7 +1015,7 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     r.refused(&format!("{name}: a mint whose authority is held by the launch, announced as revoked"), announce(c, &l), &custom(4));
     // the handover
     x.tokens = 30_000_000_000_000;
-    x.lp_mode = if v == Venue::Damm { 0 } else { 1 };
+    x.lp_mode = 1;
     let l = proto_launch(c, q, x.clone(), 6000, unit);
     let d = c.data(&l.key);
     r.check(&format!("{name}: the record pins the program, its hash, the destination derived from it, and the allocation"),
@@ -1030,11 +1062,7 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
     r.eq(&format!("{name}: the protocol's token account got exactly its allocation"), proto_tok_balance(c, &l) - ptok_bal0, x.tokens);
     let md = c.data(&l.mint);
     r.check(&format!("{name}: the mint authority is the protocol's destination"), md[0] == 1 && md[4..36] == *frozen.dest.as_ref(), String::new());
-    if v != Venue::Damm {
-        r.check(&format!("{name}: the LP went to the protocol's destination, none burned, none left with the authority"), lp_handed(c, &l), String::new());
-    } else {
-        r.check(&format!("{name}: the position is locked (the DAMM build does not hand it over yet)"), lp_locked(c, &l, &pool), String::new());
-    }
+    r.check(&format!("{name}: the LP (DAMM v2: the position's NFT) went unlocked to the protocol's destination, none left with the authority"), lp_locked(c, &l, &pool), String::new());
     for u in &us { r.ok(&format!("{name}: a contributor claims after the handover"), claim(c, &l, u)); }
     let _ = &mut us;
     // a protocol that is not frozen: Finalize never goes through, nothing is handed over, refunds open at the deadline

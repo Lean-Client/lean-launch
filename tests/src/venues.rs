@@ -6,7 +6,7 @@ use super::*;
 pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest, DammDust, PlpOther, PlpFake, PlpNone, PlpGrief, WsolExtra }
 
 #[derive(Default)]
-pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad }
+pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad, pub skip_lock: bool }
 
 pub struct Pool { pub key: Address, pub vault_q: Address, pub vault_t: Address, pub locked_what: &'static str }
 
@@ -33,9 +33,15 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let mut accounts = vec![w(l.key), ws(f), w(l.auth), w(vault), mint_meta, ro(l.tprog), w(quote_src), ro(qmint), ro(TOKEN), ro(SYSTEM),
         w(treasury), w(buyback), ro(venue_prog)];
     let mut pre = vec![];
+    let mut pre_after: Vec<Instruction> = vec![];
     let mut signers = vec![fin.insecure_clone()];
     let mut data = vec![4u8];
-    let mut amm_plp: Option<Address> = None;
+    // where the LP goes: the recorded destination (the finalizer's own entry when it is the finalizer) and its account
+    // (burned: the slot is unused, any fresh account; the recorded zero would repeat the System program)
+    let dest = if l.t.lp_lock == 2 { Address::new_unique() } else { l.t.lp_dest };
+    let ata_of = |owner: &Address, mint: &Address, prog: &Address| pda(&[owner.as_ref(), prog.as_ref(), mint.as_ref()], &ATA);
+    let mut lp_out = Address::new_unique();
+    let mut lock_lp: Option<Instruction> = None;
     match c.venue {
         Venue::Amm => {
             // as web/launch.js's ammPrepare: one transaction makes the pool (A the token, B the quote), its vaults,
@@ -57,28 +63,50 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
                 Instruction { program_id: c.amm, accounts: vec![ws(pool.pubkey()), w(amm_auth), ro(ma), ro(mb), ro(va), ro(vb), ro(lp.pubkey()), ro(SYSTEM),
                     ro(TOKEN), ro(pa), ro(pb)], data: d },
                 ata_ix(l.auth, lp.pubkey(), TOKEN)];
-            if let Some(x) = l.proto.as_ref().filter(|x| x.lp_mode == 1) {
-                ixs.push(ata_ix(x.dest, lp.pubkey(), TOKEN));
-                amm_plp = Some(Address::find_program_address(&[x.dest.as_ref(), TOKEN.as_ref(), lp.pubkey().as_ref()], &ATA).0);
+            if l.t.lp_lock == 1 {
+                ixs.push(ata_ix(dest, lp.pubkey(), TOKEN));
+                lp_out = ata_of(&dest, &lp.pubkey(), &TOKEN);
             }
             let pp = c.payer.insecure_clone();
             c.send(&ixs, &[&pp, &pool, &lp]).expect("the pool is not opened");
             if o.bad == Bad::AmmUsed { c.set_u64(&pool.pubkey(), 208, 5); }
             accounts.extend([w(pool.pubkey()), ro(amm_auth), w(va), w(vb), w(lp.pubkey()), w(lp_acct)]);
             data.push(0);
+            lp_out = lp_out_bad(c, o.bad, lp_out, &lp.pubkey(), &f, &dest);
+            accounts.extend([w(dest), w(lp_out)]);
         }
         Venue::Cpmm => {
             let qfirst = qmint.as_ref() < l.mint.as_ref();
             let (m0, m1) = if qfirst { (qmint, l.mint) } else { (l.mint, qmint) };
-            let pool = pda(&[b"pool", CPMM_CONFIG.as_ref(), m0.as_ref(), m1.as_ref()], &CPMM);
+            let config = l.t.config;
+            let pool = pda(&[b"pool", config.as_ref(), m0.as_ref(), m1.as_ref()], &CPMM);
             let lp = pda(&[b"pool_lp_mint", pool.as_ref()], &CPMM);
             let v0 = pda(&[b"pool_vault", pool.as_ref(), m0.as_ref()], &CPMM);
             let v1 = pda(&[b"pool_vault", pool.as_ref(), m1.as_ref()], &CPMM);
             let obs = pda(&[b"observation", pool.as_ref()], &CPMM);
             let lp_acct = pda(&[l.auth.as_ref(), TOKEN.as_ref(), lp.as_ref()], &ATA);
-            accounts.extend([ro(CPMM_CONFIG), ro(CPMM_AUTH), w(pool), w(lp), w(lp_acct), w(v0), w(v1), w(CPMM_FEE), w(obs), ro(ATA), ro(RENT_SYSVAR)]);
+            accounts.extend([ro(config), ro(CPMM_AUTH), w(pool), w(lp), w(lp_acct), w(v0), w(v1), w(CPMM_FEE), w(obs), ro(ATA), ro(RENT_SYSVAR)]);
             data.push(qfirst as u8);
             pre.push(c.transfer(&f, &l.auth, LEND));
+            // LockLp, in the same transaction: the LP locked (its fee key to the destination) or sent unlocked
+            let nft = Keypair::new();
+            let (nft_mint, locked, lock_vault, meta) = if l.t.lp_lock == 0 {
+                lp_out = ata_of(&dest, &nft.pubkey(), &TOKEN);
+                (nft.pubkey(), pda(&[b"locked_liquidity", nft.pubkey().as_ref()], &LOCK), ata_of(&LOCK_AUTH, &lp, &TOKEN),
+                    pda(&[b"metadata", MPL.as_ref(), nft.pubkey().as_ref()], &MPL))
+            } else {
+                lp_out = ata_of(&dest, &lp, &TOKEN);
+                (Address::new_unique(), Address::new_unique(), Address::new_unique(), Address::new_unique())
+            };
+            lp_out = lp_out_bad(c, o.bad, lp_out, if l.t.lp_lock == 0 { &nft_mint } else { &lp }, &f, &dest);
+            if l.t.lp_lock == 1 {
+                // the destination's associated LP account, made by the sender after Finalize made the LP mint
+                pre_after.push(Instruction { program_id: ATA, accounts: vec![ws(f), w(ata_of(&dest, &lp, &TOKEN)), ro(dest), ro(lp), ro(SYSTEM), ro(TOKEN)], data: vec![1] });
+            }
+            lock_lp = Some(Instruction { program_id: c.prog, accounts: vec![w(l.key), ws(f), w(l.auth), ro(CPMM), ro(pool), w(lp), w(lp_acct), w(v0), w(v1), ro(TOKEN),
+                ro(SYSTEM), ro(ATA), ro(RENT_SYSVAR), w(dest), w(lp_out), ro(LOCK), ro(LOCK_AUTH), if l.t.lp_lock == 0 { ws(nft_mint) } else { w(nft_mint) },
+                w(locked), w(lock_vault), w(meta), ro(MPL)], data: vec![11] });
+            if l.t.lp_lock == 0 { signers.push(nft); c.extra.insert(l.key, nft_mint); }
         }
         Venue::Damm => {
             let nft = Keypair::new();
@@ -90,6 +118,8 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
             let va = pda(&[b"token_vault", ma.as_ref(), pool.as_ref()], &DAMM);
             let vb = pda(&[b"token_vault", mb.as_ref(), pool.as_ref()], &DAMM);
             accounts.extend([ws(nft.pubkey()), w(nft_acct), ro(DAMM_AUTH), w(pool), w(position), w(va), w(vb), ro(TOKEN_2022), ro(DAMM_EVENT)]);
+            lp_out = lp_out_bad(c, o.bad, ata_of(&dest, &nft.pubkey(), &TOKEN_2022), &nft.pubkey(), &f, &dest);
+            accounts.extend([w(dest), w(lp_out), ro(ATA)]);
             let raised = c.u64_at(&l.key, 256);
             let used = raised.min(l.p.hard);
             let pool_q = if l.proto.is_some() { (used as u128 * l.p.bps as u128 / 10000) as u64 } else { used - used / 20 };
@@ -108,23 +138,20 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     if let Some(x) = &l.proto {
         let ptok = c.token_account(&l.mint, &x.dest);
         let pquote = if l.quote == 1 { c.token_account(&USDC, &x.dest) } else { Address::new_unique() };
-        let plp = if x.lp_mode == 0 { Address::new_unique() } else if c.venue == Venue::Amm { amm_plp.unwrap() } else { pda(&[x.dest.as_ref(), TOKEN.as_ref(), accounts[16].pubkey.as_ref()], &ATA) };
-        let plp = match o.bad {
-            // the finalizer's own token account of the LP mint
-            Bad::PlpOther => { let m = accounts[if c.venue == Venue::Amm { 17 } else { 16 }].pubkey; if c.venue == Venue::Amm { c.token_account_of(&TOKEN, &m, &f) } else { pda(&[f.as_ref(), TOKEN.as_ref(), m.as_ref()], &ATA) } }
-            // an account of another program whose bytes look like the destination's empty LP account
-            Bad::PlpFake => { let m = accounts[if c.venue == Venue::Amm { 17 } else { 16 }].pubkey; let k = Address::new_unique();
-                let mut d = vec![0u8; 165]; d[0..32].copy_from_slice(m.as_ref()); d[32..64].copy_from_slice(x.dest.as_ref()); d[108] = 1;
-                c.svm.set_account(k, Account { lamports: 10_000_000, data: d, owner: SYSTEM, ..Default::default() }).unwrap(); k }
-            Bad::PlpNone => Address::new_unique(),
-            // a stranger pre-funds the destination's LP ATA address (CPMM) with lamports
-            Bad::PlpGrief => { c.svm.set_account(plp, Account { lamports: 5_000_000, owner: SYSTEM, ..Default::default() }).unwrap(); plp }
-            _ => plp };
         let pdest = if o.bad == Bad::Dest { Address::new_unique() } else { x.dest };
-        accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote), w(plp)]);
+        accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote)]);
     }
     let ix = Instruction { program_id: c.prog, accounts, data };
     pre.push(ix);
+    if o.skip_lock {
+        // Finalize alone: LockLp (and the destination's LP account) kept for later, with the fee key's signer
+        let later: Vec<Keypair> = signers.iter().skip(1).map(|k| k.insecure_clone()).collect();
+        c.pending = lock_lp.map(|lk| { let mut v = pre_after; v.push(lk); (v, later) });
+        let refs: Vec<&Keypair> = signers.iter().take(1).collect();
+        return c.send_v0(&pre, &refs);
+    }
+    pre.extend(pre_after);
+    if let Some(lk) = lock_lp { pre.push(lk); }
     let refs: Vec<&Keypair> = signers.iter().collect();
     c.send_v0(&pre, &refs)
 }
@@ -139,27 +166,55 @@ pub fn pool_of(c: &Chain, l: &Launch) -> Pool {
             let va = Address::try_from(&d[80..112]).unwrap();
             let vb = Address::try_from(&d[112..144]).unwrap();
             let (vq, vt) = if d[16..48] == *q.as_ref() { (va, vb) } else { (vb, va) };
-            Pool { key, vault_q: vq, vault_t: vt, locked_what: "the LP minted to the authority is burned: the LP mint's supply is 0" }
+            Pool { key, vault_q: vq, vault_t: vt, locked_what: "the LP is where Announce recorded (burned, or sent to the destination)" }
         }
         Venue::Cpmm => Pool { key, vault_q: pda(&[b"pool_vault", key.as_ref(), q.as_ref()], &CPMM), vault_t: pda(&[b"pool_vault", key.as_ref(), l.mint.as_ref()], &CPMM),
-            locked_what: "the LP minted to the authority is burned: the LP mint's supply is 0" },
+            locked_what: "the LP is where Announce recorded (locked with its fee key at the destination, or sent to it)" },
         Venue::Damm => Pool { key, vault_q: pda(&[b"token_vault", q.as_ref(), key.as_ref()], &DAMM), vault_t: pda(&[b"token_vault", l.mint.as_ref(), key.as_ref()], &DAMM),
-            locked_what: "the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority" },
+            locked_what: "the position is as recorded (locked for ever, or unlocked), its NFT alone at the destination" },
     }
 }
 
-/// The LP is burned (Lean AMM, CPMM) or the position permanently locked (DAMM v2).
+/// The account the LP (or its fee key, or the position NFT) is sent to, as a red-team case would swap it: the
+/// finalizer's own account of that mint, a System-owned look-alike naming the destination, an account that does not
+/// exist, or (kept) the destination's address pre-funded by a stranger.
+fn lp_out_bad(c: &mut Chain, bad: Bad, out: Address, mint: &Address, f: &Address, dest: &Address) -> Address {
+    match bad {
+        Bad::PlpOther => pda(&[f.as_ref(), TOKEN.as_ref(), mint.as_ref()], &ATA),
+        Bad::PlpFake => { let k = Address::new_unique();
+            let mut d = vec![0u8; 165]; d[0..32].copy_from_slice(mint.as_ref()); d[32..64].copy_from_slice(dest.as_ref()); d[108] = 1;
+            c.svm.set_account(k, Account { lamports: 10_000_000, data: d, owner: SYSTEM, ..Default::default() }).unwrap(); k }
+        Bad::PlpNone => Address::new_unique(),
+        Bad::PlpGrief => { c.svm.set_account(out, Account { lamports: 5_000_000, owner: SYSTEM, ..Default::default() }).unwrap(); out }
+        _ => out,
+    }
+}
+
+/// The LP is where the launch recorded: burned (Lean AMM); locked for ever with its fee key (CPMM) or the position NFT
+/// (DAMM v2, permanently locked) at the destination; or sent unlocked to the destination (its LP tokens, or the NFT of
+/// an unlocked position). Nothing is left with the authority.
 pub fn lp_locked(c: &Chain, l: &Launch, p: &Pool) -> bool {
+    let dest = l.t.lp_dest;
+    let ata = |owner: &Address, mint: &Address, prog: &Address| pda(&[owner.as_ref(), prog.as_ref(), mint.as_ref()], &ATA);
     match c.venue {
-        Venue::Amm => { let lp = Address::try_from(&c.data(&p.key)[144..176]).unwrap(); c.supply(&lp) == 0 && c.u64_at(&p.key, 224) > 1000 }
-        Venue::Cpmm => { let lp = pda(&[b"pool_lp_mint", p.key.as_ref()], &CPMM); c.supply(&lp) == 0 && c.balance(&p.vault_q) > 0 }
+        Venue::Amm => { let lp = Address::try_from(&c.data(&p.key)[144..176]).unwrap();
+            c.u64_at(&p.key, 224) > 1000 && if l.t.lp_lock == 2 { c.supply(&lp) == 0 } else { c.supply(&lp) > 0 && c.balance(&ata(&dest, &lp, &TOKEN)) == c.supply(&lp) } }
+        Venue::Cpmm => {
+            let lp = pda(&[b"pool_lp_mint", p.key.as_ref()], &CPMM);
+            let n = c.supply(&lp);
+            n > 0 && c.balance(&p.vault_q) > 0 && c.balance(&ata(&l.auth, &lp, &TOKEN)) == 0 && if l.t.lp_lock == 0 {
+                let nft = c.extra[&l.key];
+                c.balance(&ata(&LOCK_AUTH, &lp, &TOKEN)) == n && c.balance(&ata(&dest, &nft, &TOKEN)) == 1
+            } else { c.balance(&ata(&dest, &lp, &TOKEN)) == n }
+        }
         Venue::Damm => {
             let pos = c.extra[&l.key];
             let d = c.data(&pos);
             let z = |o: usize| u128::from_le_bytes(d[o..o + 16].try_into().unwrap());
             let nft = Address::try_from(&d[40..72]).unwrap();
             let nft_acct = pda(&[b"position_nft_account", nft.as_ref()], &DAMM);
-            z(152) == 0 && z(168) == 0 && z(184) > 0 && c.data(&nft_acct)[32..64] == *l.auth.as_ref() && c.balance(&nft_acct) == 1
+            let locked = if l.t.lp_lock == 0 { z(152) == 0 && z(184) > 0 } else { z(152) > 0 && z(184) == 0 };
+            locked && z(168) == 0 && c.balance(&nft_acct) == 0 && c.balance(&ata(&dest, &nft, &TOKEN_2022)) == 1
         }
     }
 }

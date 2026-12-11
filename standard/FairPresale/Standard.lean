@@ -66,6 +66,9 @@ def loaderUpgradeableId : Key := ⟨#[2, 168, 246, 145, 78, 136, 161, 176, 226, 
   22, 193, 36, 210, 192, 83, 122, 16, 4, 128, 0, 0]⟩
 def loaderV2Id : Key := ⟨#[2, 168, 246, 145, 78, 136, 161, 110, 57, 90, 225, 40, 148, 143, 250, 105, 86, 147, 55, 104,
   24, 221, 71, 67, 82, 33, 243, 198, 0, 0, 0, 0]⟩
+/-- The native mint, wrapped SOL (`So11111111111111111111111111111111111111112`). -/
+def nativeMintId : Key := ⟨#[6, 155, 136, 87, 254, 171, 129, 132, 251, 104, 127, 99, 70, 24, 192, 53, 218, 196, 57, 220,
+  26, 235, 59, 85, 152, 160, 240, 0, 0, 0, 0, 1]⟩
 
 /-! ## The launched token's mint
 
@@ -137,8 +140,10 @@ structure Consts where
   window : Nat
   /-- The team's vesting length (seconds). -/
   vestLen : Nat
-  /-- What a venue may leave of what it is offered: `x / dustDen`. -/
+  /-- What a venue may leave of what it is offered: `x / dustDen` (tokens; the quote of a USDC launch). -/
   dustDen : Nat
+  /-- What a SOL Finalize lets the venue leave of the pool's share, in lamports; it goes to the buyback destination. -/
+  solDust : Nat
   /-- Where the fee goes: two accounts for SOL launches (lamports), two token accounts for USDC launches. -/
   treasury : Key
   buyback : Key
@@ -307,30 +312,35 @@ def F1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
 def F1 : Prop := ∀ pid s s' as, Run P pid s s' as → F1.Body K A pid s s' as
 
 /-- **F3, one price.** In every step that closes an open receipt of a finalized launch, the receipt's contributor
-gets, in a token account of their own, exactly `⌊amount · t_presale / raised⌋` tokens, which leave the launch's
-vault; and exactly `⌊amount · (raised − used) / raised⌋` of the quote back (SOL: to their account, with the
-receipt's lamports; USDC: to a token account of their own). The same formula for every contributor: everyone pays
-`used / t_presale` a token, to within one base unit. -/
+gets, in a token account of their own of the launch's mint, exactly `⌊amount · t_presale / raised⌋` tokens, which
+leave the launch's vault; and exactly `⌊amount · (raised − used) / raised⌋` of the quote back (SOL: to their account,
+with the receipt's lamports; USDC: to a token account of their own of the quote vault's mint). The same formula for
+every contributor: everyone pays `used / t_presale` a token, to within one base unit. -/
 def F3.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, ∀ r ∈ as,
     IsLaunch A pid s l → Finalized A s l → ReceiptOf A pid s l r → ¬ IsReceipt A pid s' r →
     let n := word s r A.rAmountAt
     let tok := tokensFor n (word s l A.presaleAt) (raisedOf A s l)
     let back := backFor n (raisedOf A s l) (usedRec A s l)
-    (∃ d ∈ as, tokenOwner s d = keyAt s r A.rOwnerAt ∧ tokenAmount s' d = tokenAmount s d + tok) ∧
+    (∃ d ∈ as, tokenOwner s d = keyAt s r A.rOwnerAt ∧ tokenMint s d = keyAt s l A.mintAt ∧
+      tokenAmount s' d = tokenAmount s d + tok) ∧
     (∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenAmount s' v + tok = tokenAmount s v) ∧
     (isSol A s l → ∃ o ∈ as, keyOf s o = keyAt s r A.rOwnerAt ∧ lamports s' o = lamports s o + back + lamports s r) ∧
-    (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = keyAt s r A.rOwnerAt ∧ tokenAmount s' q = tokenAmount s q + back)
+    (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = keyAt s r A.rOwnerAt ∧
+      (∃ qv ∈ as, keyOf s qv = keyAt s l A.quoteVaultAt ∧ tokenMint s q = tokenMint s qv) ∧
+      tokenAmount s' q = tokenAmount s q + back)
 
 def F3 : Prop := ∀ pid s s' as, Run P pid s s' as → F3.Body A pid s s' as
 
 /-- **F4, the fee, exactly.** In every step that finalizes a launch: `used = min(raised, hard)` is recorded, and
-the build's treasury gets exactly `⌊used/20⌋/2`, its buyback pot exactly `⌊used/20⌋ − ⌊used/20⌋/2` (SOL launches:
-lamports of the two accounts; USDC launches: tokens of the two token accounts). -/
+the build's treasury gets exactly `⌊used/20⌋/2`, its buyback destination exactly `⌊used/20⌋ − ⌊used/20⌋/2` (SOL
+launches: lamports of the two accounts, and the buyback destination also what the venue left of the pool's share,
+at most `solDust` lamports; USDC launches: tokens of the two token accounts). -/
 def F4.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
     usedRec A s' l = used ∧
     (isSol A s l → ∃ t ∈ as, ∃ b ∈ as, keyOf s t = K.treasury ∧ keyOf s b = K.buyback ∧
-      lamports s' t = lamports s t + treasuryCut used ∧ lamports s' b = lamports s b + buybackCut used) ∧
+      lamports s' t = lamports s t + treasuryCut used ∧
+      ∃ x, x ≤ K.solDust ∧ lamports s' b = lamports s b + buybackCut used + x) ∧
     (¬ isSol A s l → ∃ t ∈ as, ∃ b ∈ as, keyOf s t = K.treasuryUsdc ∧ keyOf s b = K.buybackUsdc ∧
       tokenAmount s' t = tokenAmount s t + treasuryCut used ∧ tokenAmount s' b = tokenAmount s b + buybackCut used)
 
@@ -371,10 +381,12 @@ def F5 : Prop := ∀ pid s s' as, Run P pid s s' as → F5.Body K A pid s s' as
 
 /-- **F6, the raise to the pool.** In every step that finalizes a launch: the vault gave up its pool tokens, but for
 at most the dust, and exactly the protocol's tokens (if one is pinned); the purse paid exactly `used` (SOL: the fee,
-the pool's share offered to the venue — what the venue left of it, at most the dust, was checked between the calls
-— and the protocol's share) or, USDC, `used` but for at most the dust of the pool's share, which stays in the quote
-vault. -/
-def F6.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+the pool's share offered to the venue — what the venue left of it, at most `solDust` lamports, went to the buyback
+destination (F4) — and the protocol's share) or, USDC, `used` but for at most the dust of the pool's share, which
+stays in the quote vault; and the raise reached the pool: the pool the launch records is the venue's (`venue`), and
+its record names (at `vaOff` or `vbOff`) a vault of the quote mint (SOL: the native mint; USDC: the quote vault's)
+that holds the pool's share but for at most `solDust` (SOL) or the dust (USDC). -/
+def F6.Body (venue : Key) (vaOff vbOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
     let tp := word s l A.poolTokensAt
@@ -384,33 +396,44 @@ def F6.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
       tokenAmount s v - tokenAmount s' v - tq ≤ tp ∧ tp - (tokenAmount s v - tokenAmount s' v - tq) ≤ K.dust tp) ∧
     (isSol A s l → lamports s' l + used = lamports s l) ∧
     (¬ isSol A s l → ∃ q ∈ as, keyOf s q = keyAt s l A.quoteVaultAt ∧ tokenAmount s' q ≤ tokenAmount s q ∧
-      tokenAmount s q - tokenAmount s' q ≤ used ∧ used - (tokenAmount s q - tokenAmount s' q) ≤ K.dust pq)
+      tokenAmount s q - tokenAmount s' q ≤ used ∧ used - (tokenAmount s q - tokenAmount s' q) ≤ K.dust pq) ∧
+    (∃ pl ∈ as, ∃ qv ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧
+      (keyAt s' pl vaOff = keyOf s qv ∨ keyAt s' pl vbOff = keyOf s qv) ∧
+      (isSol A s l → tokenMint s' qv = nativeMintId ∧ pq ≤ tokenAmount s' qv + K.solDust) ∧
+      (¬ isSol A s l → (∃ q ∈ as, keyOf s q = keyAt s l A.quoteVaultAt ∧ tokenMint s' qv = tokenMint s' q) ∧
+        pq ≤ tokenAmount s' qv + K.dust pq))
 
-def F6 : Prop := ∀ pid s s' as, Run P pid s s' as → F6.Body K A pid s s' as
+def F6 (venue : Key) (vaOff vbOff : UInt64) : Prop :=
+  ∀ pid s s' as, Run P pid s s' as → F6.Body K A venue vaOff vbOff pid s s' as
 
 /-- **F7, the LP burned** (Lean AMM, Raydium CPMM): every step that finalizes a launch that does not hand its LP to
-its protocol (H1) ends with a token account of an LP mint, held by an account of the step that did not sign it and
-that holds the launch's vault (the launch's authority), holding none of the LP the venue minted to it; and no
-token of that LP mint exists any more (its supply is 0). -/
-def F7burn.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
+its protocol (H1) ends with the pool the launch records the venue's (`venue`), its record naming (at `lpOff`) the LP
+mint; a token account of that LP mint, held by an account of the step that did not sign it and that holds the
+launch's vault (the launch's authority), holding none of the LP the venue minted to it; and no token of that LP mint
+exists any more (its supply is 0). -/
+def F7burn.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     (¬ Declared A s l ∨ byte s l A.lpModeAt = 0) →
     ∃ lp ∈ as, ∃ au ∈ as, ∃ m ∈ as, ∃ v ∈ as, tokenOwner s' lp = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' lp = 0 ∧
       keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au ∧ tokenMint s' lp = keyOf s m ∧
-      82 ≤ dataLen s' m ∧ supplyOf s' m = 0
+      82 ≤ dataLen s' m ∧ supplyOf s' m = 0 ∧
+      ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧ keyAt s' pl lpOff = keyOf s m
 
-def F7burn : Prop := ∀ pid s s' as, Run P pid s s' as → F7burn.Body A pid s s' as
+def F7burn (venue : Key) (lpOff : UInt64) : Prop :=
+  ∀ pid s s' as, Run P pid s s' as → F7burn.Body A venue lpOff pid s s' as
 
 /-- **F7, the position locked** (Meteora DAMM v2, whose position record keeps, after its 8-byte tag, its pool at
 8, its NFT's mint at 40, its unlocked liquidity at 152, its vesting liquidity at 168, its permanently locked
 liquidity at 184): every step that finalizes a launch ends with a position of the venue `venue`, of the pool the
-launch records, with no liquidity unlocked or vesting and some locked for ever, whose NFT is held, alone, by an
-account of the step that did not sign it and that holds the launch's vault (the launch's authority). -/
+launch records (the venue's too), with no liquidity unlocked or vesting and some locked for ever, whose NFT is held,
+alone, by an account of the step that did not sign it and that holds the launch's vault (the launch's authority). -/
 def F7lock.Body (venue : Key) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop := ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l →
     ∃ pos ∈ as, ∃ nft ∈ as, ∃ au ∈ as, ownerOf s' pos = venue ∧ keyAt s' pos 8 = keyAt s' l A.poolAt ∧
       word s' pos 152 = 0 ∧ word s' pos 160 = 0 ∧ word s' pos 168 = 0 ∧ word s' pos 176 = 0 ∧
       (word s' pos 184 ≠ 0 ∨ word s' pos 192 ≠ 0) ∧ keyAt s' pos 40 = tokenMint s' nft ∧
       tokenOwner s' nft = keyOf s au ∧ ¬ Signed s au ∧ tokenAmount s' nft = 1 ∧
-      ∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au
+      (∃ v ∈ as, keyOf s v = keyAt s l A.vaultAt ∧ tokenOwner s' v = keyOf s au) ∧
+      ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue
 
 def F7lock (venue : Key) : Prop := ∀ pid s s' as, Run P pid s s' as → F7lock.Body A venue pid s s' as
 
@@ -456,9 +479,9 @@ SHA-256 (no other loader's program can be pinned); and the protocol's allocation
 accounts of the destination the launch recorded (derived from that program, F5): exactly its tokens, in a token
 account the destination holds; exactly its share of the raise (`used − fee − pool's share`: SOL to the destination's
 lamports, USDC to a token account it holds); the mint authority, if the launch held it (mode 1); and the LP, if
-the launch hands it over (mode 1), into a token account of the LP mint the destination holds, which then holds the
-mint's whole supply: every LP token there is. -/
-def H1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+the launch hands it over (mode 1), into a token account the destination holds of the LP mint that the pool the launch
+records (the venue's, `venue`) names at `lpOff`, which then holds the mint's whole supply: every LP token there is. -/
+def H1.Body (venue : Key) (lpOff : UInt64) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, IsLaunch A pid s l → ¬ Finalized A s l → Finalized A s' l → Declared A s l →
     let used := usedOf (raisedOf A s l) (hardOf A s l)
     let dest := keyAt s l A.destAt
@@ -473,9 +496,11 @@ def H1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
     (¬ isSol A s l → ∃ q ∈ as, tokenOwner s q = dest ∧ tokenAmount s' q = tokenAmount s q + pq) ∧
     (byte s l A.mintModeAt ≠ 0 → ∃ m ∈ as, keyOf s m = keyAt s l A.mintAt ∧ MintAuthority s' m (some dest)) ∧
     (byte s l A.lpModeAt ≠ 0 → ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = dest ∧ tokenMint s' t = keyOf s m ∧
-      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m)
+      82 ≤ dataLen s' m ∧ tokenAmount s t < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
+      ∃ pl ∈ as, keyOf s pl = keyAt s' l A.poolAt ∧ ownerOf s' pl = venue ∧ keyAt s' pl lpOff = keyOf s m)
 
-def H1 : Prop := ∀ pid s s' as, Run P pid s s' as → H1.Body A pid s s' as
+def H1 (venue : Key) (lpOff : UInt64) : Prop :=
+  ∀ pid s s' as, Run P pid s s' as → H1.Body A venue lpOff pid s s' as
 
 /-- **H2, nothing handed over before Finalize; the rest covered.** What a launch owes in tokens: the whole supply
 while it is announced (the protocol's allocation with it), nothing once reclaimed (all back to the launcher), and
@@ -505,8 +530,10 @@ def H2 : Prop := ∀ pid s s' as, Run P pid s s' as → H2.Body A pid s s' as
 receipt of a SOL launch (the data `refundSol`, the accounts launch, receipt, contributor), when the launch is
 refundable (not finalized, and the window closed with the soft cap missed or the deadline passed), whoever sends
 it: the run succeeds and the contributor gets exactly the receipt's amount and its lamports. Hypotheses: the
-launch is writable and holds the amount, and its counters cover the receipt (F8a, F8b give both on every chain the
-program reaches), no balance overflows. -/
+launch is writable and holds the amount, its counters cover the receipt (F8a, F8b give both on every chain the
+program reaches), no balance overflows, and its count of open receipts is at least 1 (the counter goes up by one
+with each new receipt and down by one with each closed one; that it then counts the open receipts is an invariant
+over sequences of steps, not proven here). -/
 def F8r (refundSol : UInt8) : Prop :=
   ∀ pid s (l r o : AccountView) ix len pidp, Laid s pid [l, r, o] ix len pidp →
     len = 1 → s.mem ix = refundSol → l ≠ r → r ≠ o → l ≠ o → IsLaunch A pid s l → isSol A s l → ReceiptOf A pid s l r →
@@ -528,9 +555,11 @@ def Changed (n : Nat) (s s' : SvmState) (v : AccountView) : Prop := ∃ i : Nat,
 /-- **C1, custody of the vaults.** The launch's vault, and a USDC launch's quote vault: the step that makes the
 launch leaves each with no delegate and no close authority, held by an account of the step that did not sign it;
 every later step on the launch (one that changes its record) that changes one of them (its first 165 bytes: a
-token account; not an account of the program's) leaves it with no delegate and no close authority, held by the same account as before. Nobody but
-that holder (the launch's authority, for which only the program signs) can then move its tokens, close it or hand
-it over (F11). -/
+token account; not an account of the program's) leaves it with no delegate and no close authority, held by the same
+account as before. What is proven of the holder is that it did not sign the step that made the launch; that it is
+the launch's authority, an address only the program can sign for, is the runtime's signing rule (a program signs
+only for addresses derived from its own id), assumed and not stated here. Given that rule, nobody but the program can
+move the vault's tokens, close it or hand it over (F11). -/
 def C1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
   ∀ l ∈ as, ∀ v ∈ as, (keyOf s v = keyAt s' l A.vaultAt ∨ (¬ isSol A s' l ∧ keyOf s v = keyAt s' l A.quoteVaultAt)) →
     (¬ IsLaunch A pid s l → IsLaunch A pid s' l → Custodial s' v ∧ ∃ au ∈ as, tokenOwner s' v = keyOf s au ∧ ¬ Signed s au) ∧
@@ -539,9 +568,10 @@ def C1.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
 
 def C1 : Prop := ∀ pid s s' as, Run P pid s s' as → C1.Body A pid s s' as
 
-/-- **F10, the launcher's powers.** In every step: an open receipt that stays open is not lowered; and a step that
+/-- **F10, Reclaim's conditions.** In every step: an open receipt that stays open is not lowered; and a step that
 takes a launch from announced to reclaimed (its supply back to the launcher) was signed by the launcher the launch
-records, at a time before the window opened or when the launch was refundable. -/
+records, at a time before the window opened or when the launch was refundable. (That the launcher has no other
+power is not this statement: it follows from the other slots, which hold whoever signs.) -/
 def F10.Body (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
     (∀ l ∈ as, ∀ r ∈ as, ReceiptOf A pid s l r → ReceiptOf A pid s' l r → word s r A.rAmountAt ≤ word s' r A.rAmountAt) ∧
     (∀ l ∈ as, IsLaunch A pid s l → byte s l A.stateAt = A.announcedState → byte s' l A.stateAt = A.reclaimedState →

@@ -45,8 +45,9 @@ theorem m_rose2 {x x0 n y y0 m : UInt64} (h : (rose x x0 n && rose y y0 m) = tru
   simp only [Bool.and_eq_true] at h
   exact ⟨m_rose h.1, m_rose h.2⟩
 
-/-- What the end of a Finalize measured: started at `t` (the record written), ended at `t'`. -/
-def EndFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (t t' : SvmState) : Prop :=
+/-- What the end of a Finalize measured: started at `t` (the record written), ended at `t'`; `left` is what the venue
+left of a SOL offer (0 for USDC). -/
+def EndFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (left : UInt64) (t t' : SvmState) : Prop :=
   let d := a.launch.dataPtr
   let used := t.readU64 (d + lUsed)
   let dec := !decide (Kit.key t (d + lProto) = (0, 0, 0, 0))
@@ -65,7 +66,7 @@ def EndFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (t t' : SvmState) : Prop 
   (if q0 = true then t'.readU64 (a.treasury + 72) else t'.readU64 (a.treasury + 88 + 64)).toNat =
     o.treasury0.toNat + (treasuryCut used).toNat ∧
   (if q0 = true then t'.readU64 (a.buyback + 72) else t'.readU64 (a.buyback + 88 + 64)).toNat =
-    o.buyback0.toNat + (buybackCut used).toNat ∧
+    o.buyback0.toNat + (buybackCut used + if q0 = true then left else 0).toNat ∧
   (dec = true → (t'.readU64 (p.tok + 88 + 64)).toNat = o.ptok0.toNat + (t.readU64 (d + lProtoTok)).toNat ∧
     (if q0 = true then t'.readU64 (p.dest + 72) else t'.readU64 (p.quote + 88 + 64)).toNat =
       o.pquote0.toNat + o.proto.toNat ∧
@@ -75,11 +76,11 @@ def EndFacts (a : FinAccs) (p : ProtoAccs) (o : Offer) (t t' : SvmState) : Prop 
 variable {pid : Key} {as : List AccountView} {s0 : SvmState}
 
 set_option maxHeartbeats 2000000 in
-theorem finalizeEnd_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {t0 t t' : SvmState} {R : Nat}
+theorem finalizeEnd_ok {a : FinAccs} {p : ProtoAccs} {o : Offer} {left : UInt64} {t0 t t' : SvmState} {R : Nat}
     (hc : Ctx as s0) (hI : Inv pid as a.launch s0 t0 R t) (hR : 100000 ≤ R)
-    (hL : a.launch ∈ as) (hT : a.treasury ∈ as) (hB : a.buyback ∈ as) (hD : p.dest ∈ as)
-    (h : finalizeEnd a p o t = .ok () t') :
-    Inv pid as a.launch s0 t0 (R - 100000) t' ∧ EndFacts a p o t t' := by
+    (hL : a.launch ∈ as) (hA : a.auth ∈ as) (hD : p.dest ∈ as)
+    (h : finalizeEnd a p o left t = .ok () t') :
+    Inv pid as a.launch s0 t0 (R - 100000) t' ∧ EndFacts a p o left t t' := by
   unfold finalizeEnd at h
   iterate 5 fstep
   unfold EndFacts

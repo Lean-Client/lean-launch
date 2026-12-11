@@ -215,17 +215,17 @@ theorem f1 : F1 (consts net) adapter (dispatch net) := fun _ _ _ _ h => (dispatc
 theorem f3 : F3 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.1
 theorem f4 : F4 (consts net) adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.1
 theorem f5 : F5 (consts net) adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.1
-theorem f6 : F6 (consts net) adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.1
+theorem f6 : F6 (consts net) adapter (dispatch net) (keyBytes net.venueProg) (vaOf net.venue) (vbOf net.venue) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.1
 theorem f7lock (h3 : net.venue = 3) : F7lock adapter (dispatch net) (keyBytes net.venueProg) :=
   fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.1 h3
-theorem f7burn (h3 : net.venue ≠ 3) : F7burn adapter (dispatch net) :=
+theorem f7burn (h3 : net.venue ≠ 3) : F7burn adapter (dispatch net) (keyBytes net.venueProg) (lpOf net.venue) :=
   fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.1 h3
 theorem f8a : F8a adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.1
 theorem f8b : F8b adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.1
 theorem f10 : F10 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.1
 theorem f12 : F12 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.1
 theorem f8f : F8f adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.2.1
-theorem h1 : H1 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.2.2.1
+theorem h1 : H1 adapter (dispatch net) (keyBytes net.venueProg) (lpOf net.venue) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem h2 : H2 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem c1 : C1 adapter (dispatch net) := fun _ _ _ _ h => (dispatch_all net hv h).2.2.2.2.2.2.2.2.2.2.2.2.2.2
 

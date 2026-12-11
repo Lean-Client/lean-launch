@@ -958,7 +958,8 @@ authority is the protocol's destination. -/
   SolanaM.require (pPaid <= used && used - pPaid <= (if q == 0 then 0 else dust o.quote)) E.remainder
   let t1 ← if q == 0 then AccountView.lamports a.treasury else AccountView.readDataU64 a.treasury 64
   let b1 ← if q == 0 then AccountView.lamports a.buyback else AccountView.readDataU64 a.buyback 64
-  SolanaM.require (rose t1 o.treasury0 (treasuryCut used) && rose b1 o.buyback0 (buybackCut used + left)) E.moved
+  SolanaM.require (rose t1 o.treasury0 (treasuryCut used) && rose b1 o.buyback0 (buybackCut used + if q == 0 then left else 0))
+    E.moved
   if dec then
     SolanaM.require (rose (← AccountView.readDataU64 p.tok 64) o.ptok0 ptoks) E.moved
     let pq ← if q == 0 then AccountView.lamports p.dest else AccountView.readDataU64 p.quote 64
@@ -975,10 +976,12 @@ for at most `solDust` (SOL) or the dust (USDC): the raise reached the pool. -/
 @[inline] def poolGot (a : FinAccs) (pool qv : AccountView) (off want : UInt64) : SolanaM Unit := do
   requireOwner pool a.venueProg.keyPtr E.venue
   requireKey qv (pool.dataPtr + off) E.venue
-  let sol := (← loadU8 a.launch.dataPtr lQuote) == 0
-  SolanaM.require (← if sol then keyIs qv.dataPtr Keys.nativeMint else pubkeyEq qv.dataPtr a.quoteSrc.dataPtr) E.venue
+  let q ← loadU8 a.launch.dataPtr lQuote
+  let native ← keyIs qv.dataPtr Keys.nativeMint
+  let same ← pubkeyEq qv.dataPtr a.quoteSrc.dataPtr
   let got ← AccountView.readDataU64 qv 64
-  SolanaM.require (want <= got || want - got <= (if sol then solDust else dust want)) E.remainder
+  SolanaM.require (if q == 0 then native else same) E.venue
+  SolanaM.require (want <= got || want - got <= (if q == 0 then solDust else dust want)) E.remainder
 
 /-- Does the launch hand its LP to its protocol (rather than burn or lock it)? -/
 @[inline] def lpHanded (d : Ptr) : SolanaM Bool := do

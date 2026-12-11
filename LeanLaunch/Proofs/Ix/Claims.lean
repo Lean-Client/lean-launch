@@ -193,8 +193,8 @@ theorem allSlots_of {net : Net} {s' : SvmState} {L R : AccountView} {tok back ou
       tokenAmount s q ≤ tokenAmount s' q + back)
     (hv : tok ≠ 0 → Finalized adapter s L ∧ ∃ v ∈ as, FairPresale.keyOf s v = FairPresale.keyAt s L adapter.vaultAt ∧
       tokenAmount s' v + tok = tokenAmount s v) (hc : C1At pid as s s' L) : AllSlots net pid s s' as :=
-  ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _, fun _ => hd.f7lock _, fun _ => hd.f7burn, hd.f8a hs hu, hd.f8b,
-    hd.f10, hd.f12, hd.f8f, hd.h1, hd.h2 hv, hd.c1 hc⟩
+  ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _ _ _ _, fun _ => hd.f7lock _, fun _ => hd.f7burn _ _, hd.f8a hs hu, hd.f8b,
+    hd.f10, hd.f12, hd.f8f, hd.h1 _ _, hd.h2 hv, hd.c1 hc⟩
 
 theorem mem_acc {v : AccountView} (h : v ∈ as) : ∃ i < as.length, v = acc as i := by
   obtain ⟨i, hi, e⟩ := List.getElem_of_mem h
@@ -437,6 +437,7 @@ structure ClaimChecked (pid : Key) (s s1 : SvmState) (L R O dest vault : Account
   receipt : ReceiptOf adapter pid s L R
   owner : keyAt s R rOwner = keyOf s O
   vault : keyOf s vault = keyAt s L lVault
+  destMint : tokenMint s dest = keyAt s L lMint
   dest : tokenOwner s dest = keyOf s O
   tok : tok.toNat = tokensFor (word s R rAmount) (word s L lPresale) (raisedOf adapter s L)
   back : back.toNat = backFor (word s R rAmount) (raisedOf adapter s L) (usedRec adapter s L)
@@ -451,12 +452,16 @@ theorem claimChecks_ok (hl : Laid s pid as ix len pidp) {L R O dest vault mint t
   obtain ⟨_, t3, g3, k3⟩ := bind_ok k2; obtain ⟨e3, hq⟩ := requireQuote_ok g3; subst t3
   obtain ⟨_, t4, g4, k4⟩ := bind_ok k3; obtain ⟨e4, hr, hk1, hk2⟩ := checkReceipt_ok hl.program g4; subst t4
   obtain ⟨_, t5, g5, k5⟩ := bind_ok k4; obtain ⟨e5, hv⟩ := requireKey_keyOf g5; subst t5
-  obtain ⟨_, t6, g6, k6⟩ := bind_ok k5; obtain ⟨e6, -⟩ := requireKey_keyOf g6; subst t6
+  obtain ⟨_, t6, g6, k6⟩ := bind_ok k5; obtain ⟨e6, hm⟩ := requireKey_keyOf g6; subst t6
   obtain ⟨_, t7, g7, k7⟩ := bind_ok k6; obtain ⟨e7, hd⟩ := checkOwnedBy_ok g7; subst t7
+  obtain ⟨b, t7a, g7a, k7⟩ := bind_ok k7; rw [pubkeyEq_eq] at g7a; obtain ⟨rfl, rfl⟩ := ok_inj g7a
+  obtain ⟨_, t7b, g7b, k7⟩ := bind_ok k7; obtain ⟨cm, e7b⟩ := require_ok g7b; subst t7b
   obtain ⟨n, t8, g8, k8⟩ := bind_ok k7; rw [readDataU64_apply] at g8; obtain ⟨rfl, e8⟩ := ok_inj g8; subst t8
   have hs0 := hl.stack
   obtain ⟨hi, hc, sa, sb, ht, hb⟩ := shares_ok k8 (by rw [hs0]; decide) (by rw [hs0]; decide)
-  exact ⟨hi, hc, by omega, sa, hL, hf, hq, ⟨hr, hk1⟩, hk2, hv, hd, ht, hb⟩
+  have dm : tokenMint s dest = keyAt s L lMint := by
+    show bytesAt _ (dest + 88 + 0) 32 = _; rw [UInt64.add_zero]; exact (key_eq_iff.mp (of_decide_eq_true cm)).trans hm
+  exact ⟨hi, hc, by omega, sa, hL, hf, hq, ⟨hr, hk1⟩, hk2, hv, dm, hd, ht, hb⟩
 
 /-! ## ClaimSol -/
 
@@ -517,7 +522,7 @@ theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pid
   have lR : (s1.readU64 (R + 72)).toNat = lamports s R := congrArg UInt64.toNat (cc.hi.read64 hl hR (by decide))
   have vt : tokenAmount s' vlt + tok.toNat = tokenAmount s vlt := by
     unfold tokenAmount at b1 ⊢; rw [b1, hvw, ← wv]; unfold FairPresale.word; omega
-  refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩, fun _ =>
+  refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, cc.destMint, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩, fun _ =>
       ⟨O, hO, cc.owner.symm, ?_⟩, fun hs => absurd (show byte s L adapter.quoteAt = 0 from cc.quote) hs⟩)
     (fun _ => Nat.le_refl _) (fun hs => absurd (show byte s L adapter.quoteAt = 0 from cc.quote) hs)
     (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩) (fun v hv ho hk _ => ?_)
@@ -558,6 +563,8 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   obtain ⟨_, u2a, g2a, k2⟩ := bind_ok k2; obtain ⟨e2a, cb1, -⟩ := checkCustody_ok g2a; subst u2a
   obtain ⟨_, u2b, g2b, k2⟩ := bind_ok k2; obtain ⟨e2b, cb2, -⟩ := checkCustody_ok g2b; subst u2b
   obtain ⟨_, u3, g3, k3⟩ := bind_ok k2; obtain ⟨e3, hqo⟩ := checkOwnedBy_ok g3; subst u3
+  obtain ⟨b, u3a, g3a, k3⟩ := bind_ok k3; rw [pubkeyEq_eq] at g3a; obtain ⟨rfl, rfl⟩ := ok_inj g3a
+  obtain ⟨_, u3b, g3b, k3⟩ := bind_ok k3; obtain ⟨cqm, e3b⟩ := require_ok g3b; subst u3b
   obtain ⟨v0, u4, g4, k4⟩ := bind_ok k3; rw [readDataU64_apply] at g4; obtain ⟨rfl, e4⟩ := ok_inj g4; subst u4
   obtain ⟨vw, u5, g5, k5⟩ := bind_ok k4; obtain ⟨hvw, hva, e5⟩ := checkedSub64_ok g5; subst u5
   obtain ⟨v1, u6, g6, k6⟩ := bind_ok k5; rw [readDataU64_apply] at g6; obtain ⟨rfl, e6⟩ := ok_inj g6; subst u6
@@ -612,8 +619,12 @@ theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pi
   have hq1 : byte s L adapter.quoteAt = 1 := cc.quote
   have kq' : FairPresale.keyOf s qv = FairPresale.keyAt s L lQVault := by
     rw [← cc.hi.keyOf hl hQv, ← cc.hi.keyAt hl hL (by decide)]; exact kq
-  refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩,
-      fun hs => absurd (hq1.symm.trans hs) (by decide), fun _ => ⟨qd, hQd, ?_, ?_⟩⟩)
+  have qm : tokenMint s qd = tokenMint s qv := by
+    unfold tokenMint; rw [← cc.hi.keyAt hl hQd (o := 0) (by decide), ← cc.hi.keyAt hl hQv (o := 0) (by decide)]
+    show bytesAt _ (qd + 88 + 0) 32 = bytesAt _ (qv + 88 + 0) 32
+    rw [UInt64.add_zero, UInt64.add_zero]; exact key_eq_iff.mp (of_decide_eq_true cqm)
+  refine allSlots_of hd (fun _ => ⟨⟨dst, hD, cc.dest.trans cc.owner.symm, cc.destMint, ?_⟩, ⟨vlt, hV, cc.vault, ?_⟩,
+      fun hs => absurd (hq1.symm.trans hs) (by decide), fun _ => ⟨qd, hQd, ?_, ⟨qv, hQv, kq', qm⟩, ?_⟩⟩)
     (fun hs => absurd (hq1.symm.trans hs) (by decide)) (fun _ _ => ⟨qv, hQv, ?_, Nat.le_of_eq qt.symm⟩)
     (fun _ => ⟨cc.fin, vlt, hV, cc.vault, vt⟩) (fun v hv ho hk _ => ?_)
   · show tokenAmount s' dst = tokenAmount s dst + tokensFor _ _ _

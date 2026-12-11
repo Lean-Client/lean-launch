@@ -7,7 +7,7 @@ same theorems at another `Net`), and what each rests on. Lean's three standard a
 open LeanLaunch LeanLaunch.Proofs FairPresale
 
 #check (f1 cpmmMain (by decide) : F1 (consts cpmmMain) adapter (dispatch cpmmMain))
-#check (h1 cpmmMain (by decide) : H1 adapter (dispatch cpmmMain))
+#check (h1 cpmmMain (by decide) : H1 adapter (dispatch cpmmMain) (keyBytes Keys.cpmmMain) 136)
 #print axioms dispatch_all
 #print axioms f1
 #print axioms f3

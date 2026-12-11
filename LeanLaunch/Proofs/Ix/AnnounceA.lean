@@ -353,7 +353,7 @@ theorem announceTerms_ok {L : AccountView} {ix now notice window supply dl : UIn
   rw [kk] at hb
   have wd : ∀ o : UInt64, word t L o = (t.readU64 (L.dataPtr + o)).toNat := fun _ => rfl
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at c1 c2 c3
-  obtain ⟨c1a, c1b⟩ := c1; obtain ⟨c2a, c2b⟩ := c2; obtain ⟨⟨-, c3b⟩, c3c⟩ := c3
+  obtain ⟨⟨⟨c1a, c1b⟩, -⟩, -⟩ := c1; obtain ⟨c2a, c2b⟩ := c2; obtain ⟨⟨-, c3b⟩, c3c⟩ := c3
   have hBr : ∀ (x : UInt8) (u : UInt64), True := fun _ _ => trivial
   obtain ⟨hz, hnz, e4, e5⟩ : (Kit.key t (ix + 100) = (0, 0, 0, 0) → word t L lProtoTok = 0 ∧
       (t.readU64 (ix + 34)).toNat = 9500 ∧ t.mem (ix + 42) = 0 ∧ t.mem (ix + 43) = 0) ∧

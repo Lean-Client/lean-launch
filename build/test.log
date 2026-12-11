@@ -1,12 +1,12 @@
-build/lean_launch_amm_test.so sha256 6b3b1af090d1b0cc19fb77a5dfcdca5effbbd42df713b9bab502f57667b83b7f
-build/lean_launch_cpmm_test.so sha256 83504de0152327f1151214d9fd62ee4470a162f728de899bba2285d28e000d40
-build/lean_launch_damm_test.so sha256 69334b8aef3472924648765062b34c3da68f8ccfb523c74a2131582c73aa5572
-build/lean_launch_amm.so sha256 aabed42af412a64f97df66c256e985ba00e2390174a7cd03a4e736429e10f0b2
-build/lean_launch_cpmm.so sha256 aedca28bf389bfad8ca0345e6305cf2cd73e956269e2040ee47038f5d4805d31
-build/lean_launch_damm.so sha256 093010c2875dd24010a86753508cd89912cf893c3922f56507feb1b10471d339
-lean_launch_Amm.so: 55928 bytes
-lean_launch_Cpmm.so: 58096 bytes
-lean_launch_Damm.so: 56576 bytes
+build/lean_launch_amm_test.so sha256 1971fb1c5c15f0dce992ee3fa780e1243d8e745c9839ca3219b6c586a58cac1f
+build/lean_launch_cpmm_test.so sha256 e005199c6f24db27cf2bcf5bdd798f3fc2353f2fe26a47671cc4e114fc751889
+build/lean_launch_damm_test.so sha256 a0a733133bbda7005f4317d6771d14f7004221e986db839a505e03b96b56f227
+build/lean_launch_amm_main_test.so sha256 54dd15b0e011283e3297bffdbf76cdf7e4550a8eff7f676103356776c2c38a45
+build/lean_launch_cpmm_main_test.so sha256 dbf973d70be396322800c72b0972da3273154867b638c98af51bf34541e15c7c
+build/lean_launch_damm_main_test.so sha256 d113398e110e2d5504ba7fcb8d504098315e71ae8e19b79356ff097e71ce64c1
+lean_launch_Amm.so: 58064 bytes
+lean_launch_Cpmm.so: 60096 bytes
+lean_launch_Damm.so: 58512 bytes
 
 == RED TEAM: DAMM v2 pool squatted single-sided before Finalize
      squat: Some("InstructionError(2, Custom(1))")
@@ -47,6 +47,37 @@ ok    C: TeamClaim with a fake token program is refused
 
 == RED TEAM: the vaults' custody is checked after the calls
 ok    a refund from a quote vault with a delegate is refused (custody, after the call)
+
+== RED TEAM 2: mainnet fee destinations (the owner's two addresses)
+ok    mainnet: Finalize pays the treasury address (empty before) and the buyback address exactly their parts, as System accounts
+ok    mainnet: an empty treasury address and a part under the rent-exempt minimum: Finalize fails (why DEPLOY.md funds both)
+ok    mainnet: with both addresses funded (0.001 SOL), a Finalize whose parts are under the rent-exempt minimum goes through, exactly
+
+== RED TEAM 2: DAMM v2 finalizer keeps the dust
+ok    DAMM v2: a Finalize leaving 9 parts in a million of the pool's SOL is refused
+ok    DAMM v2: the honest Finalize: the venue left 0 lamports, and they went to the buyback destination
+ok    DAMM v2: the finalizer got back no more than it lent, the wSOL account's rent included
+
+== RED TEAM 2: tiny presale
+ok    Announce refuses a presale of 2 base units
+ok    Announce refuses a presale under 10^6 base units
+ok    Announce takes a presale of 10^6 base units
+ok    Announce refuses a pool under 10^4 base units
+
+== Announce's bounds: the window's start and length, the protocol's size
+ok    Announce takes a window starting 30 days after Announce
+ok    Announce refuses a window starting a second later
+ok    Announce takes a window open for 30 days
+ok    Announce refuses a window open a second longer
+ok    Announce takes a protocol of 1048576 bytes (1 MiB)
+ok    Announce refuses a protocol of 1048577 bytes
+
+== Claims: the destination's mint
+ok    SOL: a claim's tokens to an account of the contributor's of another mint
+ok    SOL: the claim to the right accounts
+ok    USDC: a claim's tokens to an account of the contributor's of another mint
+ok    USDC: a claim's quote back to an account of the contributor's that is not USDC
+ok    USDC: the claim to the right accounts
 
 == Announce
 ok    SOL: Announce of a launch whose parameters pass
@@ -93,7 +124,7 @@ ok    Announce refuses an empty entry with an amount
 ok    Announce accepts the same supply split over entries in any order (two presale entries add up)
 ok    the record holds the table as given, and the totals by kind
 ok    Announce refuses a pool share under 95% with no protocol
-build/lean_launch_cpmm_devnet.so sha256 defb76c889a70dd24ce8f86db08220dcdb92e1681f8e02f814e13776da63136f
+build/lean_launch_cpmm_devnet.so sha256 ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be
 
 == The devnet build: the same program with a minute's notice
 ok    devnet: Announce with sixty seconds of notice
@@ -101,12 +132,15 @@ ok    devnet: the deadline is the end + ten minutes
 ok    devnet: fifty-nine seconds are refused
 ok    mainnet: sixty seconds of notice are refused
 
-== What checking a protocol's bytes costs (Finalize on the Lean AMM build, SOL)
-ok    Finalize with a protocol of 0 KB: 13934 compute units (0 more than without a protocol)
-ok    Finalize with a protocol of 50 KB: 40909 compute units (26975 more than without a protocol)
-ok    Finalize with a protocol of 100 KB: 65909 compute units (51975 more than without a protocol)
-ok    Finalize with a protocol of 200 KB: 115909 compute units (101975 more than without a protocol)
-ok    Finalize with a protocol of 300 KB: 165909 compute units (151975 more than without a protocol)
+== What checking a protocol's bytes costs (Finalize, SOL; the largest protocol a launch pins, 1 MiB, on every venue)
+ok    Amm: Finalize with a protocol of 0 KB: 17920 compute units (0 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 50 KB: 44898 compute units (26978 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 100 KB: 69898 compute units (51978 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 200 KB: 119898 compute units (101978 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 300 KB: 169898 compute units (151978 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Amm: Finalize with a protocol of 1048 KB: 544186 compute units (526266 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Cpmm: Finalize with a protocol of 1048 KB: 621675 compute units (603755 more than the Lean AMM without a protocol; at most 1,000,000)
+ok    Damm: Finalize with a protocol of 1048 KB: 641103 compute units (623183 more than the Lean AMM without a protocol; at most 1,000,000)
 
 == Contribute
 ok    SOL: a contribution before the window opens
@@ -209,7 +243,8 @@ ok    Amm SOL: Finalize before the window closes
 ok    Amm SOL: a claim before Finalize
 ok    Amm SOL: Finalize, sent by a stranger
 ok    Amm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 728 bytes (≤ 1232)
-ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Amm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -263,7 +298,7 @@ ok    Amm USDC: Finalize before the window closes
 ok    Amm USDC: a claim before Finalize
 ok    Amm USDC: Finalize, sent by a stranger
 ok    Amm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 728 bytes (≤ 1232)
-ok    Amm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Amm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -344,7 +379,7 @@ ok    Amm SOL protocol: Finalize refuses a protocol whose bytes are not the pinn
 ok    Amm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Amm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Amm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 830 bytes (≤ 1232)
-ok    Amm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Amm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Amm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Amm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Amm SOL protocol: the protocol's token account got exactly its allocation
@@ -365,7 +400,7 @@ ok    Amm USDC protocol: Finalize refuses a protocol whose bytes are not the pin
 ok    Amm USDC protocol: Finalize refuses a destination that is not the derived one
 ok    Amm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Amm USDC protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 830 bytes (≤ 1232)
-ok    Amm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Amm USDC protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Amm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Amm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Amm USDC protocol: the protocol's token account got exactly its allocation
@@ -383,7 +418,8 @@ ok    Cpmm SOL: Finalize before the window closes
 ok    Cpmm SOL: a claim before Finalize
 ok    Cpmm SOL: Finalize, sent by a stranger
 ok    Cpmm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 786 bytes (≤ 1232)
-ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Cpmm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Cpmm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -437,7 +473,7 @@ ok    Cpmm USDC: Finalize before the window closes
 ok    Cpmm USDC: a claim before Finalize
 ok    Cpmm USDC: Finalize, sent by a stranger
 ok    Cpmm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 786 bytes (≤ 1232)
-ok    Cpmm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Cpmm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Cpmm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -516,7 +552,7 @@ ok    Cpmm SOL protocol: Finalize refuses a protocol whose bytes are not the pin
 ok    Cpmm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Cpmm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Cpmm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 888 bytes (≤ 1232)
-ok    Cpmm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Cpmm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Cpmm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Cpmm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Cpmm SOL protocol: the protocol's token account got exactly its allocation
@@ -537,7 +573,7 @@ ok    Cpmm USDC protocol: Finalize refuses a protocol whose bytes are not the pi
 ok    Cpmm USDC protocol: Finalize refuses a destination that is not the derived one
 ok    Cpmm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Cpmm USDC protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 888 bytes (≤ 1232)
-ok    Cpmm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Cpmm USDC protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Cpmm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Cpmm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Cpmm USDC protocol: the protocol's token account got exactly its allocation
@@ -555,13 +591,14 @@ ok    Damm SOL: Finalize before the window closes
 ok    Damm SOL: a claim before Finalize
 ok    Damm SOL: Finalize, sent by a stranger
 ok    Damm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
-ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
 ok    Damm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm SOL: the pool opens at the presale price (ratio 0.999999985)
+ok    Damm SOL: the pool opens at the presale price (ratio 1.000000015)
 ok    Damm SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -609,13 +646,13 @@ ok    Damm USDC: Finalize before the window closes
 ok    Damm USDC: a claim before Finalize
 ok    Damm USDC: Finalize, sent by a stranger
 ok    Damm USDC: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
-ok    Damm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm USDC: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm USDC: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Damm USDC: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm USDC: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm USDC: the record names the pool
 ok    Damm USDC: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm USDC: the pool opens at the presale price (ratio 0.999999537)
+ok    Damm USDC: the pool opens at the presale price (ratio 1.000000466)
 ok    Damm USDC: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm USDC: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm USDC: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -690,7 +727,7 @@ ok    Damm SOL protocol: Finalize refuses a protocol whose bytes are not the pin
 ok    Damm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Damm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Damm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 980 bytes (≤ 1232)
-ok    Damm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Damm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Damm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Damm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Damm SOL protocol: the protocol's token account got exactly its allocation
@@ -712,7 +749,7 @@ ok    Damm USDC protocol: Finalize refuses a protocol whose bytes are not the pi
 ok    Damm USDC protocol: Finalize refuses a destination that is not the derived one
 ok    Damm USDC protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Damm USDC protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 980 bytes (≤ 1232)
-ok    Damm USDC protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Damm USDC protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Damm USDC protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Damm USDC protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Damm USDC protocol: the protocol's token account got exactly its allocation
@@ -730,7 +767,8 @@ ok    Amm SOL: Finalize before the window closes
 ok    Amm SOL: a claim before Finalize
 ok    Amm SOL: Finalize, sent by a stranger
 ok    Amm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 728 bytes (≤ 1232)
-ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Amm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Amm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -787,7 +825,7 @@ ok    Amm SOL protocol: Finalize refuses a protocol whose bytes are not the pinn
 ok    Amm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Amm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Amm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 830 bytes (≤ 1232)
-ok    Amm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Amm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Amm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Amm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Amm SOL protocol: the protocol's token account got exactly its allocation
@@ -799,14 +837,15 @@ ok    Amm SOL protocol: a contributor claims after the handover
 ok    Amm SOL protocol: Announce refuses an upgradeable protocol
 ok    Amm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Amm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
-ok    Amm mainnet build: a USDC launch is refused (the treasury has no USDC account it can spend)
+ok    Amm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
 
 == A launch on Cpmm SOL
 ok    Cpmm SOL: Finalize before the window closes
 ok    Cpmm SOL: a claim before Finalize
 ok    Cpmm SOL: Finalize, sent by a stranger
 ok    Cpmm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 786 bytes (≤ 1232)
-ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Cpmm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Cpmm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Cpmm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Cpmm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Cpmm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -863,7 +902,7 @@ ok    Cpmm SOL protocol: Finalize refuses a protocol whose bytes are not the pin
 ok    Cpmm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Cpmm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Cpmm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 888 bytes (≤ 1232)
-ok    Cpmm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Cpmm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Cpmm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Cpmm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Cpmm SOL protocol: the protocol's token account got exactly its allocation
@@ -875,20 +914,21 @@ ok    Cpmm SOL protocol: a contributor claims after the handover
 ok    Cpmm SOL protocol: Announce refuses an upgradeable protocol
 ok    Cpmm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Cpmm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
-ok    Cpmm mainnet build: a USDC launch is refused (the treasury has no USDC account it can spend)
+ok    Cpmm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
 
 == A launch on Damm SOL
 ok    Damm SOL: Finalize before the window closes
 ok    Damm SOL: a claim before Finalize
 ok    Damm SOL: Finalize, sent by a stranger
 ok    Damm SOL: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
-ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm SOL: the venue left at most 16 lamports of the offer (0)
+ok    Damm SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Damm SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm SOL: the record names the pool
 ok    Damm SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm SOL: the pool opens at the presale price (ratio 0.999999985)
+ok    Damm SOL: the pool opens at the presale price (ratio 1.000000015)
 ok    Damm SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -940,7 +980,7 @@ ok    Damm SOL protocol: Finalize refuses a protocol whose bytes are not the pin
 ok    Damm SOL protocol: Finalize refuses a destination that is not the derived one
 ok    Damm SOL protocol: Finalize with the protocol frozen and its bytes the pinned ones
 ok    Damm SOL protocol: Finalize with a protocol went as a v0 transaction with the lookup table: 980 bytes (≤ 1232)
-ok    Damm SOL protocol: the fee is still exactly ⌊used/20⌋, split
+ok    Damm SOL protocol: the fee is still exactly ⌊used/20⌋, split (the buyback destination also gets what the venue left: 0)
 ok    Damm SOL protocol: the pool got its share of the raise (60% of what is used), within the dust
 ok    Damm SOL protocol: the protocol's destination got exactly the rest of the raise after the fee and the pool
 ok    Damm SOL protocol: the protocol's token account got exactly its allocation
@@ -952,15 +992,16 @@ ok    Damm SOL protocol: a contributor claims after the handover
 ok    Damm SOL protocol: Announce refuses an upgradeable protocol
 ok    Damm SOL protocol: Announce refuses a protocol whose bytes are not the pinned ones
 ok    Damm SOL protocol: Announce of a launch pinning a protocol refuses to go without the protocol's accounts
-ok    Damm mainnet build: a USDC launch is refused (the treasury has no USDC account it can spend)
-build/lean_launch_amm_devnet.so sha256 c638cb49634e31d986e0dcfc75f542ea06ce665f8588409c9cf220795c94335d
+ok    Damm mainnet build: a USDC launch is refused (USDC launches are off on mainnet)
+build/lean_launch_amm_devnet.so sha256 ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf
 
 == A launch on Amm devnet SOL
 ok    Amm devnet SOL: Finalize before the window closes
 ok    Amm devnet SOL: a claim before Finalize
 ok    Amm devnet SOL: Finalize, sent by a stranger
 ok    Amm devnet SOL: Finalize went as a v0 transaction with the cluster's lookup table: 728 bytes (≤ 1232)
-ok    Amm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Amm devnet SOL: the venue left at most 16 lamports of the offer (0)
+ok    Amm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Amm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Amm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Amm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
@@ -1008,20 +1049,21 @@ ok    Amm devnet SOL: team at +15768000 s: ⌊t_team · min(elapsed, len) / len�
 ok    Amm devnet SOL: team claim at +30000000 s
 ok    Amm devnet SOL: team at +30000000 s: ⌊t_team · min(elapsed, len) / len⌋ paid in all
 ok    Amm devnet SOL: the team got exactly t_team
-build/lean_launch_damm_devnet.so sha256 48b354d5592a5bc0a3058bad8002a76063858d6f9b6276874005607e5909b31b
+build/lean_launch_damm_devnet.so sha256 cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229
 
 == A launch on Damm devnet SOL
 ok    Damm devnet SOL: Finalize before the window closes
 ok    Damm devnet SOL: a claim before Finalize
 ok    Damm devnet SOL: Finalize, sent by a stranger
 ok    Damm devnet SOL: Finalize went as a v0 transaction with the cluster's lookup table: 878 bytes (≤ 1232)
-ok    Damm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ to the buyback pot
+ok    Damm devnet SOL: the venue left at most 16 lamports of the offer (0)
+ok    Damm devnet SOL: the fee: exactly ⌊used/20⌋/2 to the treasury and the rest of ⌊used/20⌋ (and what the venue left) to the buyback destination
 ok    Damm devnet SOL: the fee is 5% of what is used: treasury + buyback = ⌊used/20⌋
 ok    Damm devnet SOL: the purse kept exactly the excess above the hard cap (USDC: and the venue's dust)
 ok    Damm devnet SOL: the record: FINALIZED, used = min(raised, hard), opened = now
 ok    Damm devnet SOL: the record names the pool
 ok    Damm devnet SOL: the pool holds the raise less the fee and the pool tokens, within the dust
-ok    Damm devnet SOL: the pool opens at the presale price (ratio 0.999999985)
+ok    Damm devnet SOL: the pool opens at the presale price (ratio 1.000000015)
 ok    Damm devnet SOL: the position is locked for ever: no liquidity unlocked or vesting, all of it permanently locked, its NFT held by the authority
 ok    Damm devnet SOL: the vault keeps the contributors' and the team's tokens (and the pool's dust)
 ok    Damm devnet SOL: what the finalizer lent the authority came back but for the venue's rent and fee: the authority holds nothing
@@ -1068,4 +1110,4 @@ ok    Damm devnet SOL: the team got exactly t_team
 ok    random run: 751 launches; went through: 2976 contributions, 89 finalizes, 51 claims, 278 refunds, 47 team claims, 181 reclaims; 12608 refused; every launch always covered what it owed
 ok    random run: it reached every instruction
 
-976 passed, 0 failed
+1008 passed, 0 failed

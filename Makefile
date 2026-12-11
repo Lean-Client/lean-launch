@@ -10,14 +10,15 @@
 # make web-test   web/launch.js against the LiteSVM fixtures (web/test/fixtures.json; make web-fixtures rewrites them)
 # make check-built  the .so files are build/SHA256SUMS, rebuilt from the proven source byte for byte, and the ones
 #                 the last make test ran (build/test.log)
-# make venues     dump the two venue programs from mainnet over public RPC into tests/fixtures/ (not committed)
+# make venues     dump the two venue programs from mainnet (RPC: $HELIUS_RPC_URL) into tests/fixtures/ (not committed)
 #
 # The box is shared with a live validator: every Lean build runs through scripts/run.sh (nice, 4 threads, a hard
 # memory cap).
 LAKE ?= lake
 RUN ?= scripts/run.sh
 SOLANA ?= $(HOME)/.local/share/solana/install/releases/4.3.0/solana-release/bin/solana
-RPC ?= https://solana-rpc.publicnode.com
+# the RPC for `make venues`: our Helius endpoint, from the environment (never written down here)
+RPC ?= $(HELIUS_RPC_URL)
 VENUES = amm cpmm damm
 MAINNET = $(addprefix build/lean_launch_,$(addsuffix .so,$(VENUES)))
 DEVNET = $(addprefix build/lean_launch_,$(addsuffix _devnet.so,$(VENUES)))
@@ -55,8 +56,10 @@ entry_damm_main_test = entrypointDamm
 
 venues: tests/fixtures/raydium_cpmm.so tests/fixtures/damm_v2.so
 tests/fixtures/raydium_cpmm.so:
+	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
 	$(SOLANA) program dump -u $(RPC) CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C $@
 tests/fixtures/damm_v2.so:
+	@test -n "$(RPC)" || { echo "set HELIUS_RPC_URL (or RPC)"; exit 1; }
 	$(SOLANA) program dump -u $(RPC) cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG $@
 
 test: all venues

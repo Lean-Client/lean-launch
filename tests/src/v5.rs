@@ -128,6 +128,7 @@ fn cpmm_fees(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     let locked = pda(&[b"locked_liquidity", nft.as_ref()], &LOCK);
     let ld = c.data(&locked);
     r.check("Cpmm: the locked-liquidity record: this pool, this fee key, the launch's authority as the locker", ld[64..96] == *pool.key.as_ref() && ld[96..128] == *nft.as_ref() && ld[128..160] == *l.auth.as_ref(), String::new());
+    r.check("Cpmm: the launch records the fee key's mint (where its fee rights are)", c.data(&l.key)[712..744] == *nft.as_ref(), String::new());
     claim(&mut c, &l, &u).unwrap();
     let wsol = trader(&mut c, &l, &u);
     c.warp(2); // CPMM opens a new pool for swaps a second after it is made
@@ -271,6 +272,7 @@ fn damm_fees(r: &mut Report, root: &std::path::Path, so: &[u8]) {
     if res.is_err() { return; }
     let pool = pool_of(&c, &l);
     r.check("Damm: the position is locked for ever, its NFT alone in the owner's account", lp_locked(&c, &l, &pool), String::new());
+    r.check("Damm: the launch records the position NFT's mint", c.data(&l.key)[712..744] == c.data(&c.extra[&l.key])[40..72], String::new());
     claim(&mut c, &l, &u).unwrap();
     let wsol = trader(&mut c, &l, &u);
     let (t0, w0) = (c.balance(&u.tok), c.balance(&wsol));

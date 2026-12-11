@@ -23,8 +23,9 @@ addresses (USDC, the venue's ids, the fee destinations).
 
 ## Accounts and instructions
 
-web/INTERFACE.md has every byte: the launch (712 bytes: its terms at 8–256, its counters at 256–352, its allocation
-table and protocol at 352–600, its pool and LP terms at 600–708; the offsets are the `l…` constants below), the receipt (80 bytes: launch, contributor,
+web/INTERFACE.md has every byte: the launch (744 bytes: its terms at 8–256, its counters at 256–352, its allocation
+table and protocol at 352–600, its pool and LP terms at 600–708, then LockLp's flag and the mint of the LP's fee
+rights; the offsets are the `l…` constants below), the receipt (80 bytes: launch, contributor,
 amount), and the 11 instructions with their data and accounts (tag = first byte; every account distinct but a token
 program's slot that repeats the token's program, and Announce's team recipient, which may be the launcher):
 
@@ -46,7 +47,7 @@ namespace LeanLaunch
 
 abbrev launchMagic  : UInt64 := 0x3148434e55414c4c  -- "LLAUNCH1"
 abbrev receiptMagic : UInt64 := 0x3130545043524c4c  -- "LLRCPT01"
-abbrev launchSize   : UInt64 := 712
+abbrev launchSize   : UInt64 := 744
 abbrev receiptSize  : UInt64 := 80
 
 abbrev ANNOUNCED : UInt8 := 1
@@ -111,6 +112,8 @@ abbrev lVfc      : UInt64 := 640
 abbrev lLpDest   : UInt64 := 644  -- where the LP (or its fee key, or the position NFT) goes; zero when it is burned
 abbrev lConfig   : UInt64 := 676  -- Raydium CPMM: the AmmConfig (the fee tier) of the pool
 abbrev lLpDone   : UInt64 := 708  -- Raydium CPMM: 1 once LockLp has locked or sent the LP Finalize left with the authority
+abbrev lLpKey    : UInt64 := 712  -- where the fee rights are, once out: the position NFT's mint (DAMM v2), the fee key's
+                                  -- mint (CPMM, locked), or the LP mint (sent unlocked, or burned)
 
 -- The kinds of an allocation
 abbrev kPresale  : UInt8 := 1
@@ -579,7 +582,7 @@ period u16, reduction u16, max volatility u32, variable fee control u32; LP dest
   let qdec ← if quote == 0 then pure 9 else AccountView.readDataU8 quoteMint 44
   let bump ← loadU8 ix 1
   let d := a.launch.dataPtr
-  zeroWords d 0 89
+  zeroWords d 0 93
   allocate d ix 0
   allocate d ix 1
   allocate d ix 2
@@ -1236,6 +1239,7 @@ the order the instruction says (`ix[1]`: the quote first). Answers that order. -
   ammDeposit a v qFirst o
   let left ← measureWsol a
   let (n, out0) ← ammLpOut a l v.lpAcct v.lpMint
+  copyKey (a.launch.dataPtr + lLpKey) v.lpMint.keyPtr
   finalizeEnd a p o left
   lpEnd a l v.pool 144 v.lpAcct v.lpMint n out0
   poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 80 else 112) o.quote got0
@@ -1451,6 +1455,7 @@ ATA program, the Rent sysvar, the destination and its account, and the locking p
   let n ← AccountView.readDataU64 lpAcct 64
   SolanaM.require (n > 0) E.notLocked
   storeU8 d lLpDone 1
+  copyKey (d + lLpKey) (if (← lpLock d) == 0 then nftMint.keyPtr else lpMint.keyPtr)
   let a : FinAccs := ⟨launch, payer, auth, launch, launch, launch, launch, launch, spl, sysProg, launch, launch, venueProg⟩
   let v : CpmmAccs := ⟨launch, launch, pool, lpMint, lpAcct, vault0, vault1, launch, launch, ataProg, rent⟩
   let k : LockAccs := ⟨lockProg, lockAuth, nftMint, locked, lockVault, metadata, metaProg⟩
@@ -1632,6 +1637,7 @@ the pool's token B. Answers the order of the mints (`ix[1]`: the quote first). -
   if (← lpLock a.launch.dataPtr) == 0 then dammLock a v ix
   let left ← measureWsol a
   dammSend a v l ataProg
+  copyKey (a.launch.dataPtr + lLpKey) v.nftMint.keyPtr
   finalizeEnd a p o left
   checkPosition a v l
   poolGot a v.pool (if qFirst then v.vaultA else v.vaultB) (if qFirst then 232 else 264) o.quote got0

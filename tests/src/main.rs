@@ -183,7 +183,7 @@ pub fn make_token_to(c: &mut Chain, kind: Tok, dec: u8, supply: u64, to: Option<
     (mint, prog, launcher, tok)
 }
 
-/// A launch ready to announce: its account (712 zero bytes of the program), its authority, the vault (an
+/// A launch ready to announce: its account (744 zero bytes of the program), its authority, the vault (an
 /// associated token account of the authority) and, for USDC, the quote vault.
 pub fn prepare(c: &mut Chain, quote: u8, kind: Tok, p: Params) -> Launch { prepare_with(c, quote, kind, p, None) }
 pub fn prepare_with(c: &mut Chain, quote: u8, kind: Tok, p: Params, proto: Option<Proto>) -> Launch {

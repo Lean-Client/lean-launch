@@ -50,7 +50,7 @@ pub fn bincode_len(tx: &solana_transaction::versioned::VersionedTransaction) -> 
     (if sigs < 128 { 1 } else { 2 }) + 64 * sigs + m
 }
 pub const SOL: u64 = 1_000_000_000;
-pub const LAUNCH_SIZE: usize = 712;
+pub const LAUNCH_SIZE: usize = 744;
 pub const RECEIPT_SIZE: usize = 80;
 
 /// The rent-exempt minimum of an account of `len` bytes under this runtime's Rent sysvar (checked at start).

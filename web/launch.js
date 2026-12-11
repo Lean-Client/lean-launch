@@ -15,7 +15,7 @@ export const RENT_SYSVAR = P('SysvarRent111111111111111111111111111111111');
 export const COMPUTE_BUDGET = P('ComputeBudget111111111111111111111111111111');
 export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
 
-export const LAUNCH_SIZE = 712, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
+export const LAUNCH_SIZE = 744, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
 /** Announce's bounds: least tokens for the contributors and the pool; the window opens within MAX_DELAY seconds and
  * lasts at most MAX_LEN; the protocol's data account has at most MAX_PROTO bytes after its 45-byte header. */
 export const MIN_PRESALE = 1000000n, MIN_POOL = 10000n, MAX_DELAY = 2592000n, MAX_LEN = 2592000n, MAX_PROTO = 1048576;
@@ -117,7 +117,7 @@ const pda = (seeds, prog) => PublicKey.findProgramAddressSync(seeds.map((s) => (
 // ---------------------------------------------------------------- records
 
 const MAGIC_L = 0x3148434e55414c4cn, MAGIC_R = 0x3130545043524c4cn;
-/** A launch record (712 bytes), or null. `key` (optional) is kept as `key`. */
+/** A launch record (744 bytes), or null. `key` (optional) is kept as `key`. */
 export function decodeLaunch(data, k = null) {
   const d = Uint8Array.from(data);
   if (d.length !== LAUNCH_SIZE || rd(d, 0) !== MAGIC_L) return null;
@@ -134,6 +134,8 @@ export function decodeLaunch(data, k = null) {
     protocol: hasProto ? { program: key(d, 472), hash: d.slice(504, 536), destination: key(d, 536), seed: d.slice(568, 568 + d[466]),
       destBump: d[467], mintMode: d[464] } : null,
     terms: decodeTerms(d.slice(600, 708)), lpDone: d[708],
+    // where the LP's fee rights are once out: the position NFT's mint (DAMM v2), the fee key's (CPMM, locked), the LP mint
+    lpKey: zero(d, 712) ? null : key(d, 712),
   };
 }
 /** The pool and LP terms (Announce's data 196–304, the record's 600–708). */

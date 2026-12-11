@@ -1,0 +1,346 @@
+// node scripts/e2e-devnet.mjs <scenario>...   (run from the repository; web/node_modules)
+// Lean Launch end to end on devnet through web/launch.js, with test tokens and fresh test wallets the devnet deployer
+// funds. Scenarios: amm, cpmm, damm (a SOL launch over its hard cap, finalized by a third party: the fee, the pool at
+// the presale price, the LP burned or the position locked, claims with the excess back, a team claim during the vest;
+// `team=0` for no team share), refund-<venue> (soft cap missed: refunds, then Reclaim), proto-amm (a protocol pinned:
+// a frozen devnet program gets its tokens, quote, the mint authority and the LP), usdc-<venue> (AnnounceUsdc, then
+// Reclaim before the window: no devnet USDC to contribute). Every signature goes to devnet-e2e.log.
+import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
+import { createHash } from 'crypto';
+import { Connection, Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, TransactionInstruction } from '../web/node_modules/@solana/web3.js/lib/index.cjs.js'; // the copy web/launch.js loads
+import * as L from '../web/launch.js';
+
+const RPC = process.env.RPC ?? 'https://api.devnet.solana.com';
+const KEYS = '/home/ubuntu/.config/lean-launch/devnet';
+const LOG = new URL('../devnet-e2e.log', import.meta.url);
+const net = L.NETS.devnet, ids = L.PROGRAM_IDS.devnet;
+const c = new Connection(RPC, 'confirmed');
+const load = (f) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(f, 'utf8'))));
+const deployer = load(`${KEYS}/deployer.json`);
+const log = (s) => { console.log(s); appendFileSync(LOG, s + '\n'); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const B = BigInt;
+let fails = 0;
+const check = (what, ok, detail = '') => { if (!ok) fails++; log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? ` (${detail})` : ''}`); if (!ok) throw new Error(`check failed: ${what}`); };
+
+// test wallets: fresh keypairs kept (mode 600) so that what is left can be swept back to the deployer
+const WDIR = `${KEYS}/e2e`;
+if (!existsSync(WDIR)) mkdirSync(WDIR, { mode: 0o700 });
+const wallet = (name) => { const kp = Keypair.generate(); writeFileSync(`${WDIR}/${name}-${kp.publicKey.toBase58().slice(0, 8)}.json`, JSON.stringify([...kp.secretKey]), { mode: 0o600 }); return kp; };
+
+const retry = async (f, n = 25) => { for (let i = 0; ; i++) { try { return await f(); } catch (e) { if (i >= n || /simulation failed|custom program error|Signature verification|insufficient/i.test(String(e))) throw e; await sleep(Math.min(10000, 1500 * (i + 1))); } } };
+let ALT = null;
+/** Send a v0 transaction (fee payer the deployer unless `payer`), with the cluster's lookup table; logs the signature. */
+async function send(label, ixs, signers = [], payer = deployer) {
+  const all = [payer, ...signers.filter((s) => !s.publicKey.equals(payer.publicKey))];
+  for (let attempt = 0; ; attempt++) {
+    const { blockhash, lastValidBlockHeight } = await retry(() => c.getLatestBlockhash('confirmed'));
+    const msg = new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(ALT ? [ALT] : []);
+    const tx = new VersionedTransaction(msg); tx.sign(all);
+    let sig;
+    try {
+      sig = await retry(() => c.sendRawTransaction(tx.serialize(), { skipPreflight: false, maxRetries: 5 }));
+    } catch (e) {
+      log(`[${label}] FAILED before landing: ${e.message}`); if (e.logs) log(e.logs.map((x) => '    ' + x).join('\n')); throw e;
+    }
+    let res;
+    try { res = await retry(() => c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed')); }
+    catch (e) { if (attempt < 3 && /expired|block height/i.test(String(e))) { log(`[${label}] ${sig} expired, resending`); continue; } throw e; }
+    if (res.value.err) {
+      const t = await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }));
+      log(`[${label}] ${sig} FAILED ${JSON.stringify(res.value.err)}`); log((t?.meta?.logMessages ?? []).map((x) => '    ' + x).join('\n'));
+      throw new Error(`${label} failed: ${sig}`);
+    }
+    log(`[${label}] ${sig} (${tx.serialize().length} bytes)`);
+    return sig;
+  }
+}
+
+// ---------------------------------------------------------------- chain reads
+const info = (k) => retry(() => c.getAccountInfo(new PublicKey(k), 'confirmed'));
+const lamports = async (k) => B((await info(k))?.lamports ?? 0);
+const tokenAmount = async (k) => { const a = await info(k); return a ? Buffer.from(a.data).readBigUInt64LE(64) : 0n; };
+const mintSupply = async (k) => Buffer.from((await info(k)).data).readBigUInt64LE(36);
+const mintAuthority = async (k) => { const d = Buffer.from((await info(k)).data); return d.readUInt32LE(0) ? new PublicKey(d.subarray(4, 36)).toBase58() : null; };
+const launchOf = async (k) => L.decodeLaunch((await info(k)).data, k);
+const now = async () => { const s = await retry(() => c.getSlot('confirmed')); return B(await retry(() => c.getBlockTime(s))); };
+const waitUntil = async (t, what) => { log(`  waiting for ${what} (cluster time ${t})`); for (;;) { const n = await now(); if (n >= t) return n; await sleep(Math.min(10000, Math.max(2000, Number(t - n) * 500))); } };
+const rentCache = {};
+const rent = async (n) => (rentCache[n] ??= B(await retry(() => c.getMinimumBalanceForRentExemption(n))));
+
+// ---------------------------------------------------------------- instruction helpers
+const u64 = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(B(v)); return b; };
+const tix = (keys, data) => new TransactionInstruction({ programId: L.TOKEN, keys: keys.map(([k, s, w]) => ({ pubkey: new PublicKey(k), isSigner: !!s, isWritable: !!w })), data: Buffer.from(data) });
+const ataIx = (owner, mint, tp = L.TOKEN) => new TransactionInstruction({ programId: L.ATA, data: Buffer.from([1]), keys: [[deployer.publicKey, 1, 1], [L.ata(owner, mint, tp), 0, 1], [owner, 0, 0], [mint, 0, 0], [L.SYSTEM, 0, 0], [tp, 0, 0]]
+  .map(([k, s, w]) => ({ pubkey: new PublicKey(k), isSigner: !!s, isWritable: !!w })) });
+const transfer = (from, to, n) => SystemProgram.transfer({ fromPubkey: new PublicKey(from), toPubkey: new PublicKey(to), lamports: B(n) });
+
+/** A test mint (SPL Token, 6 decimals) of `supply`, all to the launcher's associated account; its mint authority then
+ * revoked, or handed to `newAuth` (mintMode 1). */
+async function makeMint(tag, launcher, supply, newAuth = null) {
+  const mint = Keypair.generate(), la = L.ata(launcher.publicKey, mint.publicKey);
+  await send(`${tag} mint ${mint.publicKey.toBase58()}`, [
+    L.createAccount({ from: deployer.publicKey, account: mint.publicKey, space: 82, program: L.TOKEN, lamports: await rent(82) }),
+    tix([[mint.publicKey, 0, 1]], [20, 6, ...launcher.publicKey.toBytes(), 0]),
+    ataIx(launcher.publicKey, mint.publicKey),
+    tix([[mint.publicKey, 0, 1], [la, 0, 1], [launcher.publicKey, 1, 0]], [7, ...u64(supply)]),
+    tix([[mint.publicKey, 0, 1], [launcher.publicKey, 1, 0]], [6, 0, ...(newAuth ? [1, ...new PublicKey(newAuth).toBytes()] : [0])]),
+  ], [mint, launcher]);
+  return mint.publicKey;
+}
+
+/** Announce a SOL (or USDC) launch from a new launcher wallet. */
+async function announce(tag, venue, { soft, hard, presale, team = 0n, protocol = null, poolBps = 9500n, quote = 0, window = 40n }) {
+  const program = ids[venue], launcher = wallet(`${tag}-launcher`), teamW = team ? wallet(`${tag}-team`) : null, launch = Keypair.generate();
+  const [auth] = L.authority(launch.publicKey, program);
+  const pool = (B(presale) * B(poolBps)) / 10000n;
+  const tProto = protocol ? protocol.tokens : 0n;
+  const table = [[1, presale], [2, pool], ...(team ? [[3, team]] : []), ...(protocol ? [[4, tProto]] : [])];
+  const supply = B(presale) + pool + B(team) + tProto;
+  const mint = await makeMint(tag, launcher, supply, protocol?.mintMode === 1 ? auth : null);
+  const t = await now(), start = t + net.notice + 20n, end = start + window;
+  const args = { program, launch: launch.publicKey, launcher: launcher.publicKey, launcherToken: L.ata(launcher.publicKey, mint), mint, team: teamW ? teamW.publicKey : launcher.publicKey,
+    quote, usdc: net.usdc, start, end, soft, hard, poolBps, table, protocol };
+  check(`${tag}: launch.js checkTerms passes the terms`, L.checkTerms({ ...args, now: t, notice: net.notice, supply }) === null);
+  const ixs = [L.createAccount({ from: deployer.publicKey, account: launch.publicKey, space: L.LAUNCH_SIZE, program, lamports: await rent(L.LAUNCH_SIZE) }), ataIx(auth, mint)];
+  if (quote) ixs.push(ataIx(auth, net.usdc));
+  ixs.push(L.announce(args));
+  log(`${tag}: launch ${launch.publicKey.toBase58()} on ${program} (${venue}), mint ${mint.toBase58()}, launcher ${launcher.publicKey.toBase58()}, team ${args.team.toBase58()}, supply ${supply}, presale ${presale}, pool ${pool}, team ${team}, protocol ${tProto}`);
+  await send(`${tag} Announce${quote ? 'Usdc' : 'Sol'}`, ixs, [launch, launcher]);
+  const Lr = await launchOf(launch.publicKey);
+  check(`${tag}: the record is the terms (state 1, caps, times, totals, the vault holds the supply)`, Lr.state === 1 && Lr.soft === B(soft) && Lr.hard === B(hard) && Lr.start === start && Lr.end === end
+    && Lr.deadline === end + net.window && Lr.tPresale === B(presale) && Lr.tPool === pool && Lr.tTeam === B(team) && Lr.tProtocol === tProto && Lr.venue === L.VENUE[venue]
+    && (await tokenAmount(Lr.vault)) === supply && (await tokenAmount(args.launcherToken)) === 0n);
+  return { tag, venue, program, launch: launch.publicKey, launcher, teamW, mint, auth, start, end, supply, quote };
+}
+
+/** Contributions (lamports, or USDC base units from the deployer's USDC account) from new wallets the deployer
+ * funds; each makes its receipt. */
+async function contribute(S, amounts) {
+  await waitUntil(S.start + 1n, `${S.tag} window`);
+  const rr = await rent(L.RECEIPT_SIZE), out = [];
+  for (const [i, amt] of amounts.entries()) {
+    const w = wallet(`${S.tag}-c${i}`), receipt = Keypair.generate();
+    const Lr = await launchOf(S.launch);
+    const cu = L.ata(w.publicKey, net.usdc);
+    const fund = S.quote ? [transfer(deployer.publicKey, w.publicKey, rr), ataIx(w.publicKey, net.usdc),
+      tix([[L.ata(deployer.publicKey, net.usdc), 0, 1], [cu, 0, 1], [deployer.publicKey, 1, 0]], [3, ...u64(amt)])] : [transfer(deployer.publicKey, w.publicKey, B(amt) + rr)];
+    await send(`${S.tag} Contribute${S.quote ? 'Usdc' : 'Sol'} ${amt} from ${w.publicKey.toBase58()}`, [...fund,
+      L.createAccount({ from: w.publicKey, account: receipt.publicKey, space: L.RECEIPT_SIZE, program: S.program, lamports: rr }),
+      L.contribute({ program: S.program, L: Lr, receipt: receipt.publicKey, contributor: w.publicKey, amount: amt, newReceipt: true, contributorUsdc: cu, usdc: net.usdc })], [w, receipt]);
+    out.push({ w, receipt: receipt.publicKey, amount: B(amt) });
+  }
+  const Lr = await launchOf(S.launch);
+  check(`${S.tag}: raised = the contributions`, Lr.raised === amounts.reduce((s, a) => s + B(a), 0n), `${Lr.raised}`);
+  return out;
+}
+
+/** Finalize by the deployer (a third party): the fee, the pool, the LP; answers the venue's accounts. */
+async function finalize(S, { lend = 0n } = {}) {
+  let Lr = await launchOf(S.launch);
+  await waitUntil(Lr.end, `${S.tag} end`);
+  const wsol = Keypair.generate(), extra = [], qm = Lr.quote ? net.usdc : L.NATIVE_MINT;
+  // SOL: lamports of the fee addresses and the launch; USDC: tokens of the fee accounts and the quote vault
+  const bal = (k) => (Lr.quote ? tokenAmount(k) : lamports(k)), unit = Lr.quote ? 'USDC base units' : 'lamports';
+  const [tk, bk, purse] = Lr.quote ? [net.treasuryUsdc, net.buybackUsdc, Lr.quoteVault] : [net.treasury, net.buyback, S.launch];
+  let venue;
+  if (S.venue === 'amm') {
+    const pool = Keypair.generate(), lpMint = Keypair.generate();
+    const r282 = { 256: await rent(256), 82: await rent(82), 165: await rent(165) };
+    const p = L.ammPrepare({ program: S.program, net, L: Lr, payer: deployer.publicKey, pool: pool.publicKey, lpMint: lpMint.publicKey, rent: (n) => r282[n] });
+    await send(`${S.tag} ammPrepare (pool ${pool.publicKey.toBase58()})`, p.instructions, [pool, lpMint]);
+    venue = p.venue; venue.pool = pool.publicKey;
+  } else if (S.venue === 'cpmm') venue = L.cpmmVenue({ net, L: Lr, program: S.program, quoteMint: qm });
+  else { const nft = Keypair.generate(); extra.push(nft); venue = L.dammVenue({ net, L: Lr, quoteMint: qm, nftMint: nft.publicKey }); venue.nft = nft.publicKey; }
+  if (!Lr.quote) extra.push(wsol);
+  const prelude = L.finalizePrelude({ program: S.program, L: Lr, finalizer: deployer.publicKey, wsol: wsol.publicKey, rent165: await rent(165) });
+  // the lend: launch.js lends 1 SOL; what the venue needs is less (CPMM's pool fee and rent, DAMM v2's rent), all but that comes back
+  if (S.venue !== 'amm') prelude[prelude.length - 1] = transfer(deployer.publicKey, S.auth, lend);
+  let protocol;
+  if (Lr.protocol) protocol = { programData: L.programData(Lr.protocol.program), token: L.ata(Lr.protocol.destination, Lr.mint), quote: Keypair.generate().publicKey,
+    lp: Lr.protocol.lpMode === 1 ? L.ata(Lr.protocol.destination, venue.lpMint) : Keypair.generate().publicKey };
+  const used = L.usedOf(Lr), fee = L.fee(used), tc = L.treasuryCut(used), bc = L.buybackCut(used), poolQ = L.poolQuote(Lr, used), protoQ = L.protocolQuote(Lr, used);
+  const t0 = await bal(tk), b0 = await bal(bk), d0 = await lamports(deployer.publicKey), dest0 = Lr.protocol ? await lamports(Lr.protocol.destination) : 0n;
+  const purse0 = await bal(purse);
+  const ix = L.finalize({ program: S.program, net, L: Lr, finalizer: deployer.publicKey, quoteSource: wsol.publicKey, venue, protocol });
+  const sig = await send(`${S.tag} Finalize (third party ${deployer.publicKey.toBase58()})`, [...L.computeBudget(), ...prelude, ix], extra);
+  Lr = await launchOf(S.launch);
+  const t1 = await bal(tk), b1 = await bal(bk), d1 = await lamports(deployer.publicKey);
+  log(`  used ${used} ${unit}, fee ${fee}: treasury +${t1 - t0} (${tk}), buyback +${b1 - b0} (${bk}); pool quote ${poolQ}; finalizer spent ${d0 - d1} lamports (fees, venue rent${S.venue === 'cpmm' ? ', CPMM pool fee' : ''})`);
+  check(`${S.tag}: state FINALIZED, used = min(raised, hard), pool recorded`, Lr.state === L.FINALIZED && Lr.used === used && Lr.pool?.toBase58() === venue.pool.toBase58());
+  check(`${S.tag}: the fee is exactly 5% of used, split 2.5% / 2.5% to the treasury and the buyback pot`, fee === used / 20n && t1 - t0 === tc && b1 - b0 === bc && tc + bc === fee, `${tc} + ${bc}`);
+  const paid = purse0 - (await bal(purse));
+  if (!Lr.quote) check(`${S.tag}: the launch account paid exactly used`, paid === used);
+  else check(`${S.tag}: the quote vault paid used, but for the venue's dust (${used - paid})`, paid <= used && paid * 100000n >= used * 99999n);
+  // the pool's reserves at the presale price
+  let resT, resQ;
+  if (S.venue === 'amm') { resT = await tokenAmount(venue.keys[2][0]); resQ = await tokenAmount(venue.keys[3][0]); }
+  else if (S.venue === 'cpmm') { const [v0, v1] = [venue.keys[5][0], venue.keys[6][0]]; [resQ, resT] = venue.quoteFirst ? [await tokenAmount(v0), await tokenAmount(v1)] : [await tokenAmount(v1), await tokenAmount(v0)]; }
+  else { resT = await tokenAmount(venue.keys[5][0]); resQ = await tokenAmount(venue.keys[6][0]); }
+  const [pn, pd] = L.price(Lr).presale; // quote per token: used / tPresale
+  const dev = Number(resQ * pd - pn * resT) / Number(pn * resT);
+  log(`  pool reserves: ${resT} tokens, ${resQ} ${unit}; presale price ${pn}/${pd}; pool price ${resQ}/${resT} (relative difference ${dev.toExponential(3)})`);
+  check(`${S.tag}: the pool holds the pool's tokens and quote (but for the venue's dust) at the presale price`, Math.abs(dev) < 1e-4 && resT <= Lr.tPool && resT * 100000n >= Lr.tPool * 99999n && resQ <= poolQ && resQ * 100000n >= poolQ * 99999n);
+  if (S.venue === 'damm') {
+    const d = Buffer.from((await info(venue.position)).data);
+    const rd128 = (o) => d.readBigUInt64LE(o) + (d.readBigUInt64LE(o + 8) << 64n);
+    const unlocked = rd128(152), vestedL = rd128(168), perm = rd128(184);
+    log(`  DAMM v2 position ${venue.position.toBase58()}: unlocked ${unlocked}, vesting ${vestedL}, permanently locked ${perm}`);
+    check(`${S.tag}: the position is permanently locked (no unlocked liquidity)`, unlocked === 0n && vestedL === 0n && perm > 0n);
+  } else if (Lr.protocol?.lpMode === 1) {
+    const sup = await mintSupply(venue.lpMint), held = await tokenAmount(protocol.lp);
+    check(`${S.tag}: the LP handed to the protocol: its account holds the whole LP supply`, sup > 0n && held === sup, `${held} of ${sup}`);
+  } else {
+    const sup = await mintSupply(venue.lpMint), held = await tokenAmount(L.ata(S.auth, venue.lpMint));
+    check(`${S.tag}: the LP is burned (the LP mint's supply 0, the authority's LP account empty)`, sup === 0n && held === 0n, `supply ${sup}`);
+  }
+  if (Lr.protocol) {
+    const dest = Lr.protocol.destination;
+    check(`${S.tag}: the protocol's destination got its tokens, its share of the raise, and the mint authority`,
+      (await tokenAmount(protocol.token)) === Lr.tProtocol && (await lamports(dest)) - dest0 === protoQ && (await mintAuthority(Lr.mint)) === dest.toBase58(),
+      `${Lr.tProtocol} tokens, ${protoQ} lamports to ${dest.toBase58()}`);
+  } else check(`${S.tag}: the mint has no mint authority`, (await mintAuthority(Lr.mint)) === null);
+  return { sig, venue, Lr };
+}
+
+/** Claims by the deployer for each contributor: tokens and the excess. */
+async function claims(S, cs) {
+  for (const x of cs) {
+    const Lr = await launchOf(S.launch), ta = L.ata(x.w.publicKey, Lr.mint), sh = L.shares(Lr, x.amount);
+    const cu = L.ata(x.w.publicKey, net.usdc), l0 = await lamports(x.w.publicKey), rl = await lamports(x.receipt), u0 = Lr.quote ? await tokenAmount(cu) : 0n;
+    await send(`${S.tag} Claim${Lr.quote ? 'Usdc' : 'Sol'} for ${x.w.publicKey.toBase58()}`, [ataIx(x.w.publicKey, Lr.mint), L.claim({ program: S.program, L: Lr, receipt: x.receipt, contributor: x.w.publicKey, tokenAccount: ta, contributorUsdc: cu, usdc: net.usdc })]);
+    const got = await tokenAmount(ta), lback = (await lamports(x.w.publicKey)) - l0 - rl, back = Lr.quote ? (await tokenAmount(cu)) - u0 : lback;
+    check(`${S.tag}: claim of ${x.amount}: ${sh.tokens} tokens and ${sh.back} ${Lr.quote ? 'USDC base units' : 'lamports'} back (pro rata), receipt closed (its rent to the contributor)`, got === sh.tokens && back === sh.back && (await info(x.receipt)) === null && (!Lr.quote || lback === 0n), `got ${got}, back ${back}`);
+  }
+  const Lr = await launchOf(S.launch), backs = cs.reduce((s, x) => s + L.shares(Lr, x.amount).back, 0n);
+  const dust = Lr.quote ? await tokenAmount(Lr.quoteVault) : (await lamports(S.launch)) - Lr.base, owed = Lr.raised - Lr.used - Lr.paidBack;
+  check(`${S.tag}: every receipt settled (open 0), paid back = the sum of the pro-rata excesses; left: ${dust} (rounding ${owed}${Lr.quote ? ', the rest the venue\'s dust' : ''})`,
+    Lr.open === 0n && Lr.paidBack === backs && owed < BigInt(cs.length) && (Lr.quote ? dust >= owed : dust === owed));
+}
+
+async function teamClaim(S, wait = 20n) {
+  let Lr = await launchOf(S.launch);
+  await waitUntil(Lr.opened + wait, `${S.tag} part of the vest`);
+  const tt = L.ata(S.teamW.publicKey, Lr.mint);
+  const sig = await send(`${S.tag} TeamClaim`, [ataIx(S.teamW.publicKey, Lr.mint), L.teamClaim({ program: S.program, L: Lr, teamToken: tt })]);
+  const bt = B((await retry(() => c.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }))).blockTime);
+  Lr = await launchOf(S.launch);
+  const got = await tokenAmount(tt);
+  // what vests at the transaction's time, give or take the gap between its block time and the Clock sysvar
+  const near = [-3n, -2n, -1n, 0n, 1n, 2n, 3n].map((e) => L.vested(Lr, bt + e).vested);
+  check(`${S.tag}: team claim ${bt - Lr.opened}s into the ${L.VEST}s vest: ${got} of ${Lr.tTeam} tokens = launch.js vested()`, got === Lr.teamClaimed && got > 0n && got < Lr.tTeam && near.includes(got));
+}
+
+/** Close the launcher's (empty) associated account, its rent back to the deployer. */
+const closeLauncherAta = (S) => send(`${S.tag} close the launcher's empty token account`, [tix([[L.ata(S.launcher.publicKey, S.mint), 0, 1], [deployer.publicKey, 0, 1], [S.launcher.publicKey, 1, 0]], [9])], [S.launcher]);
+
+/** Every test wallet's lamports back to the deployer. */
+async function sweep(ws) {
+  for (const w of ws) { const n = await lamports(w.publicKey); if (n > 0n) await send(`sweep ${w.publicKey.toBase58()}`, [transfer(w.publicKey, deployer.publicKey, n)], [w]); }
+}
+
+/** Devnet USDC for the USDC launch: swap `lamports` of devnet SOL on a devnet Raydium CPMM wSOL/USDC pool (input
+ * wSOL, mint0 = the native mint) into the deployer's associated USDC account. */
+async function swapForUsdc(poolKey, amountIn) {
+  const pool = new PublicKey(poolKey), d = Buffer.from((await info(pool)).data), k = (o) => new PublicKey(d.subarray(o, o + 32));
+  const [config, v0, v1, m0, m1, obs] = [k(8), k(72), k(104), k(168), k(200), k(296)];
+  if (!m0.equals(L.NATIVE_MINT) || m1.toBase58() !== net.usdc) throw new Error('not a wSOL/USDC pool');
+  const r0 = await tokenAmount(v0), r1 = await tokenAmount(v1), out = (r1 * B(amountIn)) / (r0 + B(amountIn));
+  const ws = L.ata(deployer.publicKey, L.NATIVE_MINT), us = L.ata(deployer.publicKey, net.usdc);
+  const disc = createHash('sha256').update('global:swap_base_input').digest().subarray(0, 8);
+  const swap = new TransactionInstruction({ programId: new PublicKey(net.cpmm), data: Buffer.concat([disc, u64(amountIn), u64((out * 90n) / 100n)]),
+    keys: [[deployer.publicKey, 1, 0], [net.cpmmAuth, 0, 0], [config, 0, 0], [pool, 0, 1], [ws, 0, 1], [us, 0, 1], [v0, 0, 1], [v1, 0, 1], [L.TOKEN, 0, 0], [L.TOKEN, 0, 0], [m0, 0, 0], [m1, 0, 0], [obs, 0, 1]]
+      .map(([x, s, w]) => ({ pubkey: new PublicKey(x), isSigner: !!s, isWritable: !!w })) });
+  const u0 = await tokenAmount(us);
+  await send(`swap ${amountIn} lamports for devnet USDC on CPMM pool ${poolKey} (expect ~${out})`, [ataIx(deployer.publicKey, L.NATIVE_MINT), ataIx(deployer.publicKey, net.usdc),
+    transfer(deployer.publicKey, ws, amountIn), tix([[ws, 0, 1]], [17]), swap, tix([[ws, 0, 1], [deployer.publicKey, 0, 1], [deployer.publicKey, 1, 0]], [9])]);
+  log(`  the deployer's USDC account ${us.toBase58()}: ${u0} -> ${await tokenAmount(us)}`);
+}
+
+// ---------------------------------------------------------------- scenarios
+const M = 1000000n; // token base units per token (6 decimals)
+const SOLx = (x) => B(Math.round(x * 1e9));
+
+async function launchA(venue, { team, quote = 0 }) {
+  const tag = `${venue}-a${team ? '' : '-team0'}${quote ? '-usdc' : ''}`;
+  log(`\n== ${tag}: ${quote ? 'USDC' : 'SOL'} launch, ${team ? 'team share 9.3% vesting' : 'no team share'}, over the hard cap, finalized by a third party (${new Date().toISOString()})`);
+  const cap = quote ? 1000000n : SOLx(0.01);
+  const S = await announce(tag, venue, { soft: cap, hard: cap, presale: 400000000n * M, team: team ? 80000000n * M : 0n, quote });
+  await closeLauncherAta(S);
+  const cs = await contribute(S, quote ? [cap, (cap * 3n) / 2n] : venue === 'amm' ? [cap, cap, cap] : [cap, (cap * 3n) / 2n]);
+  await finalize(S, { lend: venue === 'cpmm' ? SOLx(0.25) : SOLx(0.08) });
+  await claims(S, cs);
+  if (team) await teamClaim(S);
+  await sweep(cs.map((x) => x.w));
+}
+
+async function refundCase(venue) {
+  const tag = `${venue}-refund`;
+  log(`\n== ${tag}: soft cap missed, permissionless refunds, then Reclaim (${new Date().toISOString()})`);
+  const S = await announce(tag, venue, { soft: SOLx(0.05), hard: SOLx(0.1), presale: 400000000n * M, window: 30n });
+  const cs = await contribute(S, [SOLx(0.01), SOLx(0.01)]);
+  let Lr = await launchOf(S.launch);
+  await waitUntil(Lr.end, `${tag} end`);
+  Lr = await launchOf(S.launch);
+  check(`${tag}: launch.js says refund (raised ${Lr.raised} < soft ${Lr.soft})`, L.phase(Lr, await now()) === 'refund');
+  for (const x of cs) {
+    const l0 = await lamports(x.w.publicKey), rl = await lamports(x.receipt);
+    await send(`${tag} RefundSol for ${x.w.publicKey.toBase58()} (third party)`, [L.refund({ program: S.program, L: await launchOf(S.launch), receipt: x.receipt, contributor: x.w.publicKey })]);
+    check(`${tag}: refund of ${x.amount} in full, receipt closed`, (await lamports(x.w.publicKey)) - l0 - rl === x.amount && (await info(x.receipt)) === null);
+  }
+  Lr = await launchOf(S.launch);
+  await send(`${tag} Reclaim`, [L.reclaim({ program: S.program, L: Lr, launcherToken: L.ata(S.launcher.publicKey, S.mint) })], [S.launcher]);
+  Lr = await launchOf(S.launch);
+  check(`${tag}: RECLAIMED, the supply back to the launcher, the vault empty, nothing owed`, Lr.state === L.RECLAIMED && (await tokenAmount(L.ata(S.launcher.publicKey, S.mint))) === S.supply
+    && (await tokenAmount(Lr.vault)) === 0n && Lr.open === 0n && Lr.paidBack === Lr.raised);
+  await sweep(cs.map((x) => x.w));
+}
+
+async function protoCase(venue, programKey, file) {
+  const tag = `${venue}-proto`;
+  log(`\n== ${tag}: SOL launch pinning a protocol (frozen devnet program ${programKey}), mint authority and LP handed over, no team share (${new Date().toISOString()})`);
+  const hash = createHash('sha256').update(readFileSync(file)).digest();
+  const seed = new TextEncoder().encode('lean-launch-e2e');
+  const [dest, bump] = PublicKey.findProgramAddressSync([seed], new PublicKey(programKey));
+  const protocol = { program: programKey, hash, seed, bump, mintMode: 1, lpMode: 1, tokens: 100000000n * M };
+  const S = await announce(tag, venue, { soft: SOLx(0.01), hard: SOLx(0.01), presale: 400000000n * M, poolBps: 5000n, protocol });
+  const Lr = await launchOf(S.launch);
+  check(`${tag}: the destination is createProgramAddress([seed, [bump]], protocol) = ${dest.toBase58()}`, Lr.protocol.destination.equals(dest) && L.destination(seed, bump, programKey).equals(dest));
+  await closeLauncherAta(S);
+  await send(`${tag} the destination's token account`, [ataIx(dest, S.mint)]);
+  const cs = await contribute(S, [SOLx(0.01), SOLx(0.01)]);
+  await finalize(S);
+  await claims(S, cs);
+  await sweep(cs.map((x) => x.w));
+}
+
+async function usdcCase(venue) {
+  const tag = `${venue}-usdc`;
+  log(`\n== ${tag}: AnnounceUsdc (devnet USDC ${net.usdc}), then Reclaim during the notice (${new Date().toISOString()})`);
+  const S = await announce(tag, venue, { soft: 1000000n, hard: 2000000n, presale: 400000000n * M, quote: 1 });
+  let Lr = await launchOf(S.launch);
+  check(`${tag}: quote USDC, quote vault the authority's USDC account`, Lr.quote === 1 && Lr.quoteVault.equals(L.ata(S.auth, net.usdc)) && Lr.quoteDecimals === 6);
+  await send(`${tag} Reclaim (notice)`, [L.reclaim({ program: S.program, L: Lr, launcherToken: L.ata(S.launcher.publicKey, S.mint) })], [S.launcher]);
+  Lr = await launchOf(S.launch);
+  check(`${tag}: RECLAIMED, the supply back to the launcher`, Lr.state === L.RECLAIMED && (await tokenAmount(L.ata(S.launcher.publicKey, S.mint))) === S.supply);
+}
+
+// ---------------------------------------------------------------- main
+if (!L.ALTS.devnet) throw new Error('ALTS.devnet is not set');
+ALT = (await retry(() => c.getAddressLookupTable(new PublicKey(L.ALTS.devnet)))).value;
+if (!L.altOk(ALT, net)) throw new Error('the devnet lookup table is not frozen with altAddresses(devnet)');
+const startBal = await lamports(deployer.publicKey);
+for (const s of process.argv.slice(2)) {
+  const [name, arg] = s.split('=');
+  if (['amm', 'cpmm', 'damm'].includes(name)) await launchA(name, { team: arg !== '0' });
+  else if (name.startsWith('usdcfull-')) await launchA(name.slice(9), { team: true, quote: 1 });
+  else if (name === 'swap') { const [pool, n] = arg.split(':'); await swapForUsdc(pool, B(n)); }
+  else if (name.startsWith('refund-')) await refundCase(name.slice(7));
+  else if (name === 'proto-amm') await protoCase('amm', ids.damm, new URL('../build/lean_launch_damm_devnet.so', import.meta.url));
+  else if (name.startsWith('usdc-')) await usdcCase(name.slice(5));
+  else if (name === 'teamclaim') { const [launch, venue, team] = arg.split(':'); await teamClaim({ tag: `${venue}-a`, launch: new PublicKey(launch), program: ids[venue], teamW: { publicKey: new PublicKey(team) } }); }
+  else if (name === 'sweep') await sweep(readdirSync(WDIR).filter((f) => f.endsWith('.json')).map((f) => load(`${WDIR}/${f}`)));
+  else throw new Error(`unknown scenario ${s}`);
+}
+const endBal = await lamports(deployer.publicKey);
+log(`deployer ${deployer.publicKey.toBase58()}: ${Number(startBal) / 1e9} -> ${Number(endBal) / 1e9} SOL (${process.argv.slice(2).join(' ')}: ${Number(startBal - endBal) / 1e9} SOL spent); ${fails} failed checks`);

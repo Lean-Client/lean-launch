@@ -1,69 +1,82 @@
-# Lean Launch: the on-chain interface, for a front end
+# Lean Launch v5 interface
 
-Everything a page needs to read a launch and build its instructions. The program's source is the reference
-(`LeanLaunch/Program.lean`); `web/launch.js` implements this file and `web/test/launch.mjs` checks it against the
-LiteSVM run of the builds (`make web-fixtures`). All integers are little-endian; amounts are base units (u64); times
-are unix seconds from the Clock sysvar (not slots). Keys below are base58.
+[Overview](../README.md) · [Programs](#1-programs-and-builds) · [Accounts](#3-accounts) · [Instructions](#4-instructions) · [Errors](#5-errors) · [Formulas](#6-display-formulas)
+
+Use this guide with [launch.js](launch.js) and the [Lean source](../LeanLaunch/Program.lean).
+Integers are little-endian. Amounts are base units, usually u64, and times are Unix seconds from the
+Clock sysvar. Public addresses use base58 in this guide and 32 raw bytes on chain.
+
+To read a launch, select `PROGRAM_IDS[cluster][venue]` and check the account owner against that ID.
+Use `launchFilters()` with `getProgramAccounts` and `decodeLaunch(data, address)` for each result.
+Use `receiptFilters(launch, contributor)` and `decodeReceipt` for receipts, then `phase(L, now)` and
+`shares(L, amount)` for display. Pass amounts as `bigint` to preserve precision. The
+[fixture checks](test/launch.mjs) show how to build each instruction and compare the resulting records.
 
 ## 1. Programs and builds
 
-Six builds of one source, one program id each. A build calls one venue and pins one cluster's addresses:
+Each build targets one cluster and one venue. Mainnet v5 is frozen and accepts SOL only.
+Devnet accepts SOL and USDC. See the [mainnet deployment record](../DEPLOY.md#49-v5-on-mainnet-2026-12-11)
+for the build hashes and [replay instructions](../README.md#replay-v5) for verification.
 
 | Build | Venue byte (launch[10]) | Notice (Announce → window opens, at least) | Finalize window (end → deadline) |
 |---|---|---|---|
-| `lean_launch_amm.so`, `…_cpmm.so`, `…_damm.so` (mainnet; built once the owner's fee addresses are in `scripts/keys.mjs`) | 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2 | 86,400 s (1 day) | 172,800 s (2 days) |
+| `lean_launch_amm.so`, `…_cpmm.so`, `…_damm.so` (mainnet) | 1 Lean AMM, 2 Raydium CPMM, 3 Meteora DAMM v2 | 86,400 s (1 day) | 172,800 s (2 days) |
 | `…_amm_devnet.so`, `…_cpmm_devnet.so`, `…_damm_devnet.so` | same | 60 s | 600 s |
 
-Program ids (`PROGRAM_IDS` in launch.js; their keypairs are generated, the programs are deployed per DEPLOY.md):
+The launch program IDs and frozen address lookup tables are exported as `PROGRAM_IDS` and `ALTS`.
 
-| | Lean AMM build | CPMM build | DAMM v2 build |
+| Cluster | Lean AMM build | CPMM build | DAMM v2 build |
 |---|---|---|---|
-| mainnet | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
-| devnet | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` |
+| mainnet | `FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N` | `Hg6wmthzWZcsZAK2iq4kRSxYxVKLpyCgQGsfhbd3XLgd` | `C6ajA8V37cYSuDwxaiegExSAZ5CZNghs2ToXQwDLYFsj` |
+| devnet | `BWrehXKKiqkMo3hdeBRZG5Y6ycDyd6br5H6myBzftsdz` | `13uzgVZ3NRvEVkLjioR7aVtPSaQ6Gz5PFfGLc6K53bz` | `MtzDSP86sqUBHzSFayUE23MG6PfgoGYYE2ZvgF9v5dK` |
 
-A page lists launches per program id (`getProgramAccounts`, §3).
-
-Addresses each build pins (launch.js `NETS`):
+Use `NETS[cluster]` for network addresses. For CPMM, read the config named in the launch terms.
+`cpmmTiers` lists candidate accounts for a new launch. Check their current contents before use.
 
 | | mainnet | devnet |
 |---|---|---|
 | USDC mint | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
 | Lean AMM (frozen copy) | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` |
-| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | `DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb` |
-| CPMM AmmConfig (index 0) | `D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2` | `5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy` |
-| CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `CXniRufdq5xL8t8jZAPxsPZDpuudwuJSPWnbcD5Y5Nxq` |
-| CPMM create-pool fee receiver | `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` | `3oE58BKVt8KuYkGxx8zBojugnymWmBiyafWgMrnb6eYy` |
+| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | `CPMDWBwJDtYax9qW7AyRuVC19Cc4L4Vcy4n2BHAbHkCW` |
+| CPMM example AmmConfig | `D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2` | `9zSzfkYy6awexsHvmggeH36pfVUdDGyCcwmjT3AQPBj6` |
+| CPMM authority | `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` | `7rQ1QFNosMkUCuh7Z7fPbTHvh73b68sQYdirycEzJVuw` |
+| CPMM create-pool fee receiver | `DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8` | `G11FKBRaAkHAKuLCgLM6K6NUc9rTjPAznRCjZifrTQe2` |
+| Raydium locking program | `LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE` | `DLockwT7X7sxtLmGH9g5kmfcjaBtncdbUmi738m5bvQC` |
+| Locking authority | `3f7GcQFG397GAaEnv51zR6tsTVihYRydnydDD1cXekxH` | `7AFUeLVRjBfzqK3tTGw8hN48KLQWSk6DTE8xprWdPqix` |
 | DAMM v2 / its pool authority / event authority | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` / `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` / `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` | same |
-| Fee destinations, SOL: treasury share, buyback share (direct lamport moves from the launch account, after the last call: an executable address is paid too; the buyback one also gets what the venue left of the pool's share, at most 16 lamports) | two addresses the owner controls, each funded with 0.001 SOL before the first Finalize: treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`, buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (`scripts/keys.mjs`, the one place they are set; `NETS.mainnet` must equal them: `make web-test`) | the treasury admin `9eGyw8gbxfdL4fCcoWZp5GpQ6Ls2QjEPk6ixqGj9msQ4`, the treasury config `Gj2uVn22iZsiAUf5iB9LFg98xn8UWcyJ9VBeAZJit1QG` |
-| Fee destinations, USDC (two token accounts) | none yet: **the mainnet builds take no USDC launch** (`NETS.mainnet.usdcLaunches` false; AnnounceUsdc fails with 9). Turning USDC on needs the two addresses' associated USDC accounts (created) in `scripts/keys.mjs` and its `usdc` flag, then new builds | `GuQycsetax8ZkewGsTfa2dUegAJV98uj7ZwUQTdzSSFL`, `AACH4Mm9BAiGWY6QmGNd6bwYQH2WqHWSsDnti1eKGMPD` |
+| SOL fee recipients | `NETS.mainnet.treasury` and `NETS.mainnet.buyback` | `NETS.devnet.treasury` and `NETS.devnet.buyback` |
+| USDC fee recipients | USDC disabled. AnnounceUsdc returns error 9 | `NETS.devnet.treasuryUsdc` and `NETS.devnet.buybackUsdc` |
+| Address lookup table | `zUuxR62oX9oAEewDyX8ZgkwCcWsBt5o4hZR5Ch9BXqR` | `5au8bW9zybU2DE9W1t4BLMKcdypJirRWbcUrh6o2exkR` |
 
-Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
+The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`, ATA `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, native mint
 `So11111111111111111111111111111111111111112`, Rent sysvar `SysvarRent111111111111111111111111111111111`.
 
 ## 2. Addresses
 
-- **Authority** of a launch: `findProgramAddress(["auth", launch], program)`; the record keeps its bump at [8] (the
-  program accepts any bump that gives the address; launch.js uses the canonical one). It holds the vault, the
-  quote vault and Finalize's temporary accounts; only the program signs for it.
-- **Launch** and **receipt** accounts are new keypair accounts (not PDAs), created owned by the program in the same
-  transaction as Announce / the first Contribute: launch 600 bytes, receipt 80 bytes, rent-exempt.
-- **Protocol destination** (launches that pin a protocol): `createProgramAddress([seed, [destBump]], protocolProgram)`
-  with the one seed of `seedLen` bytes; the program computes it at Announce without the off-curve test and stores it
-  at [536].
-- **Venue PDAs** (Finalize): CPMM pool `["pool", config, mint0, mint1]` (mint0 < mint1 by bytes), LP mint
-  `["pool_lp_mint", pool]`, vaults `["pool_vault", pool, mint]`, observation `["observation", pool]`, the authority's
-  LP account = ATA(auth, SPL Token, lpMint); DAMM v2 pool `["cpool", max(mintA, mintB), min(…)]`, position
-  `["position", nftMint]`, NFT account `["position_nft_account", nftMint]`, vaults `["token_vault", mint, pool]`;
-  Lean AMM pool authority `["auth", pool]` under the AMM.
+- Derive the launch authority with `findProgramAddress(["auth", launch], program)`. The program accepts
+  any valid bump and stores it at offset 8. The JavaScript builder defaults to the canonical bump.
+  The authority holds the vault, quote vault and temporary accounts.
+- Create the launch (744 bytes) and receipt (80 bytes) as rent-exempt accounts owned by the selected
+  program in the transaction that announces the launch or makes the first contribution on the receipt.
+- For a pinned protocol the destination uses `createProgramAddress([seed, [destBump]], protocolProgram)`.
+  The on-chain derivation uses the first `seedLen` bytes, omits the off-curve test and stores the result
+  at offset 536.
+- Derive the CPMM pool with `["pool", config, mint0, mint1]`. Sort the mints by bytes. Other seeds are
+  `["pool_lp_mint", pool]` for the LP mint, `["pool_vault", pool, mint]` for each vault and
+  `["observation", pool]` for the observation. The authority uses its associated LP token account.
+- Derive the DAMM v2 pool using `["cpool", max(mintA, mintB), min(mintA, mintB)]`. Use
+  `["position", nftMint]` for the position, `["position_nft_account", nftMint]` for the NFT account
+  and `["token_vault", mint, pool]` for the vaults.
+- Derive the Lean AMM pool authority with `["auth", pool]` under the AMM.
 
 ## 3. Accounts
 
-### Launch (600 bytes, owner = the program)
+### Launch (744 bytes, owned by the program)
 
 | Offset | Size | Field | Notes |
 |---|---|---|---|
-| 0 | 8 | magic | ASCII `LLAUNCH1` (u64 0x3148434e55414c4c); 0 before Announce |
+| 0 | 8 | magic | ASCII `LLAUNCH1` (u64 0x3148434e55414c4c), zero before Announce |
 | 8 | 1 | bump | the authority's bump |
 | 9 | 1 | quote | 0 SOL, 1 USDC |
 | 10 | 1 | venue | 1 Lean AMM, 2 CPMM, 3 DAMM v2 |
@@ -72,7 +85,7 @@ Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 | 13 | 1 | quote decimals | 9 (SOL) or the USDC mint's (6) |
 | 16 | 32 | mint | the launched token |
 | 48 | 32 | vault | the authority's token account holding the supply |
-| 80 | 32 | quote vault | USDC: the authority's USDC account holding the raise; SOL: zero (the raise is this account's lamports) |
+| 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Zero on SOL launches, which hold lamports in the launch account |
 | 112 | 32 | launcher | |
 | 144 | 32 | team recipient | the team's tokens go to a token account it owns |
 | 176 | 8 | announced | time of Announce |
@@ -84,7 +97,7 @@ Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 | 224 | 8 | t_presale | tokens for contributors (sum of kind-1 entries) |
 | 232 | 8 | t_pool | tokens for the pool (kind 2) |
 | 240 | 8 | t_team | tokens for the team (kind 3) |
-| 248 | 8 | vest | the team's vesting length: 15,768,000 s (182.5 days) |
+| 248 | 8 | vest | 15,768,000 seconds (182.5 days) |
 | 256 | 8 | raised | sum of contributions |
 | 264 | 8 | open | receipts not yet settled |
 | 272 | 8 | used | min(raised, hard), written by Finalize |
@@ -92,25 +105,28 @@ Well-known: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, Token-2022
 | 288 | 8 | paidBack | quote paid back (refunds and the excess of claims) |
 | 296 | 8 | claimed | contributors' tokens paid |
 | 304 | 8 | teamClaimed | team tokens paid |
-| 312 | 8 | base | SOL: the account's lamports at Announce (its rent); USDC: 0 |
+| 312 | 8 | base | Initial lamports at Announce for SOL, zero for USDC |
 | 320 | 32 | pool | the venue's pool (Finalize) |
-| 352 | 6 × 16 | allocation table | entry i at 352 + 16i: kind u8 at +0 (0 empty, 1 presale, 2 pool, 3 team, 4 protocol), amount u64 at +8 |
+| 352 | 6 × 16 | allocation table | Entry i starts at 352 + 16i with kind u8 at +0 (0 empty, 1 presale, 2 pool, 3 team, 4 protocol) and amount u64 at +8 |
 | 448 | 8 | poolBps | the pool's share of `used`, basis points (9500 without a protocol) |
 | 456 | 8 | t_protocol | tokens for the protocol (kind 4) |
-| 464 | 1 | mintMode | 0 mint authority revoked; 1 held by the authority, handed to the protocol at Finalize |
-| 465 | 1 | lpMode | 0 LP burned / position locked; 1 LP handed to the protocol |
+| 464 | 1 | mintMode | 0 for revoked, 1 for mint authority transferred to the protocol at Finalize |
+| 465 | 1 | reserved | zero in v5. LP terms start at 600 |
 | 466 | 1 | seedLen | ≤ 32 |
 | 467 | 1 | destBump | |
-| 472 | 32 | protocol program | zero: none |
+| 472 | 32 | protocol program | zero if absent |
 | 504 | 32 | protocol ELF sha256 | of the program data after its 45-byte header (upgradeable loader) |
 | 536 | 32 | protocol destination | computed at Announce |
 | 568 | 32 | seed | its first seedLen bytes are the seed |
+| 600 | 108 | terms | [Pool and liquidity terms](#pool-and-liquidity-terms) copied from Announce |
+| 708 | 1 | lpDone | CPMM only. Set to 1 when LockLp completes |
+| 712 | 32 | lpKey | DAMM v2 position NFT mint, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
 
-Bytes 8–256 (but the state at 11) and 320–600 (but the pool at 320, written once by Finalize) are written once, by
-Announce. List launches: `getProgramAccounts(program, { filters: [{ dataSize: 600 }] })` (add
-`memcmp { offset: 0, bytes: base58("LLAUNCH1") }` to skip unannounced ones).
+Announce writes the fixed terms in `[8, 256)` except the state byte, and `[352, 708)`.
+Finalize records the pool at 320 and, on Lean AMM and DAMM v2, the mint at 712. On CPMM, LockLp
+records the mint. Filter launches by size 744 and magic `LLAUNCH1` at offset zero.
 
-### Receipt (80 bytes, owner = the program; closed when settled)
+### Receipt (80 bytes, closed when settled)
 
 | Offset | Size | Field |
 |---|---|---|
@@ -119,24 +135,23 @@ Announce. List launches: `getProgramAccounts(program, { filters: [{ dataSize: 60
 | 40 | 32 | contributor |
 | 72 | 8 | amount (quote base units, all of this contributor's contributions through this receipt) |
 
-A contributor's receipts: `getProgramAccounts(program, { filters: [{ dataSize: 80 }, { memcmp: { offset: 8, bytes:
-launch } }, { memcmp: { offset: 40, bytes: contributor } }] })`. Settling (Claim or Refund) zeroes the record and
-moves its lamports to the contributor (the account disappears). One receipt per contributor is the usual case; more
-are allowed.
+Filter by size 80, launch address at offset 8 and contributor at 40. A contributor may have multiple
+receipts. No per-wallet cap applies in v5. Claim and Refund clear the record and return its lamports to
+the contributor.
 
 ## 4. Instructions
 
-Tag = data[0]. Account flags: **S** signer, **W** writable. Every account is a distinct entry, except a token
-program's slot that repeats the token's own program (marked *dup ok*; a client simply names the same key twice and
-the message de-duplicates it), and Announce's team recipient, which may repeat the launcher (a launch with no team
-share names the launcher). The number of accounts must be exact.
+The first data byte is the tag. **S** means signer and **W** means writable. Account counts are exact.
+Use distinct accounts except for the repeated token program slots marked below, the team recipient
+repeating the launcher, or the LP destination repeating the finalizer or LockLp payer. In a Lean AMM or DAMM v2
+Finalize the protocol destination may also repeat the LP destination.
 
 | Tag | Name | Data | Accounts |
 |---|---|---|---|
-| 0 | AnnounceSol | 196 bytes, below | launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program, team recipient (*dup ok* with the launcher); then, only if the launch pins a protocol, the protocol program and its program-data account |
-| 1 | AnnounceUsdc | 196 bytes | as 0 (the protocol's two accounts last), with the quote vault (W) and USDC mint after the team recipient; not on mainnet |
-| 2 | ContributeSol | `[2, amount u64]` | launch (W), receipt (W; S when new), contributor (S, W), System program |
-| 3 | ContributeUsdc | `[3, amount u64]` | launch (W), receipt (W; S when new), contributor (S), contributor's USDC account (W), quote vault (W), USDC mint (the build's), SPL Token |
+| 0 | AnnounceSol | 304 bytes | launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program, team recipient. Append the CPMM config on CPMM, then the protocol program and program-data account if pinned |
+| 1 | AnnounceUsdc | 304 bytes | same order as 0, inserting quote vault (W) and USDC mint after the team recipient and before any config or protocol accounts. Devnet only |
+| 2 | ContributeSol | `[2, amount u64]` | launch (W), receipt (W, S when new), contributor (S, W), System program |
+| 3 | ContributeUsdc | `[3, amount u64]` | launch (W), receipt (W, S when new), contributor (S), contributor's USDC account (W), quote vault (W), USDC mint, SPL Token |
 | 4 | Finalize | `[4, quoteFirst u8, venue args]` | §4.2 |
 | 5 | ClaimSol | `[5]` | launch (W), receipt (W), contributor (W), contributor's token account (W), vault (W), mint, authority, token program |
 | 6 | ClaimUsdc | `[6]` | as 5, then contributor's USDC account (W), quote vault (W), USDC mint, SPL Token (*dup ok* with the token program) |
@@ -144,17 +159,17 @@ share names the launcher). The number of accounts must be exact.
 | 8 | RefundUsdc | `[8]` | launch (W), receipt (W), contributor (W), contributor's USDC account (W), quote vault (W), USDC mint, authority, SPL Token |
 | 9 | Reclaim | `[9]` | launch (W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program |
 | 10 | TeamClaim | `[10]` | launch (W), team recipient's token account (W), vault (W), mint, authority, token program |
+| 11 | LockLp | `[11]` | [CPMM only](#43-locklp) |
 
-Claim, Refund and TeamClaim need no signature but the fee payer's: anyone may send them, and they pay only the
-receipt's contributor (any token account the contributor owns, of the launch's mint for the tokens and of USDC for a
-USDC claim's quote back: 10 otherwise) or the team recipient. In every instruction the
-token program must be SPL Token or Token-2022 and the owner of the mint (IncorrectProgramId otherwise), the SPL
-Token slot SPL Token, and the USDC mint the build's; and after the calls of an instruction that signs for the
-authority, the vault and the quote vault must still be the authority's with no delegate and no close authority (5). A new receipt is created by
-the contributor in the same transaction (System CreateAccount, 80 bytes, owner = program) and signs its first
-Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,000).
+Anyone can submit Claim, Refund and TeamClaim. Payment goes to the receipt's contributor or the recorded
+team recipient. Token accounts must belong to that recipient and match the mint. The token program must
+own the mint and be SPL Token or Token-2022. The SPL slot always names SPL Token. Vaults held by the
+launch authority must have no delegate or close authority.
 
-### 4.1 Announce data (196 bytes)
+A new 80-byte receipt signs its first Contribute. The minimum **request** is 0.01 SOL (10,000,000 lamports)
+or 1 USDC (1,000,000 base units). When `fill = 1`, the final transfer can be smaller if less room remains.
+
+### 4.1 Announce data (304 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
@@ -164,44 +179,76 @@ Contribute. Minimum contribution: 0.01 SOL (10,000,000 lamports), 1 USDC (1,000,
 | 10 | 8 | end (> start, ≤ start + 30 days) |
 | 18 | 8 | soft cap (> 0) |
 | 26 | 8 | hard cap (≥ soft) |
-| 34 | 8 | poolBps (1..9500; exactly 9500 without a protocol) |
-| 42 | 1 | mintMode (0; 1 only with a protocol) |
-| 43 | 1 | lpMode (0; 1 only with a protocol, and not on the DAMM v2 build) |
+| 34 | 8 | poolBps (1 to 9500, exactly 9500 without a protocol) |
+| 42 | 1 | mintMode (0 or, with a protocol, 1) |
+| 43 | 1 | reserved, must be zero |
 | 44 | 1 | seedLen (≤ 32) |
 | 45 | 1 | destBump |
-| 46 | 6 × 9 | allocation table: entry i at 46 + 9i, kind u8 then amount u64; empty entries are kind 0, amount 0 |
-| 100 | 32 | protocol program id (zero: none) |
+| 46 | 6 × 9 | allocation table. Entry i at 46 + 9i contains kind u8 then amount u64. Empty entries use kind 0, amount 0 |
+| 100 | 32 | protocol program ID (zero if absent) |
 | 132 | 32 | its ELF sha256 |
 | 164 | 32 | seed (zero-padded) |
+| 196 | 108 | pool and liquidity terms, below |
 
-Announce requires: the entries' totals by kind add up to the mint's whole supply exactly; t_presale ≥ 10^6 and t_pool ≥
-10^4 base units (16 otherwise); t_team ≤ ⌊supply / 10⌋; t_pool = ⌊t_presale · poolBps / 10000⌋ with 1 ≤ poolBps ≤ 9500 (so a protocol may take
-up to 94.99% of what is used: a page shows it); without a protocol, t_protocol = 0 and both modes 0. With a protocol,
-its program is checked as at Finalize: the upgradeable loader's, no upgrade authority, at most 1 MiB (1,048,576 bytes)
-after its data account's 45-byte header, the SHA-256 of those bytes the pinned one (17, 18). The window opens within 30
-days of Announce and lasts at most 30 days (3). The mint: SPL Token or Token-2022 (extensions: metadata pointer and token metadata only), no freeze
-authority, no mint authority (mintMode 0) or the launch's authority as mint authority (mintMode 1), initialized. The
-vault (and USDC quote vault): a token account of the authority, of that mint, 165 bytes (or 170 with the
-immutable-owner extension alone: a Token-2022 ATA), empty, not frozen, no delegate, no close authority. The
-launcher's token account must be owned by the launcher and hold the whole supply (all of it moves to the vault). The
-authority must not sign.
+#### Pool and liquidity terms
 
-The team recipient is any account: with no team share a page may name the System program's address (no account is
-needed for it: nothing is ever paid; what this site does) or the launcher. The table must equal the supply exactly,
-and `t_pool = ⌊t_presale · poolBps / 10000⌋`: when the supply does not split exactly, the leftover base unit goes to
-the protocol's allocation, or, without a protocol, the Announce transaction first burns that unit (SPL `Burn` by the
-launcher) so that the table equals the supply. The rounding dust of claims stays in the vault for ever.
+Use `encodeTerms` and `decodeTerms` for the same 108 bytes in both records. Validate with
+`checkPoolTerms(venue, terms)` in addition to `checkTerms`. The on-chain checks remain authoritative.
 
-Typical transaction (launcher pays): SystemProgram.createAccount(launch, 600 bytes, owner program) · ATA create
-(authority, mint) · [USDC: ATA create (authority, USDC)] · Announce. Signers: launcher, the launch keypair.
+| Announce offset | Launch offset | Bytes | Field | Meaning |
+| --- | --- | --- | --- | --- |
+| 196 | 600 | 1 | fill | 0 pro rata, 1 stop at hard cap |
+| 197 | 601 | 1 | lpLock | 0 locked permanently, 1 unlocked, 2 burned |
+| 198 | 602 | 1 | collect | DAMM v2 fees in both tokens (0) or only in the quote (1) |
+| 199 | 603 | 1 | dynamicFee | 0 off, 1 on |
+| 200 | 604 | 2 | periods | Number of fee reductions |
+| 202 | 606 | 8 | cliff | Initial fee numerator over 10⁹ |
+| 210 | 614 | 8 | period | Seconds per reduction |
+| 218 | 622 | 8 | reduction | Numerator decrease each period |
+| 226 | 630 | 2 | filter | Dynamic fee filter period |
+| 228 | 632 | 2 | decay | Dynamic fee decay period |
+| 230 | 634 | 2 | dynReduction | Dynamic fee reduction factor |
+| 232 | 636 | 4 | maxVolatility | Maximum volatility accumulator |
+| 236 | 640 | 4 | variableFeeControl | Variable fee control |
+| 240 | 644 | 32 | lpDest | Destination for LP tokens, fee rights or position NFT. Zero only for burns |
+| 272 | 676 | 32 | config | CPMM AmmConfig. Zero on other venues |
+
+Lean AMM allows `lpLock` 1 or 2. CPMM and DAMM v2 allow 0 or 1. The LP destination is independent
+of the protocol. On CPMM, pass the recorded config account at Announce and Finalize. Both instructions
+check its owner, shape and availability for new pools.
+
+The fields from `collect` through `variableFeeControl` are zero outside DAMM v2. DAMM v2 accepts a
+constant base fee from 0.01% to 10% with `periods`, `period` and `reduction` zero. A schedule may start as
+high as 50% and must end within the 0.01% to 10% range in at most 86,400 seconds. All three schedule
+fields must then be positive. When the dynamic fee is off, clear the fields from `filter` through
+`variableFeeControl`. When enabled, require `filter < decay`, `dynReduction < 10000` and both 32-bit fields
+at most 16,777,215.
+
+#### Allocation and mint checks
+
+The table must sum to the whole supply. The minima are 10⁶ base units for buyers and 10⁴ for the pool.
+Team tokens are capped at `⌊supply / 10⌋`. The pool receives `⌊t_presale × poolBps / 10000⌋` tokens.
+Without a protocol, `poolBps = 9500`, `t_protocol = 0` and `mintMode = 0`. With one, the program verifies
+the upgradeable loader, absence of upgrade authority and SHA-256 of at most 1 MiB of program data after
+the 45-byte header. Finalize repeats that check.
+
+The mint must be initialized, have no freeze authority and either no mint authority or the launch
+authority in mode 1. Token-2022 permits only the metadata pointer and token metadata extensions.
+The vault and any quote vault must be empty, unfrozen, held by the authority and free of delegates and
+close authorities. They occupy 165 bytes or 170 bytes with only the immutable-owner extension. The launch
+authority must not sign. The launcher's token account must contain the entire supply.
+
+Create the 744-byte launch account and the vaults before Announce in the same transaction. Set the team
+recipient even if the team allocation is zero. That account may repeat the launcher. Account for any
+rounding in the allocation table before Announce. Rounding dust after claims stays in the vault.
 
 ### 4.2 Finalize
 
-Data: `[4, quoteFirst]` (Lean AMM, CPMM: 2 bytes) or `[4, quoteFirst, liquidity u128, sqrtPrice u128]` (DAMM v2:
-34 bytes). `quoteFirst` = 1 when the venue's first mint is the quote: Lean AMM the pool's mint A, CPMM `quoteMint <
-mint` by bytes; DAMM v2 launch.js passes 0 (A = the token, B = the quote).
+Use `[4, quoteFirst]` for Lean AMM and CPMM or `[4, quoteFirst, liquidity u128, sqrtPrice u128]`
+for DAMM v2. Set `quoteFirst` to 1 when the first mint is the quote. CPMM sorts the mint addresses
+by bytes. The DAMM v2 builder sets it to zero and passes token A and quote B.
 
-Accounts, common part (13):
+All three venues start with these 13 accounts.
 
 | # | Account | Flags |
 |---|---|---|
@@ -211,146 +258,148 @@ Accounts, common part (13):
 | 3 | vault | W |
 | 4 | mint | W if mintMode = 1, else read-only |
 | 5 | token program (of the mint) | |
-| 6 | quote source: SOL, a fresh empty wSOL account of the authority (165 bytes, made in the same transaction); USDC, the quote vault | W |
+| 6 | quote source, a fresh empty 165-byte wSOL account of the authority on SOL launches or the quote vault on USDC launches | W |
 | 7 | quote mint (native mint or USDC) | |
 | 8 | SPL Token (*dup ok* with #5) | |
 | 9 | System program | |
-| 10 | treasury (SOL: the build's address; USDC: the build's USDC token account) | W |
+| 10 | treasury address for SOL or treasury token account for USDC | W |
 | 11 | buyback (same) | W |
 | 12 | venue program | |
 
-Then the venue's accounts:
+Append the venue accounts in order. The totals below include the common accounts.
 
-- **Lean AMM (6)**: pool (W; a fresh pool opened by OpenPool with fee 100 = 1%, mints in its A/B order), AMM pool
-  authority, vault A (W), vault B (W), LP mint (W), the authority's LP account (W; a token account of the LP mint,
-  owner = authority, made beforehand).
-- **Raydium CPMM (11)**: config, CPMM authority, pool (W), LP mint (W), the authority's LP ATA (W; made by CPMM),
-  vault0 (W), vault1 (W), create-pool fee receiver (W), observation (W), ATA program, Rent sysvar.
-- **Meteora DAMM v2 (9)**: position NFT mint (S, W; a fresh keypair), NFT account (W), pool authority, pool (W),
-  position (W), vault A (W), vault B (W), Token-2022 (*dup ok* with #5), event authority.
+| Venue | Venue accounts | Total without protocol | Total with protocol |
+| --- | ---: | ---: | ---: |
+| Lean AMM | 8 | 21 | 26 |
+| Raydium CPMM | 11 | 24 | 29 |
+| Meteora DAMM v2 | 12 | 25 | 30 |
 
-Then, **only if the launch pins a protocol** (6): protocol program, its program-data account (the address in the
-program account at [4..36]), destination (W), destination's token account
-for the mint (W), destination's USDC account (W; SOL launches: any unused account), destination's LP account (W; when
-lpMode = 1: Lean AMM, a token account of the LP mint owned by the destination, made beforehand; CPMM, ATA(destination,
-SPL Token, lpMint), made by the program; otherwise any unused account). Every account distinct.
+- **Lean AMM** uses pool (W), pool authority, vault A (W), vault B (W), LP mint (W), launch authority's
+  LP account (W), LP destination (W), destination's LP account (W). For a burn, supply distinct unused
+  addresses for the last two slots.
+- **Raydium CPMM** uses the recorded config, CPMM authority, pool (W), LP mint (W), launch authority's
+  associated LP account (W), vault 0 (W), vault 1 (W), create-pool fee receiver (W), observation (W),
+  associated token account program and Rent sysvar. The LP stays with the authority until LockLp.
+- **Meteora DAMM v2** uses a new position NFT mint (S, W), position NFT account (W), DAMM authority,
+  pool (W), position (W), vault A (W), vault B (W), Token-2022 (may repeat #5), event authority,
+  LP destination (W), destination's associated Token-2022 account for the NFT (W) and associated token
+  account program. The position NFT goes to that destination whether locked or unlocked.
 
-Finalize totals: Lean AMM 19 (25), CPMM 24 (30), DAMM v2 22 (28) accounts.
+For a pinned protocol, append five more accounts in order. They are the protocol program, program-data
+account, destination (W), destination's token account (W) and destination's USDC account (W). Use a distinct
+unused account in the last slot for SOL. The program-data address occupies `[4, 36)` in the protocol account.
 
-What a finalizer sends:
+#### Transaction sequence
 
-1. **Lean AMM only, a transaction before** (`ammPrepare`): System createAccount of the pool (a new keypair, 256 bytes,
-   owner the AMM), the AMM pool authority's (`["auth", pool]`) associated accounts for the token and the quote, an LP
-   mint (a new keypair, 82 bytes, InitializeMint2 with 9 decimals, mint authority the AMM pool authority, no freeze
-   authority), OpenPool `[0, bump, 100 u16]` with the token as mint A (`quoteFirst` = 0), the launch authority's
-   associated LP account and, if the launch hands its LP over, the destination's. Signers: the payer, the pool, the
-   LP mint (980 bytes with the lookup table; 1,054 with the destination's LP account). It cannot be folded into the Finalize transaction (the size
-   limit), and need not be: before Finalize the whole supply is in the vault, so nobody can deposit into the pool,
-   and Finalize requires it empty (reserves, shares) and of fee 1%. A pool someone else opened is simply not used:
-   each finalizer opens its own.
-2. **The Finalize transaction**: ComputeBudget (256 KB heap frame, 1,400,000 units; a protocol check adds about
-   0.5 CU per byte of its program), then `finalizePrelude`: SOL launches create the wSOL account (System createAccount
-   165 bytes owned by SPL Token + InitializeAccount3(native mint, owner = authority)); CPMM and DAMM v2 lend the
-   authority lamports for the venue's rent and pool fee (a System transfer finalizer → authority; launch.js uses 1
-   SOL; what is not spent, and the wSOL account's rent, come back in the same instruction); then Finalize. DAMM v2's
-   `liquidity` and `sqrtPrice` (Q64.64) come from t_pool and the pool's quote (`dammLiquidity`: the square-root price at which
-   the whole-range position's quote/token ratio is the offer's, both ends of the range counted, found by bisection,
-   then the largest liquidity that fits; the venue leaves at most a lamport or two, down to the lowest prices: a SOL Finalize is
-   refused (12) if the venue leaves more than 16 lamports of the pool's share, and what it leaves goes to the buyback
-   address, not the finalizer). If a mainnet fee address was emptied (below its rent-exempt minimum) and its part is
-   small, the Finalize fails until someone funds it: a finalizer may put a System transfer of 0.001 SOL to it first.
-   Finalize also checks, after its calls, that the pool is the venue's, that its record names the LP mint (Lean AMM,
-   CPMM) and, on the quote side, a vault of the quote mint whose amount rose by the pool's share (13, 11, 12 otherwise).
-   **Send it as a v0 transaction with the cluster's address lookup table** (`ALTS`, its contents `altAddresses(net)`:
-   the token programs, System, ATA, Rent, the native mint, USDC, the fee destinations (each address once), the three venues and their
-   fixed accounts). Without it a Finalize with a protocol is over 1,232 bytes on CPMM and DAMM v2; with it the largest
-   is 1,170 bytes (DAMM v2 with a protocol, USDC), checked for every Finalize of the fixtures.
+1. For Lean AMM, use `ammPrepare` in a preceding transaction to open an empty 256-byte pool with a
+   1% fee. It creates the two associated vaults, an 82-byte LP mint with nine decimals, and the necessary
+   LP accounts. The payer, pool and LP mint sign. Finalize checks that the pool is fresh.
+2. Use `computeBudget()` and `finalizePrelude`. SOL launches need a new 165-byte wSOL account held by
+   the authority. For CPMM and DAMM v2 the finalizer also advances lamports for venue rent and fees.
+   Unused lamports and wSOL account rent return to the finalizer. For DAMM v2, `dammLiquidity` computes
+   the full-range liquidity and Q64.64 square-root price from `tPool` and `poolQuote(L)`.
+3. Build `finalize` with the venue helper's result. Send a versioned v0 transaction using the cluster's
+   frozen table from `ALTS`, checked with `altOk(table, net)`. Check the serialized size against 1,232 bytes.
+   CPMM's `lockLp` instructions may follow in the same transaction if they fit, or separately.
+4. Read the launch again. Confirm the pool, `used` and LP disposition. For CPMM, check `lpDone` before
+   reporting that liquidity has been locked or transferred.
 
-**The lookup table.** One per cluster, made once by the deployer after deployment and **frozen** (no authority left:
-nobody can change or close it), `altInstructions` (create, extend, then freeze a slot later; DEPLOY.md). Before using
-it a page checks it with `altOk(table, net)` (frozen, exactly the fixed addresses). A table cannot be abused: it only
-shortens how the message names accounts, the transaction still lists exactly those accounts, and the program checks
-every one of them. If `ALTS` is not set yet, a finalizer may make a table of its own with `altInstructions` (anyone
-can; about 0.003 SOL of rent).
+Finalize checks the venue's pool and the increase in its quote vault. For SOL the allowed remainder is
+at most 16 lamports, sent to the buyback address. A small fee payment to an empty account below the
+rent-exempt minimum can cause finalization to fail.
+
+### 4.3 LockLp
+
+Only the CPMM build accepts `[11]`. Anyone can call it once after Finalize while `lpDone = 0`. The
+payer covers rent. `lockLp` returns the instructions, any additional signer addresses, the fee NFT mint
+when locked, and the output account.
+
+| Index | Accounts in order |
+| --- | --- |
+| 0–4 | launch (W), payer (S, W), launch authority (W), CPMM program, recorded pool |
+| 5–8 | LP mint (W), launch authority's LP account (W), pool vault 0 (W), pool vault 1 (W) |
+| 9–12 | SPL Token, System program, associated token account program, Rent sysvar |
+| 13–16 | LP destination (W), destination's output account (W), Raydium locking program, locking authority |
+| 17–21 | fee NFT mint (S when locked, W), locked liquidity account (W), lock vault (W), metadata (W), Metaplex program |
+
+With `lpLock = 0` the locking program locks the authority's LP and the destination receives a fee NFT.
+With `lpLock = 1` create the destination's associated LP account first and use distinct spare addresses for
+slots 17–20. The program transfers the authority's LP tokens to the destination. In both cases, the amount
+comes from the authority's current balance. Other deposits may have increased the total LP supply since
+Finalize. A successful LockLp sets `lpDone = 1` and records the resulting mint at `lpKey`.
+
+The fee NFT holder can use `cpmmCollectFees`. On DAMM v2 the position NFT holder can use `dammClaimFees`.
+These helpers call the relevant venue programs directly.
 
 ## 5. Errors
 
-Custom codes (`InstructionError::Custom(n)`):
+The program returns custom errors as `InstructionError::Custom(n)`.
 
 | n | Name | Meaning |
 |---|---|---|
 | 1 | badLaunch | an account is not this launch's (vault, quote vault, mint, launcher, receipt's launch) |
 | 2 | badReceipt | the receipt is another contributor's, or not open |
-| 3 | badParams | Announce: times, caps, poolBps or modes out of the rules; DAMM: LP handover refused |
+| 3 | badParams | Announce times, caps, poolBps or modes violate the terms |
 | 4 | badMint | a mint authority, a freeze authority, or an extension that is not metadata |
-| 5 | badVault | a token account the authority must hold is not plain, empty, or its own (also the wSOL account); after the calls, a vault has a delegate or a close authority, or is not the authority's |
+| 5 | badVault | Invalid account shape, owner, starting balance, delegate or close authority for a vault or wSOL account |
 | 6 | authSigned | the authority signed |
 | 7 | notNow | not open at this time or in this state |
 | 8 | tooSmall | a contribution under the minimum |
-| 9 | wrongQuote | a SOL instruction on a USDC launch, or the reverse; another quote mint; AnnounceUsdc on a mainnet build |
+| 9 | wrongQuote | Instruction and launch quote differ, incorrect quote mint or AnnounceUsdc on mainnet |
 | 10 | wrongDest | a payment to (or a transfer from) a token account that is not the payee's (payer's) |
 | 11 | venue | a venue account or fee destination is not the build's, or the pool is not fresh |
-| 12 | remainder | the venue took less than offered: tokens and a USDC quote beyond the dust (1 part in 100,000), SOL beyond 16 lamports; or the pool's vault holds less |
-| 13 | notLocked | the LP is not burned, or the position not locked, after the call |
+| 12 | remainder | Venue remainder or pool vault shortfall beyond the allowed amount (1 in 100,000 for tokens or USDC, 16 lamports for SOL) |
+| 13 | notLocked | LP tokens, fee rights or position NFT do not match the recorded destination or lock terms |
 | 14 | supply | the vault does not hold the whole supply after Announce |
 | 15 | moved | a call did not move exactly what was asked |
-| 16 | badTable | the allocation table: an unknown kind, not the whole supply, team > 10%, under 10^6 presale or 10^4 pool tokens |
+| 16 | badTable | Invalid allocation kind or totals, team above 10% or fewer than 10⁶ presale or 10⁴ pool base units |
 | 17 | notFrozen | (Announce, Finalize) the protocol program is not the upgradeable loader's, can be upgraded, is over 1 MiB, or is not the pinned one |
 | 18 | wrongHash | the protocol program's bytes are not the pinned ones |
-| 19 | badDest | a protocol account is not its destination's |
-| 20 | counters | the launch's counters would pay back more than it holds |
+| 19 | badDest | A protocol or LP account differs from the recorded destination |
+| 20 | counters | The launch's counters would pay back more than it holds |
+| 21 | full | A stop-at-cap launch is full |
+| 22 | badPool | Invalid pool or LP terms, mismatched CPMM tier or tier closed to new pools |
 
-Runtime errors (ProgramError): IllegalOwner, InvalidAccountData (also a non-writable account, a repeated account),
+Runtime errors (`ProgramError`) include IllegalOwner, InvalidAccountData (also a non-writable account or disallowed repeat),
 UninitializedAccount (not a launch), AccountAlreadyInitialized (second Announce), MissingRequiredSignature,
 NotEnoughAccountKeys (wrong account count), InvalidInstructionData (wrong data length), IncorrectProgramId (not a
 token program), ArithmeticOverflow.
 
-## 6. What a page shows: formulas
+## 6. Display formulas
 
-All divisions round down (⌊⌋), in exact integer arithmetic (BigInt), as the program does.
-
-**Phase from the clock** (`now` = the cluster's unix time; prefer the Clock sysvar or `getBlockTime` over the
-browser's clock):
+Compute in base units with `bigint`. Integer divisions round down. Use the cluster's Unix time for
+`now`. A launch is `full` when `terms.fill === 1 && raised >= hard`.
 
 | state | condition | phase | open instructions |
 |---|---|---|---|
-| no magic | | not announced | Announce |
+| no magic | | unannounced | Announce |
 | 1 | now < start | `notice` | Reclaim (cancel) |
-| 1 | start ≤ now < end | `open` | Contribute |
-| 1 | now ≥ end, raised < soft | `refund` (soft cap missed) | Refund, Reclaim |
-| 1 | end ≤ now < deadline, raised ≥ soft | `finalize` | Finalize (anyone) |
-| 1 | now ≥ deadline | `refund` (not finalized in time) | Refund, Reclaim |
-| 2 | | `claim` | Claim, TeamClaim |
-| 3 | | `reclaimed` (supply back to the launcher) | Refund (if refundable as above) |
+| 1 | start ≤ now < end and not full | `open` | Contribute |
+| 1 | start ≤ now < end and full | `finalize` | Finalize |
+| 1 | end ≤ now < deadline and raised < soft | `refund` | Refund, Reclaim |
+| 1 | end ≤ now < deadline and raised ≥ soft | `finalize` | Finalize |
+| 1 | now ≥ deadline | `refund` | Refund, Reclaim |
+| 2 | | `claim` | Claim, TeamClaim and, on CPMM with lpDone = 0, LockLp |
+| 3 | | `reclaimed` | Refund if eligible |
 
-Refundable = state ≠ 2 and ((now ≥ end and raised < soft) or now ≥ deadline). Contribute also requires paidBack = 0.
+Refunds open for an unfinalized launch if `now ≥ end` and `raised < soft`, or if `now ≥ deadline`.
+Contribute also requires `paidBack = 0`. Use the recorded `raised` at 256 to show progress against each cap.
+For mode 0, `takes(L, amount)` returns the requested amount. For mode 1, it returns at most
+`max(0, hard − raised)`. A full launch refuses further contributions.
 
-**Raised**: launch[256] (SOL: also the account's lamports − base, while ANNOUNCED). Progress: raised / soft, raised /
-hard. Above the hard cap contributions are still taken and refunded pro rata.
+| Figure | Calculation |
+| --- | --- |
+| Accepted quote | `used = min(raised, hard)` until Finalize records the actual `used` at 272 |
+| Launch fee | `fee = ⌊used / 20⌋`, `treasury = ⌊fee / 2⌋`, `buyback = fee − treasury`. The buyback recipient also gets any SOL venue remainder up to 16 lamports |
+| Pool quote | `used − fee` without a protocol, `⌊used × poolBps / 10000⌋` with one |
+| Protocol quote | `used − fee − poolQuote` |
+| Presale price | `used / t_presale` in quote base units per token base unit. Multiply by `10^(token decimals − quote decimals)` for whole units |
+| Opening pool price | `poolQuote / t_pool` before venue rounding |
+| Claim for a receipt of amount `a` | `⌊a × t_presale / raised⌋` tokens plus `⌊a × (raised − used) / raised⌋` quote back |
+| Refund | Full receipt amount, no launch fee |
+| Team vesting | Once finalized, `elapsed = max(0, now − opened)` and `vested = ⌊t_team × min(elapsed, vest) / vest⌋`. Subtract `teamClaimed` for the claimable amount |
 
-**Used**: `used = min(raised, hard)` (written at Finalize; before it, a preview).
-
-**Fee**: `fee = ⌊used / 20⌋`, `treasury = ⌊fee / 2⌋`, `buyback = fee − treasury` (SOL: plus the venue's rounding,
-at most 16 lamports).
-
-**Pool's quote**: no protocol `poolQ = used − fee`; with a protocol `poolQ = ⌊used · poolBps / 10000⌋`, and the
-protocol's quote `used − fee − poolQ`.
-
-**Price** (quote per token, both in base units): contributors `used / t_presale`; pool at opening `poolQ / t_pool`
-(equal to within rounding, since t_pool = ⌊t_presale · poolBps / 10000⌋). In whole units multiply by 10^(token
-decimals − quote decimals). Before the end, the indicative price is `min(raised, hard) / t_presale`.
-
-**A receipt of `amount`**: tokens `⌊amount · t_presale / raised⌋`; quote back `⌊amount · (raised − used) / raised⌋`
-(0 unless raised > hard); the part used `amount − back`. Refund (refundable launches): the whole `amount`.
-
-**Team vesting**: `elapsed = max(0, now − opened)`; `vested = ⌊t_team · min(elapsed, vest) / vest⌋`; claimable
-`vested − teamClaimed`; fully vested at `opened + vest`.
-
-**Allocation table**: the six entries at 352 + 16i (skip kind 0); percent of supply = amount / (t_presale + t_pool +
-t_team + t_protocol). Totals by kind are at 224, 232, 240, 456.
-
-**Remaining owed**: tokens still owed to contributors `t_presale − claimed` (less rounding); quote held for receipts
-SOL `lamports − base`, USDC the quote vault's balance.
-
-**Protocol**: pinned if launch[472..504] is not zero; show the program id, the sha256, the destination, the modes;
-the check at Finalize (frozen and of those bytes) is the program's, a page may repeat it from the chain.
+Sum the six table entries by kind, skipping kind 0. Compare the totals to offsets 224, 232, 240 and 456.
+After finalization, `t_presale − claimed` includes any token rounding dust. If `[472, 504)` is nonzero,
+show the protocol program, recorded SHA-256, destination, mint authority mode and share of proceeds.
+Show `lpLock` and `lpDest` even on a launch without a protocol.

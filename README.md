@@ -1,212 +1,194 @@
-# Lean Launch: a fair-presale program for Solana, written in Lean
+# Lean Launch
 
-A launch is **announced** with every term fixed and the token's whole supply in the program's vault. After a notice
-period (one day on mainnet builds), anyone can contribute **SOL or USDC** during a window. When the window closes:
+[Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)
 
-- if the soft cap is met, **anyone** can finalize before the deadline. In one instruction the program takes exactly
-  **5%** of what is used (2.5% to the treasury, 2.5% to a buyback pot), puts the pool's share of the raise with the
-  pool's tokens into a **new pool** on the venue this build calls (a frozen copy of the Lean AMM, Raydium CPMM or
-  Meteora DAMM v2) at the price contributors paid, and **burns the LP** (Lean AMM, CPMM) or **locks the position for
-  ever** (DAMM v2). If the launch pins a protocol, it checks on chain (at Announce, and again here) that the
-  protocol is **frozen** and its bytes hash to the **pinned SHA-256**, then hands it its allocation;
-- every contributor then claims tokens at **one price**, and the part of their contribution above the hard cap back,
-  pro rata;
-- if the soft cap is missed, or nobody finalizes before the deadline, **anyone can refund anyone**, exactly.
+Lean Launch is a Solana presale program written in Lean. It records a sale's terms before contributions open,
+holds the token supply in a vault and settles contributions at one price. If a launch misses its target or
+its deadline, contributors can recover their SOL.
 
-There is no admin, no pause, no parameter setter, and no instruction that moves the raise or the LP otherwise.
-The vaults stay held by the launch's authority (an address only the program can sign for, by the runtime's rule),
-with no delegate and no close authority, checked before and after every call. DESIGN.md is the design; its §A says what the build changed, what
-the owner decided, and what the reviews found (§A.7, §A.8, §A.9).
+**Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. Mainnet takes SOL only.
+There is no per-wallet cap. The **5% launch fee applies only to SOL accepted at finalization**.
+The source proofs exclude `Finalize` and `LockLp`. See [proof coverage](#proof-coverage) for the exact scope.
 
-**Mainnet:** the 5% fee goes to two addresses the owner controls (2.5% each, as direct lamport moves from the launch
-account; the buyback one also gets a SOL Finalize's venue rounding, at most 16 lamports): treasury `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F`,
-buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8`. They are set in one place, `scripts/keys.mjs`, and compiled
-into the mainnet builds. Each must hold 0.001 SOL before the first Finalize (DEPLOY.md §4.0; each holds 0.002). The mainnet builds take **SOL launches
-only** for now; turning USDC on needs only the two addresses' USDC accounts. Devnet takes both.
+| I want to | Start here |
+| --- | --- |
+| Read a launch's terms | [How a launch works](#how-a-launch-works) and [what to check](#what-to-check) |
+| Verify a deployed program | [Replay v5](#replay-v5) and [deployment records](DEPLOY.md#49-v5-on-mainnet-2026-12-11) |
+| Read the Lean statements | [Fair Presale Standard](standard/FairPresale/Standard.lean) and [proofs](LeanLaunch/Proofs/Slots.lean) |
+| Build a client | [Interface guide](web/INTERFACE.md), [JavaScript helpers](web/launch.js) and [tests](#developer-checks) |
+| Follow the design decisions | [v5 design and review history](DESIGN.md) |
 
-> **Legal review first.** A token presale is a token sale. Nothing here is advice on that (DESIGN.md §10.1).
+## How a launch works
 
-## What a launch fixes at Announce
+1. **Announce.** The launcher deposits the full token supply and fixes the allocations, caps, window,
+   venue, pool fees and liquidity terms. Mainnet gives at least one day's notice. The window must start
+   within 30 days and last at most 30 days. The finalization deadline is two days after the scheduled end.
+2. **Contribute.** The minimum request is 0.01 SOL. The launch chooses one of two ways to handle its
+   hard cap. Under **pro rata**, contributions continue until the end and each receipt gets its share of
+   the excess back at claim. Under **stop at cap**, the last contribution takes only the remaining room.
+   Once full, the launch can finalize immediately. Both caps apply to the whole launch.
+3. **Finalize.** Anyone can submit this instruction before the deadline once the soft cap is met and the
+   window has ended or a stop-at-cap launch is full. The program takes the fee and supplies liquidity at
+   the sale price, subject to integer rounding. A launch may direct some of the proceeds to a named protocol.
+4. **Claim or refund.** After finalization, a claim pays the contributor tokens and any excess SOL.
+   If the soft cap is missed at the end or the deadline passes without finalization, the receipt becomes
+   refundable in full. Anyone can submit the claim or refund. The payment goes to the recorded contributor.
 
-- the window (start ≥ now + notice and within 30 days, end at most 30 days later), the deadline (end + 2 days), the
-  soft and hard caps;
-- an **allocation table** of up to six entries — presale buyers (at least 10^6 base units), pool (at least 10^4), team
-  (≤ 10% of supply, vested linearly over 182.5 days from the pool's opening), protocol — that must make exactly the
-  whole supply; it is stored in the launch
-  account, entry by entry, with the totals by kind;
-- the pool's share of the raise (95% without a protocol; otherwise a fixed share, the rest after the fee going to the
-  protocol) and the pool's tokens in the same ratio to the contributors', so the pool opens at their price;
-- optionally a **protocol**: its program id (an upgradeable-loader program with no upgrade authority and at most 1 MiB,
-  checked at Announce), the SHA-256 of its bytes, and the destination derived from it with stated seeds (computed on chain);
-  whether it receives the mint authority (which the launch then holds from Announce) and the LP (instead of burning
-  it). Its share of what is used has no cap (up to 94.99%): the page shows it.
+For example, suppose a pro rata launch collects 120 SOL against a 100 SOL hard cap and finalizes.
+It uses 100 SOL, charges 5 SOL and leaves 20 SOL for contributors to claim back. A 12 SOL receipt
+gets one tenth of the presale tokens and 2 SOL back, subject to rounding.
 
-## Builds
+## What to check
 
-`make` writes the three devnet programs to `build/` (`…_devnet.so`) and the LiteSVM-only builds (never deployed):
-`…_main_test.so`, the mainnet code as it is, and `…_test.so`, the mainnet code with USDC launches on. `make mainnet`
-writes `lean_launch_{amm,cpmm,damm}.so`, with the owner's fee addresses of `scripts/keys.mjs` (the same bytes as the
-`…_main_test.so`). The builds of a venue
-are the same source; the devnet one has a 60-second notice, a 10-minute finalize window, and the devnet addresses. Lean 4.36 (`lean-toolchain`), lean-solana-kit v0.2.0, compiled to sBPF v3 by lean-svm.
+Check the launch address, mint and venue against the [program IDs](web/INTERFACE.md#1-programs-and-builds).
+Read the allocation table, pool share and liquidity destination before contributing.
 
+- **Supply.** Up to six entries divide the supply among buyers, the pool, the team and an optional protocol.
+  Buyers receive at least 1,000,000 base units and the pool at least 10,000. The team may receive at most 10%,
+  vested linearly over 182.5 days from finalization.
+- **Proceeds.** The fee is `⌊min(raised, hard) / 20⌋` lamports. Two owner-controlled addresses receive it.
+  The treasury receives half rounded down and the buyback address receives the remainder. Up to 16 lamports
+  left by the venue also go to the buyback address. Without a protocol, all proceeds after the fee go to the pool.
+- **Protocol.** With a protocol the pool share can be as low as one basis point, leaving up to 94.99% of
+  accepted SOL for the protocol before rounding. It can also receive tokens and mint authority. The program
+  checks the protocol's frozen status and SHA-256 at Announce and Finalize. Review what that code can do with
+  the funds and mint authority separately.
+- **Liquidity.** Check whether the liquidity provider (LP) tokens or position can be withdrawn and who
+  receives trading fees. A recorded destination can receive unlocked liquidity on any venue.
+
+| Venue | Alternatives at launch | When the LP terms take effect |
+| --- | --- | --- |
+| Frozen Lean AMM copy | Burn LP tokens or send them unlocked | `Finalize` |
+| Raydium CPMM | Lock permanently and deliver fee rights, or send LP tokens unlocked | Separate `LockLp` instruction after `Finalize`. Check `lpDone` |
+| Meteora DAMM v2 | Lock permanently or leave unlocked, then send the position NFT | `Finalize` |
+
+The launch program has no admin pause or parameter setter. Its checks do not establish a token's value,
+market liquidity, metadata accuracy, a protocol's future actions or the behavior of external programs.
+Raydium CPMM, Meteora DAMM v2 and Token-2022 are upgradeable. A bot can finalize and buy in one transaction.
+For devnet USDC launches, a freeze on the quote vault or recipient account can block settlement.
+Seek legal advice before organizing a token sale.
+
+## Replay v5
+
+The [deployment record at `52ba784`](https://github.com/Lean-Client/lean-launch/commit/52ba78467ac524a54af55450ccb07c3bff165318)
+identifies the frozen mainnet programs. Use [`2fe9969`](https://github.com/Lean-Client/lean-launch/commit/2fe9969b2af6085ac8b7cfc7d5bf7e39bf8f6475)
+to replay the proofs. It updates the proofs and standard for the **same program source and builds**.
+
+Use Git, GNU Make, GNU coreutils, Elan with Lean 4.36.0 from [lean-toolchain](lean-toolchain), and
+the Solana CLI for the read-only chain comparison. Lake resolves the pinned dependencies on first build.
+The default [build wrapper](scripts/run.sh) uses a systemd user session, four Lean threads, a 32 GiB
+memory limit and a large stack. On a host without a systemd user session, set `export RUN=''`,
+`export LEAN_NUM_THREADS=4` and `ulimit -s 1048576` in your shell before running Make.
+
+### 1. Check the build
+
+Start from a fresh checkout. Preserve the recorded checksums and test log.
+
+```sh
+git -C . clone --no-checkout https://github.com/Lean-Client/lean-launch.git
+git -C lean-launch checkout --detach 2fe9969b2af6085ac8b7cfc7d5bf7e39bf8f6475
+cd lean-launch
+make check-built
 ```
-make            # the devnet builds and the LiteSVM-only ones
-make mainnet    # the mainnet builds (refused while the fee addresses are placeholders)
-make venues     # dump Raydium CPMM and Meteora DAMM v2 from mainnet into tests/fixtures/ (HELIUS_RPC_URL; not committed)
-make test       # LiteSVM: 1121 checks (build/test.log)
-make check-built  # the .so are build/SHA256SUMS, the proven source rebuilt byte for byte, and the ones tested
-make web-test   # web/launch.js against the LiteSVM fixtures
-make proofs     # the standard and the program's theorems, and what each rests on
+
+This checks all six builds against [SHA256SUMS](build/SHA256SUMS), recompiles each entry point, compares
+the bytes and matches each hash to the passing [LiteSVM log](build/test.log). It reads the recorded test run.
+For a fresh run, see [developer checks](#developer-checks).
+
+### 2. Compare the deployed bytes
+
+Choose the venue that owns the launch. Run the following in the same checkout. For another venue, change
+both `venue` and `program` to the corresponding row. Check that the program has no upgrade authority.
+A successful `cmp` exits with status zero and prints nothing. Stop if the authority or bytes differ.
+
+| Venue | `venue` | Mainnet v5 program ID | Bytes |
+| --- | --- | --- | ---: |
+| Lean AMM | `amm` | `FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N` | 61,504 |
+| Raydium CPMM | `cpmm` | `Hg6wmthzWZcsZAK2iq4kRSxYxVKLpyCgQGsfhbd3XLgd` | 66,944 |
+| Meteora DAMM v2 | `damm` | `C6ajA8V37cYSuDwxaiegExSAZ5CZNghs2ToXQwDLYFsj` | 64,224 |
+
+```sh
+venue=amm
+program=FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N
+solana program show -u mainnet-beta "$program"
+dump_dir=$(mktemp -d)
+solana program dump -u mainnet-beta "$program" "$dump_dir/$venue.so" &&
+  cmp "build/lean_launch_$venue.so" "$dump_dir/$venue.so"
 ```
 
-The program file is `LeanLaunch/Program.lean` (its header has the record layouts and the 11 instructions); the call
-helpers the kit lacked are in `LeanLaunch/Calls.lean` (signed Burn, SyncNative, signed CloseAccount, a System transfer
-signed for the authority, SetAuthority, the associated-token-account create, the venue call writer, the 16-byte
-argument copy, SHA-256 and address derivation). Nothing was changed in the kit.
+[DEPLOY §4.9](DEPLOY.md#49-v5-on-mainnet-2026-12-11) records the SHA-256 hashes, deployment signatures and
+frozen lookup table. Earlier sections cover older programs and deployment procedures.
 
-## Tests
+### 3. Replay the Lean proofs
 
-`tests/` (Rust, LiteSVM 0.18 = Agave 4.3, with the runtime features active on devnet and mainnet: `tests/features.txt`,
-`make features`) runs the builds against the real SPL Token, Token-2022 and associated token account programs, the Lean AMM build (c4f6e7e8, at the address of its frozen copy), and the
-**Raydium CPMM and Meteora DAMM v2 programs dumped from mainnet**. 1121 checks, among them:
+```sh
+make proofs
+```
 
-- every instruction and its refusals, for SOL and USDC (a USDC mint with a freeze authority: a frozen contributor
-  account is refused and the refund goes to another account of the contributor's; a frozen quote vault stops refunds
-  until thawed — the stated assumption);
-- pro rata above the hard cap: each claim is exactly `⌊a·t_presale/raised⌋` tokens and `⌊a·(raised−used)/raised⌋`
-  back, the same price for everyone, the leftovers below one unit per receipt;
-- the soft cap missed and the deadline passed: refunds by anyone, exact; Reclaim and cancel;
-- every Finalize sent as a v0 transaction with the cluster's frozen lookup table (728 to 980 bytes);
-- Finalize on each venue: the pool opens at the presale price (ratio 1.000000000 on the Lean AMM and CPMM,
-  0.9999999 on DAMM v2), the fee is exactly ⌊used/20⌋ split 2.5/2.5, the LP burned or the position locked, the tokens'
-  dust within one part in 100,000 and the SOL left by the venue at most 16 lamports (0 in every run), a second
-  Finalize and a refund after it refused;
-- the allocation table's rules; the protocol handover on each venue (tokens, the raise's share, the mint authority,
-  the LP, the whole LP supply) and its refusals (an upgradeable program or other bytes, at Announce and at Finalize;
-  another destination);
-- attacks: making the pool before Finalize without the token, funding the venue's addresses first, wrong
-  treasuries, venue programs, vaults, wSOL accounts, quote mints, signers; unknown tags;
-- the red team's attacks (`tests/src/redteam.rs`), each now refused: a fake token program (`tests/evil`) in the token
-  program slots of RefundUsdc, ClaimUsdc, ClaimSol, TeamClaim and Reclaim, a loader-v2 account that is no program
-  pinned as the protocol, a vault given a delegate, a DAMM v2 pool squatted before Finalize; and a launch with no team
-  share naming the launcher, accepted;
-- the second red team's (`tests/src/redteam2.rs`), each now refused: a DAMM v2 finalizer leaving 9 parts in a million
-  of the SOL in the temporary account (refused; what the venue leaves goes to the buyback address), a presale of 2
-  base units (refused at Announce); and the mainnet fee to the owner's two addresses: exactly each part, an empty
-  address with a part under the rent-exempt minimum failing the Finalize, and going through once funded;
-- Announce's bounds (the window's start and length, the minimums, a protocol of 1 MiB taken and one byte more
-  refused); a claim's tokens or quote back to an account of the wrong mint refused;
-- the mainnet builds themselves (`lean_launch_{amm,cpmm,damm}.so`, each equal to its `…_main_test.so`): on each
-  venue a whole SOL launch above the hard cap (the fee: +2.5 SOL to each of the owner's two addresses on 100 SOL
-  used), refunds and Reclaim, a launch with a protocol, and a USDC launch refused;
-- the team's schedule at seven points of its vesting;
-- the devnet builds of the Lean AMM and DAMM v2: a whole SOL launch with the devnet addresses (60 s notice, 10-minute
-  finalize window), the Lean AMM pool opened as `web/launch.js` opens it;
-- a random run of 20,000 steps over ~750 launches, checking after every step that each launch's purse covers what it
-  owes, its vault the tokens it owes, its receipts add up to its counters, and the team never holds more than vested;
-- the cost of the on-chain hash: +27k CU for a 50 KB program, +152k CU for 300 KB (about 0.5 CU a byte); a Finalize
-  with a 1 MiB protocol (the largest Announce takes) uses 544k (Lean AMM), 625k (CPMM), 641k (DAMM v2) of the 1.4M.
+This checks the standard, theorem files and witness. [Axioms.lean](scripts/Axioms.lean) prints the
+dependencies of selected theorems. The replay at `2fe9969` reports only `propext`, `Classical.choice`
+and `Quot.sound`. An unexpected dependency such as `sorryAx` needs investigation.
 
-## What is proven
+## Proof coverage
 
-`standard/FairPresale/Standard.lean` states the **Fair Presale Standard v1** at source level: each slot is a
-statement about **every successful run** of the program's Lean source on parsed accounts — any instruction data, any
-accounts, any signers — on a machine the runtime could lay out (`Laid`), under one stated rule of Agave's about calls
-(`OwnedKept`: a call cannot change an account the program owns or lower its lamports, cannot give the program an
-account with data in it, and never rewrites an account's address or flags). Nothing else is assumed of the token
-programs, the venues or the protocol in the statements. Two more runtime rules are used only in reading them, and
-are stated, not proven: a program signs only for addresses derived from its own id (so the vaults' holder, which
-the slots show did not sign, is an address only this program can sign for), and an account not in a step does not
-change (so the per-step slots compose over sequences). Otherwise: where a slot says an amount moved exactly, the program measured it before and
-after its calls. The formulas (the fee, the shares, the vesting, the dust, the derived address) belong to the
-standard, not the adapter.
+The [Fair Presale Standard](standard/FairPresale/Standard.lean) defines properties of the Lean source on
+parsed accounts. [Slots.lean](LeanLaunch/Proofs/Slots.lean) proves properties for `dispatchNF`, which
+rejects **Finalize (4) and LockLp (11)**. The reviewed paths cover Announce, Contribute, Claim, Refund,
+Reclaim and TeamClaim. [Live.lean](LeanLaunch/Proofs/Live.lean) proves a separate SOL refund theorem
+for the full `dispatch`.
 
-| Slot | Statement (in short) | Status |
-|---|---|---|
-| F1 | Announced with notice; no step changes a parameter byte | proven |
-| F2 | Frozen, this build | a chain fact (no Lean statement) |
-| F3 | Every claim pays the one-price formula, exactly, into accounts of the contributor's of the launch's mint (USDC back: of the quote vault's mint) | proven |
-| F4 | The fee is exactly ⌊used/20⌋, split ⌊⌋/2 and the rest; SOL: the buyback address also gets what the venue left of the pool's share, at most 16 lamports (paid by direct lamport moves from the launch account after the last call, so an executable fee address is paid too) | proven |
-| F5, T1 | The whole supply in a vault held by an account that did not sign, no delegate, no close authority; the table disclosed and summing to it, team ≤ 10%, mint modes, the derived destination | proven |
-| F6 | The vault and the purse paid the pool's share (tokens within the dust; SOL exactly `used`); and the raise reached the pool: the recorded pool is the venue's, and its record names a vault of the quote mint whose amount rose by the pool's share but for 16 lamports (USDC: the dust) | proven |
-| F7 | The LP burned, its mint's supply 0, that mint the one the recorded pool's record names, the pool the venue's (Lean AMM, CPMM) / the position locked, of the recorded pool, the venue's (DAMM v2); the LP account or the NFT held by the vault's holder | proven |
-| F8a, F8b, F8f | The purse covers what is owed, step by step; receipts and counters move together; Finalize on covering counters | proven |
-| F8r | A SOL refund of a refundable launch goes through, whoever sends it (hypotheses: the launch holds the amount, its counters cover it, its open-receipt count is at least 1: that the count matches the open receipts is an invariant over sequences, not proven) | proven |
-| F9 | Finalize is anyone's (liveness under the venues' liveness) | stated in DESIGN.md, **not proven** |
-| F10 | A launch goes to reclaimed only in a step its launcher signed, before the window or when refundable; no step lowers an open receipt | proven |
-| F11, C1 | Custody: every step on a launch that changes a vault leaves it with no delegate and no close authority, held by the same account; Announce leaves both so, held by an account that did not sign (that this is the launch's authority is the runtime's signing rule, above) | proven |
-| F12, T2 | The team's schedule | proven |
-| H1 | The handover only to the pinned, frozen (upgradeable-loader) program of the pinned bytes; the LP handed over is its mint's whole supply, that mint the one the recorded pool's record names | proven |
-| H2 | Nothing leaves the vault before Finalize but as the slots say | proven |
+| Property | Scope at `2fe9969` |
+| --- | --- |
+| F1, F5, `announce_terms` | Notice, fixed terms, supply allocation and recording the pool and LP terms on the covered instructions |
+| F3, F12 | Claim formulas, recipient accounts and team vesting on those instructions |
+| F8a, F8b, F8h | Per-step accounting, changes to receipts and counters, and preserving `raised ≤ hard` in stop-at-cap mode |
+| F10, H2, C1 | Reclaim conditions, token coverage and vault custody on the covered instructions |
+| F8r | A correctly formed, eligible SOL refund succeeds and pays the receipt owner under the theorem's assumptions |
+| F4, F6, F7amm, F7cpmm, F7damm, F8f, H1 | The restricted dispatcher cannot execute the relevant steps. These statements give no proof of fee transfers, pool funding, LP disposition, finalization counters or protocol handover in v5 |
+| F2, F9 | Deployment identity is a chain check. Finalization liveness remains unproved |
 
-`dispatch_all` (LeanLaunch/Proofs/Slots.lean) shows that every run of the program is one of its instructions on
-its accounts; each instruction's theorem is in `LeanLaunch/Proofs/Ix/` (11 of them; Finalize: `finalize_all`, on each
-venue, with and without a protocol). 16 slot theorems (`f1` … `f12`, `f7burn`, `f7lock`, `f8r`, `h1`, `h2`, `c1`).
-C1 reads: every step on a launch that changes its vault or its quote vault leaves it held by the same account, with
-no delegate and no close authority (and Announce leaves both so, held by an account that did not sign); it is stated
-of the accounts that are not the program's and of steps that change the launch's record. An instruction that does
-not name a vault (RefundUsdc the token vault; Reclaim and TeamClaim the quote vault) requires each of its accounts
-not to be one, so that vault is not in the step and does not change. Announce's other bounds (the minimums, the
-window's start and length, the protocol's size) are checks, tested, not slot statements. **Witness**
-(`Witness.lean`): Agave's rule as a handler that meets `OwnedKept`; a RefundSol run of the CPMM mainnet build
-evaluated by Lean's kernel on a machine laid out as the runtime does: so the slots are not statements about nothing.
-`make proofs` prints what each theorem rests on: Lean's three standard axioms (`propext`, `Classical.choice`,
-`Quot.sound`), for every one.
+The source model assumes a valid runtime layout (`Laid`) and Agave's constraints on changes by called
+programs (`OwnedKept`). Interpreting custody across steps also relies on the runtime's signing rules and
+accounts outside a step staying unchanged. F8r requires valid writable accounts, sufficient funds, counters
+covering the refund, at least one open receipt and room for the credit. The theorem does not establish the
+open-receipt count across every sequence. [Witness.lean](LeanLaunch/Proofs/Witness.lean) evaluates one
+SOL refund through Lean's kernel.
 
-**Not proven:** the runtime's signing rule and the rule that accounts outside a step do not change (both used to
-read the slots, above); the compiled bytes against this source (the bytecode refinement; too heavy for this box); the
-account walk in the entrypoint (the slots start from parsed accounts; it is tested); liveness beyond SOL refunds
-(F9; USDC refunds and claims succeed in the tests); a Finalize evaluated in the kernel (a witness of its checks on an
-18-entry machine did not fit this box's 32 GB build cap, and its venue call would need a model of the venue).
+The byte comparison establishes build identity. The proofs do not cover compilation to sBPF, entrypoint
+account parsing, external programs or general transaction liveness. The older `Finalize*.lean` files under
+[Proofs/Ix](LeanLaunch/Proofs/Ix/) belong to v4 and are outside the v5 proof build.
 
-## What is not covered
+## Developer checks
 
-- **Price.** What the token is worth before, at or after the pool opens. Nothing here is about price.
-- **The venues.** Raydium CPMM, Meteora DAMM v2 and the mainnet Lean AMM can be upgraded by their teams. "LP burned"
-  and "position locked" mean this program never moves them; a venue's future code could treat them otherwise.
-- **The protocol.** A pinned protocol is checked frozen and of the pinned bytes; what it then does with what it
-  holds — including minting, when it holds the mint authority — is its own property, proven in the directory or not
-  at all.
-- **The token programs.** Token-2022 is upgradeable; the proofs need of the token programs only Agave's call rule.
-- **USDC's freeze authority.** Circle can freeze the quote vault or a contributor's account; refunds and claims of
-  a USDC launch then stop until thawed.
-- **DAMM v2 fees on the locked position.** A permanently locked DAMM v2 position still earns the pool's trading fees,
-  claimable by the holder of its NFT: the launch's authority. This program has no instruction that claims them, so
-  they accrue to the position and are never collected (left as is, by decision).
-- **Same-block bots.** Finalize is permissionless on purpose; a bot can finalize and buy in one transaction.
-- **Metadata.** The token's name and image, and whoever can update them.
-- **Front ends, wallets, keys**, and what contributors do with their tokens.
+[Program.lean](LeanLaunch/Program.lean) defines the records, instructions and venue paths.
+[Calls.lean](LeanLaunch/Calls.lean) implements cross-program calls, hashing and address derivation.
+The [interface guide](web/INTERFACE.md) maps the 744-byte launch and 80-byte receipt to
+[launch.js](web/launch.js). To check the JavaScript helpers against the committed fixtures, use Node.js
+and npm from the repository root.
 
-## Front end
+```sh
+npm install --prefix web
+make web-test
+```
 
-`web/INTERFACE.md` (every byte, every instruction, the formulas a page shows) and `web/launch.js` (builders, decoders,
-figures; one dependency, @solana/web3.js 1.x), checked against the LiteSVM run (`make web-test`). Every Finalize is
-sent with the cluster's frozen address lookup table; the Lean AMM's pool is opened by a transaction before it.
+For program work, `make` builds devnet and LiteSVM variants. `make mainnet` builds the mainnet files
+locally. Both use lean-solana-kit v0.2.0 and lean-svm for sBPF v3. Devnet supports SOL and USDC, gives
+60 seconds of notice and allows ten minutes to finalize after the window. The `*_main_test.so` and
+`*_test.so` variants are for LiteSVM only.
 
-## Builds
+Use a separate checkout for `make test`, which rewrites `build/test.log`. It needs Rust and Cargo,
+the [test fixtures](tests/programs/) and a Solana CLI with read access to mainnet to fetch any missing
+venue fixtures. Set `SOLANA` to the CLI path and `RPC` to the mainnet endpoint for that target.
+The [Makefile](Makefile) lists the programs it reads. The test harness uses the
+[recorded cluster features](tests/features.txt).
 
-The devnet builds are deployed `--final` (devnet.json, DEPLOY.md §1). The mainnet builds are made and await the
-owner's approval to deploy (DEPLOY.md §4); nothing is on mainnet yet.
+The [recorded run](build/test.log) reports **1,398 checks passed, 0 failed**. Coverage includes
 
-| File | Bytes | sha256 | Program id |
-|---|---|---|---|
-| `build/lean_launch_amm.so` (mainnet) | 58,152 | `7ac182947e8949f1ea2f8f216127480bd618b69a1bc6ac9b2c81abdb2cdcb449` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
-| `build/lean_launch_cpmm.so` (mainnet) | 60,160 | `de5d2581a7b1816e5d5343da1327ebc21e0034670775fc2af6e1a46c6284af75` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
-| `build/lean_launch_damm.so` (mainnet) | 58,680 | `bc7c0a4f7aadc035fa6aae0e5ebbc8bd7ca1be933b02b151ee2b9914478df344` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
-| `tests/programs/lean_amm.so` (the frozen Lean AMM copy, mainnet) | 22,408 | `c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
-| `build/lean_launch_amm_devnet.so` | 64,584 | `ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c` | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` |
-| `build/lean_launch_cpmm_devnet.so` | 66,592 | `c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da` | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` |
-| `build/lean_launch_damm_devnet.so` | 65,144 | `017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c` | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` |
-
-`make check-built` checks that these are the source's, the ones in `build/SHA256SUMS`, and the ones the last `make test`
-ran.
-
-## Before devnet, before mainnet
-
-DEPLOY.md has the steps and the SOL each needs. Devnet (done): fund the generated deployer, deploy the frozen Lean
-AMM copy and the three launch programs `--final`, make and freeze the lookup table, make the two USDC fee accounts,
-run launches through the page. Mainnet, in addition: counsel's review (DESIGN.md §10.1) and the owner's approval;
-the fee addresses are in, the builds made, recorded and tested, each address funded (0.002 SOL); all from the owner's
-wallet: about 0.5188 SOL stays (four programs and the lookup table), 0.6671 SOL at the worst moment, plus under
-0.005 SOL of fees.
-DAMM v2's position handover and loader-v4 protocols are staged (DESIGN.md §A.4).
+- [v5 tests](tests/src/v5.rs) for both fill modes, CPMM tiers, locking or sending LP after another deposit,
+  DAMM v2 fee schedules and fee collection after swaps.
+- [Instruction tests](tests/src/main.rs) for pro rata claims, exact refunds, vesting, token metadata,
+  protocol handover and rejection of USDC by mainnet builds. The recorded 1 MiB protocol cases used
+  541,643 compute units on the Lean AMM, 772,610 on CPMM and 670,561 on DAMM v2.
+- [First](tests/src/redteam.rs), [second](tests/src/redteam2.rs) and [third](tests/src/redteam3.rs)
+  review cases for substituted token programs, vault delegates, venue rounding and fee recipients.
+- A 20,000-step simulation across 751 launches that checked coverage of amounts owed after each step.

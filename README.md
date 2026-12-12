@@ -91,6 +91,11 @@ cd lean-launch
 make check-built
 ```
 
+If you unpacked the historical commit from an archive, Make can treat all six binaries as current before
+Lake has compiled the program module. If the pinned check reports `unknown module prefix 'LeanLaunch'`,
+run `make check-built -W lakefile.toml` to force the missing build step. This uses the same source,
+checksums and test log. Stop on any checksum or byte mismatch.
+
 This checks all six builds against [SHA256SUMS](build/SHA256SUMS), recompiles each entry point, compares
 the bytes and matches each hash to the passing [LiteSVM log](build/test.log). It reads the recorded test run.
 For a fresh run, see [developer checks](#developer-checks).

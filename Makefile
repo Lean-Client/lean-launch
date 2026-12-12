@@ -83,6 +83,8 @@ test: all $(BUILDS) venues
 # the last `make test` (build/test.log) ran those bytes and passed
 check-built: $(BUILDS)
 	sha256sum -c build/SHA256SUMS
+	# A source archive can have equal timestamps, so no .so recipe prepared the module.
+	$(RUN) $(LAKE) build LeanLaunch.Program
 	rm -rf build/tmp && mkdir -p build/tmp
 	while read h f; do v=$${f#build/lean_launch_}; v=$${v%.so}; e=$$(make -s print-entry V=$$v); \
 	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Program LeanLaunch.$$e -o build/tmp/$$v.so > /dev/null && cmp build/tmp/$$v.so $$f || exit 1; done < build/SHA256SUMS

@@ -1,4 +1,4 @@
-// HELIUS_DEVNET_RPC_URL=... node scripts/e2e-devnet.mjs <scenario>...   (run from the repository; web/node_modules)
+// With LEAN_LAUNCH_KEYS and HELIUS_DEVNET_RPC_URL set, run node scripts/e2e-devnet.mjs <scenario>...   (run from the repository; web/node_modules)
 // Lean Launch end to end on devnet through web/launch.js, with test tokens and fresh test wallets the devnet deployer
 // funds. Scenarios: amm, cpmm, damm (a SOL launch over its hard cap, finalized by a third party: the fee, the pool at
 // the presale price, the LP burned or the position locked, claims with the excess back, a team claim during the vest;
@@ -15,13 +15,14 @@ import { createHash } from 'crypto';
 import { Connection, Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, TransactionInstruction } from '../web/node_modules/@solana/web3.js/lib/index.cjs.js'; // the copy web/launch.js loads
 import * as L from '../web/launch.js';
 
+const KEYS = process.env.LEAN_LAUNCH_KEYS;
+if (!KEYS?.trim()) { console.error('Set LEAN_LAUNCH_KEYS to the external devnet key directory (DEPLOY.md)'); process.exit(1); }
 const RPC = process.env.HELIUS_DEVNET_RPC_URL;
 if (!RPC) { console.error('set HELIUS_DEVNET_RPC_URL (DEPLOY.md)'); process.exit(1); }
 const scrub = (x) => String(x).split(RPC).join('<rpc>').replace(/api-key=[^&\s"']+/gi, 'api-key=<scrubbed>');
 for (const m of ['log', 'error', 'warn', 'info']) { const f = console[m].bind(console); console[m] = (...a) => f(...a.map((x) => (typeof x === 'string' ? scrub(x) : x instanceof Error ? scrub(x.stack ?? x.message) : x))); }
 process.on('uncaughtException', (e) => { console.error(scrub(e?.stack ?? e)); process.exit(1); });
 process.on('unhandledRejection', (e) => { console.error(scrub(e?.stack ?? e)); process.exit(1); });
-const KEYS = '/home/ubuntu/.config/lean-launch/devnet';
 const LOG = new URL('../devnet-e2e.log', import.meta.url);
 const net = L.NETS.devnet, ids = L.PROGRAM_IDS.devnet;
 const c = new Connection(RPC, 'confirmed');

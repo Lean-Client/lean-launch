@@ -80,7 +80,7 @@
         "sha256": "c669b135eadc47e1beb1dbcda5dd4f8eef0ea173971512765f91c6e8d8c3b0da",
         "authority": null,
         "deploySignature": "2tNvCkHQSFwjhJv8rk5gkVRBS7RywrrR4yG2uqB2QDVyQ5C38VSN2cQx6borG9Pmb5gNP7SjeLSexw2NbBYnZJ9g",
-        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_cpmm.json"
+        "keypair": "kept outside the repository"
       },
       "launchDamm": {
         "id": "EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg",
@@ -90,7 +90,7 @@
         "sha256": "017b491b01199cebc39f7f1e0c073d0162161513875acee2ca43201ee79cf20c",
         "authority": null,
         "deploySignature": "sErUo1yfmb4CmHBxyJQTGUiEmMyejaobfimiiR5LKagVgk69aAJRn9hmePYJcjc7x2jCbpmXukaAZpP2nZRRSa7",
-        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_damm.json"
+        "keypair": "kept outside the repository"
       },
       "launchAmm": {
         "id": "9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J",
@@ -100,7 +100,7 @@
         "sha256": "ec6451da2aef7739b85e740a2b9fc3d2ca0863f66df8067c1afd0578557e352c",
         "authority": null,
         "deploySignature": "4cnzsnMJKKKfpsPX1hAMhSasYBK4rimezkk9BuMdAVPQMeNWeKn5g2RbZy2yuThTT7pm4u5qwiJX9aHgyVibwmjf",
-        "keypair": "~/.config/lean-launch/devnet/v4/lean_launch_amm.json"
+        "keypair": "kept outside the repository"
       }
     },
     "lookupTable": {
@@ -267,7 +267,7 @@
         "sha256": "5b005a5aca493305faf74505a99505fe8986de2428eae66c09bfd580ce5e1915",
         "authority": null,
         "deploySignature": "2XuPvQF4ptYJ43hyndYRtSbtwHjADDFcQ8bgvK3Rcct2XHfJyPPijNNv6CK5ZRszYCrFFJwuofGN1RjEYkArMUrE",
-        "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_cpmm.json"
+        "keypair": "kept outside the repository"
       },
       "launchDamm": {
         "id": "GufiF1SkXDVYNboDWGXY2pkThueobWAc27AacM3SZBGd",
@@ -277,7 +277,7 @@
         "sha256": "1b066081bb0706c794fc52b39b640db600f5700d497416ce126f623ead2cdcd5",
         "authority": null,
         "deploySignature": "2Kwpr9cT12cTjQwSE5gqwaKufsS4HHEqnccP2bqkKrDb4qbsnXnsP6DBuj8rYDzE6hcfmwVGzt6pejUxVZAEGSjs",
-        "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_damm.json"
+        "keypair": "kept outside the repository"
       },
       "launchAmm": {
         "id": "2hBNXjjw1A2WoL18oXvrNCxm7LvEAqZ9BR6fSS9nLLKg",
@@ -287,7 +287,7 @@
         "sha256": "b309b63b95a5e816f460644b3d7be0c9fb274be66243a582b91ba990488a7a85",
         "authority": null,
         "deploySignature": "2RZBrquzUFvt1rudVZU3LtuT7xHHJBhp7Qe5NtgHf9zmdKtmaLsnDyHZ2fX8aSG3itckQrG7pwrVaxzTVztAckpv",
-        "keypair": "~/.config/lean-launch/devnet/v3/lean_launch_amm.json"
+        "keypair": "kept outside the repository"
       }
     },
     "e2e": {
@@ -415,7 +415,7 @@
         "sha256": "ead7deaff951668e1bb591d0bf912ba6885ec73e7dc0a2b0982a48c387a538be",
         "authority": null,
         "deploySignature": "xAeTJrJ9GZe3orSbxMrRKBqcx7YUDf5ymR4Hy6e259bnZtrVky8vtcL138CBBsuPDa1rqfhP8uyADqhQ7epckws",
-        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_cpmm.json"
+        "keypair": "kept outside the repository"
       },
       "launchDamm": {
         "id": "7TtHHThvFdrsmyzSu7kz9U6hCazxJp5KnCVCx36iMb8s",
@@ -425,7 +425,7 @@
         "sha256": "cb24c843089e39325c4c543018347b16a5faae2e3f8ae9f9fd1f4768d84ae229",
         "authority": null,
         "deploySignature": "2S4jXbu4yWQBopAdmcxhHfVUU3Grk6VLbTqWT784YL3b6aUJd6FDvAz4enPiVwosdfbJuD7HJd7cVd9cw72fzLNv",
-        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_damm.json"
+        "keypair": "kept outside the repository"
       },
       "launchAmm": {
         "id": "314qcC1KmGxwJzGJCB4hHPBrr7dduhAQfJdzXy6VnMcZ",
@@ -435,7 +435,7 @@
         "sha256": "ea25324bcf15ff37645b65821a36bc95a41aed5ff6c0b4846cfd250d6426bfcf",
         "authority": null,
         "deploySignature": "4AeKDe1cDTAGN8uE4eDS7hmpuBbob9zQ5PLWEABVVJcDUxAG3CDv4ZPCwtdPLjsCvC7FJgcknNhC9DHkPzdRGTu8",
-        "keypair": "~/.config/lean-launch/devnet/v2/lean_launch_amm.json"
+        "keypair": "kept outside the repository"
       }
     },
     "e2e": {

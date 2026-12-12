@@ -38,24 +38,23 @@ Check a file before deploying it: `sha256sum <file>` must print the hash above.
 
 ## 1. Keys
 
-All in `/home/ubuntu/.config/lean-launch/{devnet,mainnet}/` (directories mode 700, files mode 600), made fresh for
-this project. The program ids are in `web/launch.js` (`PROGRAM_IDS`, `NETS`); the frozen Lean AMM's ids and the fee
+The deployer's local key directory (`$KEYS`) is kept outside this repository. Use separate directories for devnet and mainnet, with mode 700 for directories and 600 for files. The program keypairs were made fresh for this project. The program ids are in `web/launch.js` (`PROGRAM_IDS`, `NETS`); the frozen Lean AMM's ids and the fee
 destinations are compiled into the builds (`LeanLaunch/Keys.lean`, written by `scripts/keys.mjs`).
 
-| File | devnet address | mainnet address |
+| Role | devnet address | mainnet address |
 |---|---|---|
-| `deployer.json` (fee payer) | `GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8` | not used (the owner's wallet pays) |
-| `lean_amm.json` (the frozen Lean AMM copy) | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
-| `lean_launch_amm.json` (devnet: `v4/lean_launch_amm.json`) | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
-| `lean_launch_cpmm.json` (devnet: `v4/lean_launch_cpmm.json`) | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
-| `lean_launch_damm.json` (devnet: `v4/lean_launch_damm.json`) | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
+| Devnet fee payer | `GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8` | not used (the owner's wallet pays) |
+| Frozen Lean AMM copy | `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` | `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` |
+| Launch on Lean AMM (v4) | `9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` |
+| Launch on Raydium CPMM (v4) | `6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP` | `AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt` |
+| Launch on Meteora DAMM (v4) | `EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` |
 
 The mainnet fee destinations are not keys of this project: two addresses the owner controls (§4.0), treasury
 `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` and buyback `5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdySk8` (their
-keypairs are the owner's, in `mainnet/fees/`; nothing here reads them).
+keypairs are the owner's; nothing here reads them).
 
-**Mainnet fee payer and deployer: the owner's wallet `/home/ubuntu/.config/lean-launch/mainnet/owner-deployer.json`**
-(`FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F`; 4.93 SOL when read on 2026-12-11). Refer to it by path only.
+**Mainnet fee payer and deployer: the owner's wallet**
+(`FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F`; 4.93 SOL when read on 2026-12-11).
 
 ## 2. What each program costs
 
@@ -93,17 +92,19 @@ add 0.0035. **Transfer 0.7600 SOL** to the devnet deployer (a 0.025 SOL margin f
 replaced: new builds get new program ids; the devnet deployments of older builds are in devnet.json.)
 
 ```sh
-K=/home/ubuntu/.config/lean-launch/devnet
-D=$K/deployer.json
+# Set LEAN_LAUNCH_KEYS to the external devnet directory for scripts/e2e-devnet.mjs.
+export LEAN_LAUNCH_KEYS="${LEAN_LAUNCH_KEYS:?Set the devnet key directory}"
+KEYS="$LEAN_LAUNCH_KEYS"
+D="${DEVNET_DEPLOYER:?Set the devnet fee payer keypair}"
 RPC=$HELIUS_DEVNET_RPC_URL
 ```
 
-**3.1 Fund the deployer** from the lean-proofs devnet wallet `/home/ubuntu/.config/lean-proof-market/devnet-deployer.json`
+**3.1 Fund the deployer** from the lean-proofs devnet wallet
 (`APZHcFXNkypZEsgUDoR2G7BGNtjjFy98HBeaBpRRnv5B`, the lean-proofs devnet upgrade authority: 6.49 devnet SOL on
-2026-12-11; the role keys in `/home/ubuntu/.config/lean-proof-market/devnet/` hold at most 0.32 SOL each, too little):
+2026-12-11; the other devnet role wallets hold at most 0.32 SOL each, too little):
 
 ```sh
-$SOL transfer -u "$RPC" --keypair /home/ubuntu/.config/lean-proof-market/devnet-deployer.json \
+$SOL transfer -u "$RPC" --keypair "${PROOFS_DEVNET_DEPLOYER:?Set the lean-proofs devnet signer}" \
   --allow-unfunded-recipient GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8 2.0200
 $SOL balance -u "$RPC" GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8     # 2.0200 SOL
 ```
@@ -112,7 +113,7 @@ $SOL balance -u "$RPC" GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8     # 2.0200
 
 ```sh
 sha256sum tests/programs/lean_amm.so      # c4f6e7e839035d6678a063f2bd9044472736e1db6e0ce46c183dd3bae0cfb48a
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/lean_amm.json tests/programs/lean_amm.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $KEYS/lean_amm.json tests/programs/lean_amm.so
 ```
 
 Verify (after every deploy, with that program's id and file):
@@ -126,11 +127,11 @@ check "$RPC" HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ tests/programs/lean_am
 **3.3 The launch programs**, each `--final`, largest first so that the smallest buffer comes last:
 
 ```sh
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $KEYS/v4/lean_launch_cpmm.json build/lean_launch_cpmm_devnet.so
 check "$RPC" 6dBM48nuy4M5EbxDro9uXFePVKeywN2McmkV8K2z6abP build/lean_launch_cpmm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_damm.json build/lean_launch_damm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $KEYS/v4/lean_launch_damm.json build/lean_launch_damm_devnet.so
 check "$RPC" EFen8qeoojRCVpd8VVVK4cGkmTFEVt9TJJV8SG3TDAdg build/lean_launch_damm_devnet.so
-$SOL program deploy -u "$RPC" --final --keypair $D --program-id $K/v4/lean_launch_amm.json build/lean_launch_amm_devnet.so
+$SOL program deploy -u "$RPC" --final --keypair $D --program-id $KEYS/v4/lean_launch_amm.json build/lean_launch_amm_devnet.so
 check "$RPC" 9ZdUWupirbetjYc5FSsuLFE7xBsSc9LEwM1C3uFZGq8J build/lean_launch_amm_devnet.so
 ```
 
@@ -213,7 +214,7 @@ Finalize: used 100 SOL, **+2.5 SOL to `5nz2dk…` and +2.5 SOL to `5PHS2H…`**,
 launches are off on mainnet; turning them on later needs the two addresses' associated USDC accounts in
 `MAINNET.treasuryUsdc` / `.buybackUsdc` with `usdc: true` (and `NETS.mainnet`), and new builds at new program ids.
 
-**Program ids** (keypairs in `/home/ubuntu/.config/lean-launch/mainnet/`; none of the four held an account at slot
+**Program ids** (keypairs kept outside this repository, none of the four held an account at slot
 480,111,141, read through Helius on 2026-12-11):
 
 | Keypair | Program id | File to deploy |
@@ -223,7 +224,7 @@ launches are off on mainnet; turning them on later needs the two addresses' asso
 | `lean_launch_damm.json` | `3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx` | `build/lean_launch_damm.so` |
 | `lean_launch_amm.json` | `3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG` | `build/lean_launch_amm.so` |
 
-**SOL needed** (the owner's wallet `owner-deployer.json`, `FPgQsNzM…`, pays everything; 4.9309 SOL on 2026-12-11).
+**SOL needed** (the owner's wallet `FPgQsNzM…h37F`, pays everything; 4.9309 SOL on 2026-12-11).
 Rent `(128 + bytes) × 2,575` lamports, as above:
 
 | Step | Stays | Needed while it runs |
@@ -242,12 +243,12 @@ column) until resumed or closed (below).
 **4.1 Set up and check before sending anything:**
 
 ```sh
-K=/home/ubuntu/.config/lean-launch/mainnet
-O=$K/owner-deployer.json
+KEYS="${MAINNET_KEYS:?Set the external mainnet key directory}"
+O="${MAINNET_DEPLOYER:?Set the owner fee payer keypair}"
 U="-u $HELIUS_RPC_URL --with-compute-unit-price 20000 --use-rpc"     # never `set -x`: it would print the URL
 $SOL address -k $O                        # FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F
 $SOL balance -u "$HELIUS_RPC_URL" -k $O   # at least 0.70 SOL
-for f in lean_amm lean_launch_cpmm lean_launch_damm lean_launch_amm; do echo "$f $($SOL address -k $K/$f.json)"; done
+for f in lean_amm lean_launch_cpmm lean_launch_damm lean_launch_amm; do echo "$f $($SOL address -k $KEYS/$f.json)"; done
                                           # the four program ids above
 sha256sum -c build/SHA256SUMS && sha256sum tests/programs/lean_amm.so   # c4f6e7e8… as above
 make check-built                          # the builds are the proven source's, recorded, and tested
@@ -265,18 +266,18 @@ equal the file byte for byte (so its sha256 is the one recorded above).
 **4.2 The frozen Lean AMM copy** (0.1167 SOL while it runs, 0.0586 stays):
 
 ```sh
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_amm.json tests/programs/lean_amm.so
+$SOL program deploy $U --final --keypair $O --program-id $KEYS/lean_amm.json tests/programs/lean_amm.so
 check "$HELIUS_RPC_URL" BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN tests/programs/lean_amm.so
 ```
 
 **4.3 The launch programs**, largest first, each verified before the next:
 
 ```sh
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_cpmm.json build/lean_launch_cpmm.so   # 0.3100 / 0.1552
+$SOL program deploy $U --final --keypair $O --program-id $KEYS/lean_launch_cpmm.json build/lean_launch_cpmm.so   # 0.3100 / 0.1552
 check "$HELIUS_RPC_URL" AYfyDUMDZ6ByEF2YuneQUdmbvj6BX6cuyd2GJ15JG1Yt build/lean_launch_cpmm.so
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_damm.json build/lean_launch_damm.so   # 0.3022 / 0.1513
+$SOL program deploy $U --final --keypair $O --program-id $KEYS/lean_launch_damm.json build/lean_launch_damm.so   # 0.3022 / 0.1513
 check "$HELIUS_RPC_URL" 3mYWY2kgxzKf2JuitQReA8i8hXXjfXAmY7JQDj5nchKx build/lean_launch_damm.so
-$SOL program deploy $U --final --keypair $O --program-id $K/lean_launch_amm.json build/lean_launch_amm.so     # 0.2994 / 0.1499
+$SOL program deploy $U --final --keypair $O --program-id $KEYS/lean_launch_amm.json build/lean_launch_amm.so     # 0.2994 / 0.1499
 check "$HELIUS_RPC_URL" 3n692FrkAEfVgvrX3e9tgFMnrQTu5o6Y44phakKVTbkG build/lean_launch_amm.so
 ```
 
@@ -352,7 +353,7 @@ on the Lean AMM; CPMM fee tiers; DAMM v2 fees), with the two fixes of the indepe
 moves; Announce checks the CPMM fee tier). Deployed from the owner's wallet `FPgQsNzM…` (1.4839 → 0.9841 SOL), the
 same method as §4.8: each buffer written with a kept keypair and dumped and compared with the build before
 `deploy --final --buffer` (the Lean AMM's first buffer came back short of the build and was written again), then
-each program dumped and compared again. Program keypairs in `/home/ubuntu/.config/lean-launch/mainnet/v5/`.
+each program dumped and compared again. The deployer keeps the v5 program keypairs outside this repository.
 
 | Build | Program | SHA-256 | Bytes | Deploy |
 |---|---|---|---|---|

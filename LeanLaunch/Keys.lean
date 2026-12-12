@@ -48,9 +48,9 @@ abbrev damm : W := (0x9c157a6535212d09, 0x8edb706ab6d4872b, 0x20af6af79f385297, 
 abbrev dammAuth : W := (0x73f1a5ac35d5ccf2, 0xd9e47307dd22c86a, 0x500394b2598abd2f, 0xe5a9731c01a99502)
 /-- DAMM v2 event authority ["__event_authority"]: `3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet` -/
 abbrev dammEvent : W := (0x1c0a6444b3e7762a, 0x91a0d0ca8b4c59fc, 0x83bf56d17dac1c01, 0xad77eb0822fb33a8)
-/-- the frozen Lean AMM, mainnet (its program keypair: ~/.config/lean-launch/mainnet/lean_amm.json; DEPLOY.md): `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` -/
+/-- the frozen Lean AMM, mainnet (its program keypair is kept outside the repository; DEPLOY.md): `BgUcdcjV71LtCFMa8cKqa2EitBgVVuSsffxC9cs57ptN` -/
 abbrev ammMain : W := (0x05bb8dd593beb19e, 0x0cddb5bbe239ce53, 0xb79462a9838ae9fe, 0x6f379c4287b212af)
-/-- the frozen Lean AMM, devnet (its program keypair: ~/.config/lean-launch/devnet/lean_amm.json; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
+/-- the frozen Lean AMM, devnet (its program keypair is kept outside the repository; DEPLOY.md): `HahrVLi2i6VpjhdfxMPhgbMTrfZqcosMGmov3YQ5qTLQ` -/
 abbrev ammDev : W := (0xc7f3dd76b6595df6, 0x853f75368635bb81, 0xe6042fb9679438d7, 0xed0607919f5c430c)
 /-- the treasury share of SOL fees, mainnet: the owner's treasury address: `5nz2dksxmDg2wwbbTEdQuYsn6KgwWmgMxog4xeYqC61F` -/
 abbrev treasuryMain : W := (0xc015c1adb65d3647, 0xce31db378e3fddb5, 0x77c6ea9cb5ed86a1, 0x9ac468c83ac48a6c)

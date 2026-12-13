@@ -1,5 +1,7 @@
 # Lean Launch
 
+**Per-wallet limits.** [Capped presales](CAPPED.md) use separate programs. This page covers the original frozen v5 release.
+
 [Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)
 
 Lean Launch is a Solana presale program written in Lean. It records a sale's terms before contributions open,

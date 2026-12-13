@@ -1,0 +1,150 @@
+# Per-wallet presale limit
+
+## Release status
+
+The [devnet rehearsal](#devnet-records-2026-12-13) used separate test builds. The three
+frozen mainnet v5 programs continue to accept multiple independent receipts. Their source,
+recorded hashes and replay instructions are unchanged. A client must have
+a separate program ID, executable size and hash for each capped venue
+before it offers a wallet-limited sale. If any check fails, stop before
+minting or announcing. Never drop the creator's limit.
+
+Use `check_programs` on [Lean MCP](https://leanclient.app/agents) to identify a release.
+For a capped sale, check that the program for your venue has `wallet_caps`,
+`frozen` and `bytes_match_build` set to true. Match its program address to the
+owner of the presale account. If the venue has no such entry, keep the sale in preview.
+
+## What a cap means
+
+A 0.5 SOL cap limits the total deposited by one contributing wallet into
+one sale. Two deposits of 0.3 and 0.2 SOL exhaust it. A later pro-rata
+refund does not reopen the window. Different wallets can belong to one
+person. Each wallet has its own allowance.
+
+For a 10 SOL hard cap and a 0.5 SOL wallet limit, the sale needs at least
+20 wallets to fill. If the accepted raise is 10 SOL, the platform fee is
+0.5 SOL. No sale tokens are taken as a platform fee. With the standard
+pool split, 9.5 SOL goes toward liquidity, subject to venue rounding.
+The team allocation, any explicitly pinned protocol share and token
+rounding are distinct from the fee.
+
+## Program interface
+
+The implementation lives in `LeanLaunch/Capped.lean`. It reuses the v5
+handlers for settlement and the venue-specific pool and LP actions. Each
+build has exactly one venue. The mainnet variants accept SOL. Devnet and
+test configurations also exercise USDC.
+
+* Announce uses the [v5 layout](web/INTERFACE.md) followed by a little-endian
+  u64 at byte 304. The total length is 312 bytes. The cap must lie between
+  the minimum contribution and the hard cap, inclusive. An uncapped
+  announcement is 304 bytes and goes to v5.
+* The launch stays 744 bytes. Offsets 356 and 372 hold the low and high
+  u32 halves in existing allocation padding. Read both before displaying
+  terms. A client checks the program identity as well as the layout.
+* A receipt stays 80 bytes. The seed has one ASCII byte per launch key
+  byte, `48 + (byte & 63)`. The address is
+  `PublicKey.createWithSeed(contributor, seed, launchProgram)`. The
+  contributor signs. The receipt itself never needs a private key.
+* On first use, transfer just the rent shortfall and run AllocateWithSeed
+  before Contribute in the same transaction. A prefunded empty System
+  account requires only the missing lamports. Subsequent deposits reuse
+  the same receipt. Claim and Refund return its rent to the contributor.
+* For strict fill the program first limits the accepted amount to the sale
+  space remaining. For pro-rata fill it takes the request as given. The
+  accepted amount must fit the wallet allowance or the instruction fails
+  with error 23. A subminimum request is allowed only to fill the exact
+  remaining allowance. Arithmetic is in base units.
+
+The client helpers are `walletSeed`, `walletReceipt`, `prepareWalletReceipt`,
+`contribution` and `announce` in `web/launch.js`. Always re-read the
+receipt and sale after a competing deposit or an expired transaction.
+
+## Reproduce locally
+
+Run from the repository root with the pinned Lean toolchain and the
+existing Rust and venue fixtures.
+
+```sh
+make check-built
+make check-capped-built
+make capped-proofs
+make capped-test
+node scripts/test-capped-devnet.mjs
+make web-test
+```
+
+`check-built` checks v5 against `build/SHA256SUMS`. The separate
+`check-capped-built` target verifies the full list in
+`build/CAPPED-SHA256SUMS` and recompiles all six candidate entrypoints
+into a temporary directory for byte comparison. Test-only builds stay
+out of both lists.
+
+The source proofs cover limit validation, storage, seed computation,
+receipt binding, accepted amounts, cumulative totals and transfer
+postconditions under the account layout and runtime ownership premises.
+The kernel check inventories 18 named results and checks every theorem
+declared by this module, including generated declarations. Only
+`propext`, `Classical.choice` and `Quot.sound` are admitted. This scope
+excludes the complete dispatcher, compiler equivalence, full settlement
+and claims about human identity.
+
+The local LiteSVM tests cover all three venues, receipt setup, top-ups,
+limits, fee and refund accounting, profile bytes and ordinary v5
+compatibility. The devnet CPMM test stops before the venue CPI because
+the local Raydium fixture has the mainnet identity. The separate devnet
+rehearsal exercises the real venue CPI.
+
+## Rehearse on devnet
+
+`node scripts/test-capped-devnet.mjs` runs offline. It exercises cluster,
+program and fee checks, seeded receipt instructions and transaction sizes.
+
+The following commands send **devnet transactions** and consume devnet SOL.
+Use the devnet payer and environment described in [DEPLOY.md](DEPLOY.md).
+Set `VENUE` to `amm`, `cpmm` or `damm` and `PROGRAM` to the corresponding
+capped devnet program. Run one scenario at a time.
+
+```sh
+node scripts/e2e-devnet.mjs "capped-${VENUE}=${PROGRAM}"
+node scripts/e2e-devnet.mjs "capped-refund-${VENUE}=${PROGRAM}"
+```
+
+Before minting, the runner checks the devnet genesis hash, payer, loader,
+ProgramData address, executable bytes, upgrade authority, venue and frozen
+lookup table. Each scenario creates a new test sale with a 0.03 SOL limit.
+The first wallet contributes 0.01 SOL and adds 0.02 SOL to its existing
+receipt. A further funded 0.01 SOL deposit must return error 23 during
+simulation. The second wallet contributes 0.02 SOL independently.
+
+The success case uses a 0.04 SOL hard cap and checks the pro-rata excess,
+fee split, LP destination and claims. The refund case misses its 0.06 SOL
+soft cap and checks both refunds and token recovery. Devnet CPMM charges a
+1 SOL pool fee and the finalizer temporarily lends 1.2 SOL. Keep the public
+signatures printed by the runner for reconciliation. After an interruption,
+check the existing sale and signatures before starting another run.
+
+### Devnet records, 2026-12-13
+
+These are test deployments. Each matches its entry in
+[the capped checksums](build/CAPPED-SHA256SUMS). The devnet deployer retains
+upgrade authority. The website requires a frozen program and pinned bytes
+before enabling a capped sale.
+
+| Venue | Devnet program | Bytes | Soft cap met | Soft cap missed |
+| --- | --- | ---: | --- | --- |
+| Lean AMM | [`4zVjC5y2gbwCwyHGy4kJGDukTEESamkP32VuMpjmn1iS`](https://explorer.solana.com/address/4zVjC5y2gbwCwyHGy4kJGDukTEESamkP32VuMpjmn1iS?cluster=devnet) | 64800 | [Claims](https://explorer.solana.com/address/4G1ZXsDarffFr5S5zVjr62suuYNh1HuGhiPB3bkUqM44?cluster=devnet) | [Refunds](https://explorer.solana.com/address/FA7dQzr3XpTf2JPZxkNgopg3VRztcFxm6YFkurtCSg86?cluster=devnet) |
+| Meteora DAMM v2 | [`GcjWPtSBpLWBph5GFQpapMBezkcbRC8YcJLQpGyyKkT2`](https://explorer.solana.com/address/GcjWPtSBpLWBph5GFQpapMBezkcbRC8YcJLQpGyyKkT2?cluster=devnet) | 67520 | [Claims](https://explorer.solana.com/address/EJYx5zoXf4MRGNHap7G5i8C4jtihKHquSfMLeAF7nzNX?cluster=devnet) | [Refunds](https://explorer.solana.com/address/AzyYRhw36JdpPCUWaZ7PBYzN4GwPMDj28YwDN7xYDpa3?cluster=devnet) |
+| Raydium CPMM | [`E98hfKoLumrvvVwJjdnCs3iKJRkTbJgtsd1JaquS9EqN`](https://explorer.solana.com/address/E98hfKoLumrvvVwJjdnCs3iKJRkTbJgtsd1JaquS9EqN?cluster=devnet) | 70488 | [Claims](https://explorer.solana.com/address/93Wn3aUngX8pk4JkEtJVXd72MZJkCm8gFyvruZbFU2BR?cluster=devnet) | [Refunds](https://explorer.solana.com/address/hmVAQ3XXHwNgPbpddsbxxkKPnc2mmPp6veJcp2tkS1U?cluster=devnet) |
+
+All six test sales collected 0.05 devnet SOL across two receipts. Each
+successful sale used 0.04 SOL, charged 0.002 SOL in fees and returned
+0.01 SOL to contributors. Each failed sale returned all 0.05 SOL. Every
+sale ended with zero open receipts. The devnet tests exercised Raydium
+Finalize and LockLp with the devnet CPMM and locking programs.
+
+The first Raydium run stopped on a payer balance comparison after Finalize
+and LockLp. Another transaction had used the same payer. We checked the
+landed transaction’s pre and post balances, pool and LP accounts, then
+completed the outstanding claims. The runner now compares the payer’s
+balance at that transaction boundary.

@@ -112,3 +112,41 @@ web-test:
 	node web/test/launch.mjs
 
 .PHONY: all mainnet mainnet-keys features test proofs venues web-fixtures web-test check-built sums print-entry
+
+# Capped sales use separate programs. No v5 binary or pinned hash changes.
+CAPPED_MAIN = $(addprefix build/lean_launch_,$(addsuffix _capped.so,$(VENUES)))
+CAPPED_DEV = $(addprefix build/lean_launch_,$(addsuffix _capped_devnet.so,$(VENUES)))
+CAPPED_TEST = $(addprefix build/lean_launch_,$(addsuffix _capped_test.so,$(VENUES)))
+CAPPED = $(CAPPED_MAIN) $(CAPPED_DEV) $(CAPPED_TEST)
+
+capped: $(CAPPED)
+capped-mainnet: $(CAPPED_MAIN)
+capped-devnet: $(CAPPED_DEV)
+$(CAPPED_MAIN): | mainnet-keys
+
+$(CAPPED): build/lean_launch_%.so: LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain
+	$(RUN) $(LAKE) build LeanLaunch.Capped
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Capped LeanLaunch.Capped.$(entry_$(subst _capped,,$*)) -o $@ > /dev/null
+	sha256sum $@
+
+capped-test: capped venues
+	$(RUN) env CARGO_BUILD_JOBS=2 cargo test --release --offline --locked --manifest-path tests/Cargo.toml wallet_cap:: -- --ignored --test-threads=1
+
+capped-proofs:
+	scripts/check-capped-proofs.sh
+
+# Recompile each entrypoint independently, including when the working binaries exist.
+# Use the full expected list, so a partial or stale checksums file cannot pass.
+check-capped-built: $(CAPPED_MAIN) $(CAPPED_DEV)
+	sha256sum $(CAPPED_MAIN) $(CAPPED_DEV) | cmp - build/CAPPED-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Capped
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(CAPPED_MAIN) $(CAPPED_DEV); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; base=$$(printf '%s' "$$v" | sed 's/_capped//'); \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$base"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Capped LeanLaunch.Capped.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+.PHONY: capped capped-mainnet capped-devnet capped-test capped-proofs check-capped-built

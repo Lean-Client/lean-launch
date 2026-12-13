@@ -21,11 +21,13 @@ matched its [recorded SHA-256](build/CAPPED-SHA256SUMS) at finalized slot 480879
 All three have no upgrade authority. The Lean AMM venue uses the original frozen
 presale pool program. It does not seed a Lean AMM v2 pool.
 
-| Venue | Mainnet program | Bytes | Deployment slot |
-| --- | --- | ---: | ---: |
-| Lean AMM | [`3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx`](https://explorer.solana.com/address/3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx) | 60,400 | [480878791](https://explorer.solana.com/tx/2XhSu7X4LzSDb6SbyMb5Pe4nKhmRiffJ1Sthg9DGL2uDmU5cw4s6ogJ2Gs2WxPdSzrKMw8escXKdzjJSykiDU1WR) |
-| Raydium CPMM | [`8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk`](https://explorer.solana.com/address/8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk) | 65,832 | [480878878](https://explorer.solana.com/tx/3xJZGhLYZ4ahwMByD4ZS1Xh1P5ZzbqjzdUZKZPG6fRdTrKNvUCwXnptZAKZY9mqVKGmDMYv4Yjy7HpaRSDiq3j43) |
-| Meteora DAMM v2 | [`DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7`](https://explorer.solana.com/address/DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7) | 63,120 | [480879085](https://explorer.solana.com/tx/zBvTNwSChiWZqjF3L7zfXqK6x3X24RwPAGXfeDD4pijMtCZm6YbM8eC2Dpjr3GkeP1H6Vvn1SjWzYixdFQvhwv1) |
+| Venue | Mainnet program | Bytes | Deployment slot | Upgrade authority removed |
+| --- | --- | ---: | ---: | ---: |
+| Lean AMM | [`3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx`](https://explorer.solana.com/address/3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx) | 60,400 | [480878791](https://explorer.solana.com/tx/2XhSu7X4LzSDb6SbyMb5Pe4nKhmRiffJ1Sthg9DGL2uDmU5cw4s6ogJ2Gs2WxPdSzrKMw8escXKdzjJSykiDU1WR) | [480878795](https://explorer.solana.com/tx/PLXuhPgPGepEF7shs8dTHkPvW7kr3W4UEptyWXojECXRRd9kppmvUvaqwaYx7X3h6t4nGbF8XezaQq8D14LuB2t) |
+| Raydium CPMM | [`8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk`](https://explorer.solana.com/address/8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk) | 65,832 | [480878878](https://explorer.solana.com/tx/3xJZGhLYZ4ahwMByD4ZS1Xh1P5ZzbqjzdUZKZPG6fRdTrKNvUCwXnptZAKZY9mqVKGmDMYv4Yjy7HpaRSDiq3j43) | [480878881](https://explorer.solana.com/tx/5SUrL4cdX2WL5YVdyJmDe7Q3xtuQpxYRVExvGnYKBELjJSwB1su2d77yfh3Hn6ob3f31rF9F5LDytckL9wpp16xH) |
+| Meteora DAMM v2 | [`DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7`](https://explorer.solana.com/address/DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7) | 63,120 | [480879085](https://explorer.solana.com/tx/zBvTNwSChiWZqjF3L7zfXqK6x3X24RwPAGXfeDD4pijMtCZm6YbM8eC2Dpjr3GkeP1H6Vvn1SjWzYixdFQvhwv1) | [480879089](https://explorer.solana.com/tx/2Z1HaaP6bvodXrwrArFNHDCpNgGpd81HqBDGrGiPtrVWroGyTn3XaKv2dsZ7i1Yih2NCbHHU4GH2eLhhdRykFint) |
+
+The loader recorded deployment and authority removal in separate transactions. The last column links the instruction that set the upgrade authority to none for each program data account.
 
 To reproduce the mainnet checks, start from a fresh checkout of this repository. Use the
 mainnet cluster and your own RPC for the Solana CLI. The three dumps below are public program bytes.

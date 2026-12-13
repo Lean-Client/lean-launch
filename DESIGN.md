@@ -1,5 +1,7 @@
 # Lean Launch design
 
+For the new SOL and USDC releases, start with [scheduled settlement](SCHEDULED.md). The schedule check precedes the original venue handler. Filling the hard cap ends deposits and preserves the recorded close as the earliest possible pool opening. The original v5 design below retains its earlier timing.
+
 [Read the launch guide](README.md) · [Integrate v5](web/INTERFACE.md) · [Verify a build](README.md#replay-v5) · [Review the tests](tests/src/v5.rs)
 
 ## Wallet-limited presales

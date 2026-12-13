@@ -1,5 +1,9 @@
 # Lean Launch
 
+**Mainnet Fair Launch now supports SOL and USDC.** [Open the planner](https://leanclient.app/presales/new#price) or [verify the six scheduled programs](SCHEDULED.md). Both currencies support a per-wallet limit. Adjust the soft and hard caps before announcing. First-come deposits stop at the hard cap and anyone may finalize from the announced close, if the minimum is met. Opening a pool requires a transaction.
+
+The original six programs remain frozen. The sections below document those releases. Earlier first-come sales can still finalize as soon as they fill.
+
 **Per-wallet limits are live on mainnet.** [Check the three frozen capped programs](CAPPED.md#mainnet-programs) and [their deposit, settlement and LP proofs](CAPPED.md#what-the-capped-proofs-cover). The original v5 programs below continue to serve uncapped sales.
 
 [Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)

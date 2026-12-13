@@ -1,5 +1,7 @@
 # Per-wallet presale limit
 
+[Scheduled Fair Launch](SCHEDULED.md) adds three wallet-limit programs with SOL and USDC support. These use the same receipt derivation and limit accounting. A full sale waits until the scheduled close to finalize. The original capped releases below keep their own timing and proof scope.
+
 ## Release status
 
 The [devnet rehearsal](#devnet-records-2026-12-13) used separate test builds. The three

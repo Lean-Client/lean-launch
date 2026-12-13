@@ -1,5 +1,7 @@
 # Lean Launch v5 interface
 
+For new first-come or mainnet USDC sales, select the matching [scheduled release](../SCHEDULED.md) for the venue and wallet-limit setting. Use `scheduledNet()` for its instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize. Existing programs retain their original timing.
+
 The [wallet-limit family](../CAPPED.md) has its own program IDs, 312-byte Announce layout, one seeded receipt per contributing wallet and an additional error (23, `walletFull`). Use the owner program to select the correct layout. An original v5 sale remains uncapped.
 
 [Overview](../README.md) · [Programs](#1-programs-and-builds) · [Accounts](#3-accounts) · [Instructions](#4-instructions) · [Errors](#5-errors) · [Formulas](#6-display-formulas)

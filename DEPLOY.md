@@ -1,5 +1,7 @@
 # Deploying Lean Launch
 
+The six [scheduled SOL and USDC programs](SCHEDULED.md#mainnet-releases) have already been deployed and frozen. That guide includes the receipts, fee destinations and verification steps. The deployment instructions below describe earlier releases.
+
 These are the exact steps, devnet first, then mainnet. Every program is deployed **`--final`**: no upgrade
 authority, nobody can change it afterwards. Use the 4.3.0 CLI (the older one cannot parse sBPF v3). Every command
 goes through our Helius RPC, read from the environment (never written down, echoed or logged). Run from the

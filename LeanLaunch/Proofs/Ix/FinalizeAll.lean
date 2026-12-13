@@ -1,10 +1,10 @@
 import LeanLaunch.Proofs.Ix.FinalizeSlots
 
 /-!
-# A venue's Finalize, in the standard's words
+# Standard properties of a successful v5 Finalize
 
-From what a venue's walk gives (`Out`: what `finalizeBegin` found, the record it wrote, the frame, what
-`finalizeEnd` measured) to `FD` and to what the slots say of the launch it finalizes.
+The frame allows the extra LP key write at offsets 712–743. The proof connects the fee, vault,
+pool and record postconditions to the *original* accounts, before the first venue call.
 -/
 
 open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale
@@ -35,11 +35,11 @@ theorem declared_iff {s : SvmState} {L : AccountView} :
     exact hd this
 
 /-- Of the machine after the record is written: the launch's owner and length as at the start. -/
-theorem wL {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W : SvmState} {R : Nat}
+theorem wL {as : List AccountView} {L pool : AccountView} {s w W : SvmState} {R : Nat}
     {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
-    (hlen : s.readU64 (L + 80) = 600) : ownerOf W L = ownerOf s L ∧ W.readU64 (L + 80) = s.readU64 (L + 80) := by
-  have hl6 : dataLen s L = 600 := by unfold dataLen; rw [hlen]; rfl
-  have E := fun {k : UInt64} (hk : k.toNat < 88) => entry_W (pid := pid) hc hH hW hLm hl6 hLm (k := k)
+    (hlen : s.readU64 (L + 80) = 744) : ownerOf W L = ownerOf s L ∧ W.readU64 (L + 80) = s.readU64 (L + 80) := by
+  have hl6 : dataLen s L = 744 := by unfold dataLen; rw [hlen]; rfl
+  have E := fun {k : UInt64} (hk : k.toNat < 88) => entry_W hc hH hW hLm hl6 hLm (k := k)
     (by have := hc.len L hLm; omega) (fun _ => hk)
   refine ⟨bytesAt_congr fun i hi => ?_, readU64_congr fun k hk => ?_⟩
   · rw [entry_add]; exact E (by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)
@@ -49,16 +49,16 @@ theorem wL {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W : S
 /-- The launch's record from the record written to a later machine of the run. -/
 theorem frL {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W t : SvmState} {R : Nat}
     {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
-    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 600) (hF : Fr pid as L s W t) {i : UInt64}
-    (hi : i.toNat < 600) : t.mem (L + 88 + i) = W.mem (L + 88 + i) := by
-  obtain ⟨o, l⟩ := wL (pid := pid) hc hH hW hLm hlen
-  exact ((hF L hLm).1 (o.trans hown)).2.2.1 i (by rw [l, hlen]; exact UInt64.lt_iff_toNat_lt.mpr hi)
-    (Or.inr (by unfold dataLen; rw [hlen]; exact hi))
+    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 744) (hF : Prefix pid as L s W t) {i : UInt64}
+    (hi : i.toNat < 712) : t.mem (L + 88 + i) = W.mem (L + 88 + i) := by
+  obtain ⟨o, l⟩ := wL hc hH hW hLm hlen
+  exact ((hF L hLm).1 (o.trans hown)).2.2.1 i (by rw [l, hlen]; exact UInt64.lt_iff_toNat_lt.mpr (by fow))
+    (Or.inl (by omega)) (fun _ => hi)
 
 theorem frL64 {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W t : SvmState} {R : Nat}
     {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
-    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 600) (hF : Fr pid as L s W t) {o : UInt64}
-    (ho : o.toNat + 8 ≤ 600) : t.readU64 (L + 88 + o) = W.readU64 (L + 88 + o) :=
+    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 744) (hF : Prefix pid as L s W t) {o : UInt64}
+    (ho : o.toNat + 8 ≤ 712) : t.readU64 (L + 88 + o) = W.readU64 (L + 88 + o) :=
   readU64_congr fun k hk => by
     have := UInt64.lt_iff_toNat_lt.mp hk
     rw [UInt64.add_assoc]; exact frL hc hH hW hLm hown hlen hF (by rw [Kit.add_toNat (by fow)]; fow)
@@ -75,10 +75,6 @@ theorem used_toNat (r h : UInt64) : (if r < h then r else h).toNat = usedOf r.to
   unfold usedOf; split
   · rename_i hlt; have := UInt64.lt_iff_toNat_lt.mp hlt; omega
   · rename_i hlt; have := mt UInt64.lt_iff_toNat_lt.mpr hlt; omega
-
-end LeanLaunch.Proofs.Fin
-
-namespace LeanLaunch.Proofs.Fin
 
 /-! ## The fee, in numbers -/
 
@@ -99,55 +95,6 @@ theorem poolQ_toNat {u bps : UInt64} {dec : Bool} {q : UInt64}
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp [feeOf, UInt64.toNat_div]; omega))]
     simp [feeOf, UInt64.toNat_div]
   · rfl
-
-/-- The protocol's share, as the program computes it (`used − fee − pool's`, no wrap), is the standard's. -/
-theorem protoQ_toNat {u bps q : UInt64} (hb : bps.toNat ≤ 9500)
-    (h : q.toNat = u.toNat * bps.toNat / 10000) :
-    (u - feeOf u - q).toNat = protoQuote u.toNat bps.toNat true := by
-  have hq : q.toNat ≤ u.toNat - u.toNat / 20 := by
-    rw [h]
-    calc u.toNat * bps.toNat / 10000 ≤ u.toNat * 9500 / 10000 := Nat.div_le_div_right (Nat.mul_le_mul_left _ hb)
-      _ ≤ u.toNat - u.toNat / 20 := by omega
-  have hf : (feeOf u).toNat = u.toNat / 20 := by simp [feeOf, UInt64.toNat_div]
-  have e1 : (u - feeOf u).toNat = u.toNat - u.toNat / 20 := by
-    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hf]
-  unfold protoQuote poolQuote fee
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e1, h]
-  simp
-
-end LeanLaunch.Proofs.Fin
-
-namespace LeanLaunch.Proofs.Fin
-
-/-! ## What each venue adds: F7, and the LP of H1 -/
-
-/-- F7 (burned), of the launch `L`. -/
-def F7burnAt (venue : Key) (lpOff : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
-  (¬ Declared adapter s L ∨ byte s L adapter.lpModeAt = 0) →
-    ∃ lp ∈ as, ∃ au ∈ as, ∃ m ∈ as, ∃ v ∈ as, tokenOwner s' lp = FairPresale.keyOf s au ∧ ¬ Signed s au ∧
-      tokenAmount s' lp = 0 ∧ FairPresale.keyOf s v = keyAt s L adapter.vaultAt ∧
-      tokenOwner s' v = FairPresale.keyOf s au ∧ tokenMint s' lp = FairPresale.keyOf s m ∧ 82 ≤ dataLen s' m ∧
-      supplyOf s' m = 0 ∧ ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
-        keyAt s' pl lpOff = FairPresale.keyOf s m
-
-/-- F7 (locked), of the launch `L`. -/
-def F7lockAt (venue : Key) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
-  ∃ pos ∈ as, ∃ nft ∈ as, ∃ au ∈ as, ownerOf s' pos = venue ∧ keyAt s' pos 8 = keyAt s' L adapter.poolAt ∧
-    FairPresale.word s' pos 152 = 0 ∧ FairPresale.word s' pos 160 = 0 ∧ FairPresale.word s' pos 168 = 0 ∧
-    FairPresale.word s' pos 176 = 0 ∧ (FairPresale.word s' pos 184 ≠ 0 ∨ FairPresale.word s' pos 192 ≠ 0) ∧
-    keyAt s' pos 40 = tokenMint s' nft ∧ tokenOwner s' nft = FairPresale.keyOf s au ∧ ¬ Signed s au ∧
-    tokenAmount s' nft = 1 ∧ (∃ v ∈ as, FairPresale.keyOf s v = keyAt s L adapter.vaultAt ∧
-      tokenOwner s' v = FairPresale.keyOf s au) ∧
-    ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue
-
-/-- H1's last part (the LP handed over), of the launch `L`: the protocol's LP account holds more than before (than
-nothing, if it was not yet a token account) and the whole supply. -/
-def LpAt (venue : Key) (lpOff : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) : Prop :=
-  Declared adapter s L → byte s L adapter.lpModeAt ≠ 0 →
-    ∃ t ∈ as, ∃ m ∈ as, tokenOwner s' t = keyAt s L adapter.destAt ∧ tokenMint s' t = FairPresale.keyOf s m ∧
-      82 ≤ dataLen s' m ∧ (if 72 ≤ dataLen s t then tokenAmount s t else 0) < tokenAmount s' t ∧ tokenAmount s' t = supplyOf s' m ∧
-      ∃ pl ∈ as, FairPresale.keyOf s pl = keyAt s' L adapter.poolAt ∧ ownerOf s' pl = venue ∧
-        keyAt s' pl lpOff = FairPresale.keyOf s m
 
 /-- F6's last part (the raise reached the pool's vault), of the launch `L`. -/
 def PoolAt (K : Consts) (venue : Key) (va vb : UInt64) (s s' : SvmState) (as : List AccountView) (L : AccountView) :
@@ -177,26 +124,106 @@ macro "fom" : tactic => `(tactic| (simp only [tokenAmount, FairPresale.word, Fai
   ABI.accDataOffset, adapter, lProtoTok, lPool, lRaised, lHard, lPaidBack, lUsed, lPoolBps, Consts.dust, consts,
   raisedOf, hardOf, usedRec, paidBackOf, UInt64.toNat_div, dust, UInt64.reduceToNat] at *; omega))
 
+/-- The protocol's share, as the program computes it (`used − fee − pool's`, no wrap), is the standard's. -/
+theorem protoQ_toNat {u bps q : UInt64} (hb : bps.toNat ≤ 9500)
+    (h : q.toNat = u.toNat * bps.toNat / 10000) :
+    (u - feeOf u - q).toNat = protoQuote u.toNat bps.toNat true := by
+  have hq : q.toNat ≤ u.toNat - u.toNat / 20 := by
+    rw [h]
+    calc u.toNat * bps.toNat / 10000 ≤ u.toNat * 9500 / 10000 := Nat.div_le_div_right (Nat.mul_le_mul_left _ hb)
+      _ ≤ u.toNat - u.toNat / 20 := by omega
+  have hf : (feeOf u).toNat = u.toNat / 20 := by simp [feeOf, UInt64.toNat_div]
+  have e1 : (u - feeOf u).toNat = u.toNat - u.toNat / 20 := by
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hf]
+  unfold protoQuote poolQuote fee
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e1, h]
+  simp
+
+namespace V5
+
+section
+variable {pid : Key} {as : List AccountView} {s s' : SvmState} {a : FinAccs} {p : ProtoAccs} {pool : AccountView}
+  {feeKind : UInt8} {pidp : Ptr} {o : Offer} {t : SvmState}
+
+theorem notSigned (B : BeginOut pid as a p pool feeKind pidp s o t) : ¬ Signed s a.auth := fun h => by
+  have := B.auth; simp only [Bool.not_eq_true', bne_eq_false_iff_eq] at this
+  exact h (by simpa [SvmState.readU8] using this)
+
+/-- F6's last part: the raise reached the pool's vault on the quote side. -/
+theorem pool_part {net : Net} (D : FD pid as s s' a.launch) (B : BeginOut pid as a p pool feeKind pidp s o t)
+    {x y : AccountView} {va vb : UInt64} (hx : x ∈ as) (hy : y ∈ as) (hpool : pool ∈ as) (hvp : a.venueProg ∈ as)
+    (hqs : a.quoteSrc ∈ as) (poolK : keyAt s' a.launch adapter.poolAt = FairPresale.keyOf s pool)
+    (kv : FairPresale.keyOf s a.venueProg = keyBytes net.venueProg) (F : PoolFacts a pool x y va vb o.quote s s') :
+    PoolAt (consts net) (keyBytes net.venueProg) va vb s s' as a.launch := by
+  obtain ⟨qv, hqv, f1, f2, f0, f3, f4⟩ := F
+  have mq : qv ∈ as := by rcases hqv with rfl | rfl <;> assumption
+  have qs : s'.readU8 (a.launch.dataPtr + lQuote) = s.readU8 (a.launch.dataPtr + lQuote) :=
+    D.kdL.byte (o := 9) (by nwt)
+  have hdec := @declared_iff s a.launch
+  have decB : (!decide (Kit.key s (a.launch.dataPtr + lProto) = (0, 0, 0, 0))) = decide (Declared adapter s a.launch) :=
+    Bool.eq_iff_iff.mpr (hdec.trans decide_eq_true_iff.symm)
+  have pq := poolQ_toNat B.oquote
+  rw [decB, used_toNat] at pq
+  replace pq : o.quote.toNat = poolQuote (usedOf (raisedOf adapter s a.launch) (hardOf adapter s a.launch))
+      (FairPresale.word s a.launch adapter.bpsAt) (decide (Declared adapter s a.launch)) := pq
+  refine ⟨pool, hpool, qv, mq, poolK.symm, f1.trans ((D.keyOf hvp).trans kv), ?_, f0, fun hs => ?_, fun hs => ?_⟩
+  · rcases f2 with e | e
+    · exact Or.inl (e.symm.trans (D.keyOf mq))
+    · exact Or.inr (e.symm.trans (D.keyOf mq))
+  · obtain ⟨m, w⟩ := f3 (qs.trans hs)
+    refine ⟨m.trans keyBytes_nativeMint, ?_⟩
+    rw [← pq]; simpa [consts, solDust] using w
+  · have hq : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = false := by
+      cases h' : (s.readU8 (a.launch.dataPtr + lQuote) == 0)
+      · rfl
+      · exact absurd (beq_iff_eq.mp h') hs
+    obtain ⟨m, w⟩ := f4 (fun e => hs (qs.symm.trans e))
+    refine ⟨⟨a.quoteSrc, hqs, B.qvault hq, m⟩, ?_⟩
+    rw [← pq]; simpa [consts, Consts.dust] using w
+
+end
+
+/-- Standard bodies established on the Finalize path. The LP and protocol results are stated separately. -/
+def FinalizeSlots (net : Net) (pid : Key) (s s' : SvmState) (as : List AccountView) : Prop :=
+  F1.Body (consts net) adapter pid s s' as ∧ F3.Body adapter pid s s' as ∧ F4.Body (consts net) adapter pid s s' as ∧
+  F5.Body (consts net) adapter pid s s' as ∧
+  F6.Body (consts net) adapter (keyBytes net.venueProg) (vaOf net.venue) (vbOf net.venue) pid s s' as ∧
+  F8a.Body adapter pid s s' as ∧ F8b.Body adapter pid s s' as ∧ F10.Body adapter pid s s' as ∧
+  F12.Body adapter pid s s' as ∧ F8f.Body adapter pid s s' as ∧ H2.Body adapter pid s s' as ∧
+  C1.Body adapter pid s s' as ∧ F8h.Body adapter pid s s' as
+
+/-- The account links shared by all three venue-specific LP statements. Announce requires
+the legacy LP mode byte (465) to be zero. Finalize reads the v5 LP terms instead, so the
+legacy H1 implication is conditional on that stored value. -/
+structure Final (net : Net) (pid : Key) (as : List AccountView) (a : FinAccs) (pool : AccountView)
+    (s t : SvmState) : Prop where
+  step : FD pid as s t a.launch
+  poolKey : keyAt t a.launch adapter.poolAt = keyOf s pool
+  vault : keyOf s a.vault = keyAt s a.launch adapter.vaultAt
+  custody : tokenOwner t a.vault = keyOf s a.auth
+  unsigned : ¬ Signed s a.auth
+  flag : byte t a.launch lLpDone = byte s a.launch lLpDone
+  handover : (Declared adapter s a.launch → byte s a.launch adapter.lpModeAt = 0) →
+    H1.Body adapter (keyBytes net.venueProg) (lpOf net.venue) pid s t as
+
 set_option maxHeartbeats 4000000 in
-theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} {p : ProtoAccs} {pool : AccountView}
-    {feeKind : UInt8} {pidp ix len : UInt64} {s tE s' : SvmState} {V : Offer → Prop}
-    (hl : Laid s pid as ix len pidp) (H : Hyp pid as a p pool s) (O : Out pid as a p pool feeKind pidp s tE s' V)
-    (hk0 : feeKind = 0 → FairPresale.keyOf s a.treasury = keyBytes net.treasury ∧
-      FairPresale.keyOf s a.buyback = keyBytes net.buyback)
-    (hk1 : feeKind ≠ 0 → FairPresale.keyOf s a.treasury = keyBytes net.treasuryUsdc ∧
-      FairPresale.keyOf s a.buyback = keyBytes net.buybackUsdc)
-    (hv : ∀ o t, FD pid as s s' a.launch → BeginOut pid as a p pool feeKind pidp s o t → V o →
-      keyAt s' a.launch adapter.poolAt = FairPresale.keyOf s pool → tokenOwner s' a.vault = FairPresale.keyOf s a.auth →
-      (net.venue = 3 → F7lockAt (keyBytes net.venueProg) s s' as a.launch) ∧
-      (net.venue ≠ 3 → F7burnAt (keyBytes net.venueProg) (lpOf net.venue) s s' as a.launch) ∧
-      LpAt (keyBytes net.venueProg) (lpOf net.venue) s s' as a.launch ∧
-      PoolAt (consts net) (keyBytes net.venueProg) (vaOf net.venue) (vbOf net.venue) s s' as a.launch) :
-    AllSlots net pid s s' as := by
-  obtain ⟨o, t, w, W, B, hH, hW, hFE, hF', ⟨left, hlf, E⟩, -, hV⟩ := O
+theorem settled_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} {p : ProtoAccs} {pool : AccountView}
+    {feeKind : UInt8} {pidp ix len : UInt64} {s s' : SvmState} {x y : AccountView}
+    (hl : Laid s pid as ix len pidp) (H : Hyp pid as a p pool s) (hx : x ∈ as) (hy : y ∈ as)
+    (keys : Destinations net a s feeKind)
+    (O : Settled pid as a p pool x y (vaOf net.venue) (vbOf net.venue) feeKind pidp s s') :
+    Final net pid as a pool s s' ∧ FinalizeSlots net pid s s' as := by
+  obtain ⟨o, t, w, W, tE, left, B, hH, hW, ⟨pre, before, copy⟩, after, hlf, E, poolF⟩ := O
+  obtain ⟨hkV, hk0, hk1⟩ := keys
   have hc := H.ctx
   have hLm : a.launch ∈ as := H.mem _ (by fmem)
   have hpl := H.pl (x := a.launch) (by fmem)
   have hown : ownerOf s a.launch = pid := B.own.trans hl.program
+  have hFE : Prefix pid as a.launch s W tE := by
+    rcases copy with rfl | ⟨k, h⟩
+    · exact before.prefix
+    · exact before.prefix.trans (Prefix.copy hc hLm (by unfold dataLen; rw [B.len]; rfl) h)
+  have hF' := hFE.trans after.prefix
   have G' := glob_of hc hH hW hLm hown B.len hF'
   have GE := glob_of hc hH hW hLm hown B.len hFE
   have kE := glob_kdL GE hpl.2
@@ -253,8 +280,8 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
   have ptq : ∀ x : UInt64, (if (!decide (Kit.key s (a.launch.dataPtr + lProto) = (0, 0, 0, 0))) = true then x
       else 0).toNat = if Declared adapter s a.launch then x.toNat else 0 := by
     intro x; by_cases hd : Declared adapter s a.launch
-    · rw [if_pos (hdec.mpr hd), if_pos hd]
-    · rw [if_neg (mt hdec.mp hd), if_neg hd]; rfl
+    · rw [ite_eq_left (hdec.mpr hd), ite_eq_left hd]
+    · rw [ite_eq_right (mt hdec.mp hd), ite_eq_right hd]; rfl
   have fq := beq_iff_eq.mp B.quote
   have qsol : isSol adapter s a.launch ↔ s.readU8 (a.launch.dataPtr + lQuote) = 0 := Iff.rfl
   have mA : a.auth ∈ as := H.mem _ (by fmem)
@@ -283,12 +310,12 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     obtain ⟨e1, e2, e3, e4⟩ := Ev
     refine ⟨a.vault, H.mem _ (by fmem), B.vault, ?_⟩
     by_cases hd : Declared adapter s a.launch
-    · simp only [if_pos hd] at e1 e2 e3 e4 ⊢; fom
-    · simp only [if_neg hd] at e1 e2 e3 e4 ⊢; fom
+    · simp only [ite_eq_left hd] at e1 e2 e3 e4 ⊢; fom
+    · simp only [ite_eq_right hd] at e1 e2 e3 e4 ⊢; fom
   have purseS : isSol adapter s a.launch →
       lamports s' a.launch + usedOf (raisedOf adapter s a.launch) (hardOf adapter s a.launch) = lamports s a.launch :=
     fun hs => by
-      rw [if_pos (q0T hs), B.opurse, if_pos (q0T hs), if_pos (q0T hs)] at Ep
+      rw [ite_eq_left (q0T hs), B.opurse, ite_eq_left (q0T hs), ite_eq_left (q0T hs)] at Ep
       obtain ⟨e1, e2, e3⟩ := Ep
       fom
   have purseU : ¬ isSol adapter s a.launch → ∃ q ∈ as, FairPresale.keyOf s q = keyAt s a.launch adapter.quoteVaultAt ∧
@@ -298,8 +325,8 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
         (consts net).dust (poolQuote (usedOf (raisedOf adapter s a.launch) (hardOf adapter s a.launch))
           (FairPresale.word s a.launch adapter.bpsAt) (decide (Declared adapter s a.launch))) := fun hs => by
     have hq := q0F hs
-    rw [if_neg (Bool.ne_true_of_eq_false hq), B.opurse, if_neg (Bool.ne_true_of_eq_false hq),
-      if_neg (Bool.ne_true_of_eq_false hq)] at Ep
+    rw [ite_eq_right (Bool.ne_true_of_eq_false hq), B.opurse, ite_eq_right (Bool.ne_true_of_eq_false hq),
+      ite_eq_right (Bool.ne_true_of_eq_false hq)] at Ep
     obtain ⟨e1, e2, e3⟩ := Ep
     have pq := poolQ_toNat B.oquote
     rw [decB, used_toNat] at pq
@@ -307,14 +334,46 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     have e4 : (dust o.quote).toNat = o.quote.toNat / 100000 := by simp [dust, UInt64.toNat_div]
     rw [e4, pq] at e3
     fom
-  refine ⟨D.f1 _, D.f3, ?f4, D.f5 _, ?f6, ?f7l, ?f7b, ?f8a, D.f8b, D.f10, D.f12, ?f8f, ?h1, ?h2, ?c1⟩
+  have flag : byte s' a.launch lLpDone = byte s a.launch lLpDone := by
+    unfold byte
+    rw [frL hc hH hW hLm hown B.len hF' (i := lLpDone) (by decide), ← hW]
+    rw [Wr_out hpl.2 (by unfold WrAt lLpDone; wr_tn), hH.1 _ (by
+      simp only [lLpDone, UInt64.toNat_add, UInt64.reduceToNat]
+      omega)]
+  refine ⟨⟨D, poolK, B.vault, cv, notSigned B, flag, ?h1⟩, ?_⟩
+  case h1 =>
+    intro legacy l hl h hn hf hd; obtain rfl := D.eqL hl h hn hf
+    have hd' := hdec.mpr hd
+    obtain ⟨kp, fz, kd, kt, kq⟩ := B.proto hd'
+    obtain ⟨Etok, Epq, Emint⟩ := Eh hd'
+    have oq := B.oquote
+    rw [ite_eq_left hd'] at oq
+    have pq := protoQ_toNat (by have := UInt64.le_iff_toNat_le.mp (of_decide_eq_true B.bps); simpa using this) oq
+    rw [used_toNat] at pq
+    refine ⟨⟨p.prog, H.mem _ (by fmem), kp, ?_⟩, ⟨p.tok, H.mem _ (by fmem), kt, ?_⟩, fun hs => ?_, fun hs => ?_,
+      fun hm => ?_, fun e => absurd (legacy hd) e⟩
+    · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := fz
+      exact ⟨a1, a2, p.pdata, H.mem _ (by fmem), a3, a4, a5, a6, a7, a8⟩
+    · rw [B.optok] at Etok; fom
+    · rw [ite_eq_left (q0T hs), B.opq, ite_eq_left (q0T hs), B.oproto, pq] at Epq
+      exact ⟨p.dest, H.mem _ (by fmem), kd, by fom⟩
+    · have hq := q0F hs
+      rw [ite_eq_right (Bool.ne_true_of_eq_false hq), B.opq, ite_eq_right (Bool.ne_true_of_eq_false hq), B.oproto, pq] at Epq
+      exact ⟨p.quote, H.mem _ (by fmem), kq hq, by fom⟩
+    · rw [mm'] at Emint
+      have c : (!s.readU8 (a.launch.dataPtr + lMintMode) == 0) = true := by
+        simp only [Bool.not_eq_true', beq_eq_false_iff_ne]; exact hm
+      obtain ⟨m1, m2⟩ := Emint c
+      exact ⟨a.mint, H.mem _ (by fmem), B.mint,
+        by show (s'.readU32 (a.mint + 88 + 0)).toNat = 1; rw [m1]; rfl, (key_eq_iff.mp m2).trans de'⟩
+  refine ⟨D.f1 _, D.f3, ?f4, D.f5 _, ?f6, ?f8a, D.f8b, D.f10, D.f12, ?f8f, ?h2, ?c1, ?f8h⟩
   case f4 =>
     intro l hl h hn hf; obtain rfl := D.eqL hl h hn hf
     refine ⟨D.used', fun hs => ?_, fun hs => ?_⟩
     · have hq0 : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = true := beq_iff_eq.mpr (qsol.mp hs)
       obtain ⟨kt, kb⟩ := hk0 (fq.symm.trans (qsol.mp hs))
-      rw [if_pos hq0, B.otre, if_pos hq0] at Et
-      rw [if_pos hq0, B.obuy, if_pos hq0, if_pos hq0] at Eb
+      rw [ite_eq_left hq0, B.otre, ite_eq_left hq0] at Et
+      rw [ite_eq_left hq0, B.obuy, ite_eq_left hq0, ite_eq_left hq0] at Eb
       refine ⟨a.treasury, H.mem _ (by fmem), a.buyback, H.mem _ (by fmem), kt, kb, ?_, left.toNat, hlf, ?_⟩
       · unfold lamports; rw [Et, tc_toNat, used_toNat]; rfl
       · have bl : ∀ u : UInt64, (LeanLaunch.buybackCut u + left).toNat = (LeanLaunch.buybackCut u).toNat + left.toNat :=
@@ -327,15 +386,16 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
         · rfl
         · exact absurd (qsol.mpr (beq_iff_eq.mp h')) hs
       obtain ⟨kt, kb⟩ := hk1 (fun e => hs (qsol.mpr (fq.trans e)))
-      rw [if_neg (Bool.ne_true_of_eq_false hq0), B.otre, if_neg (Bool.ne_true_of_eq_false hq0)] at Et
-      rw [if_neg (Bool.ne_true_of_eq_false hq0), B.obuy, if_neg (Bool.ne_true_of_eq_false hq0),
-        if_neg (Bool.ne_true_of_eq_false hq0), UInt64.add_zero] at Eb
+      rw [ite_eq_right (Bool.ne_true_of_eq_false hq0), B.otre, ite_eq_right (Bool.ne_true_of_eq_false hq0)] at Et
+      rw [ite_eq_right (Bool.ne_true_of_eq_false hq0), B.obuy, ite_eq_right (Bool.ne_true_of_eq_false hq0),
+        ite_eq_right (Bool.ne_true_of_eq_false hq0), UInt64.add_zero] at Eb
       refine ⟨a.treasury, H.mem _ (by fmem), a.buyback, H.mem _ (by fmem), kt, kb, ?_, ?_⟩
       · unfold tokenAmount FairPresale.word; rw [Et, tc_toNat, used_toNat]; rfl
       · unfold tokenAmount FairPresale.word; rw [Eb, bc_toNat, used_toNat]; rfl
   case f6 =>
     intro l hl h hn hf; obtain rfl := D.eqL hl h hn hf
-    exact ⟨vaultF, purseS, purseU, (hv o t D B hV poolK cv).2.2.2⟩
+    exact ⟨vaultF, purseS, purseU, pool_part D B hx hy (H.mem _ (by fmem)) (H.mem _ (by fmem))
+      (H.mem _ (by fmem)) poolK hkV poolF⟩
   case f8a =>
     exact D.f8a purseS fun hs => by obtain ⟨q, hq, k, e1, e2, -⟩ := purseU hs; exact ⟨q, hq, k, e1, e2⟩
   case h2 =>
@@ -346,12 +406,6 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
     show FairPresale.word s' a.launch adapter.usedAt ≤ _
     rw [show FairPresale.word s' a.launch adapter.usedAt = _ from D.used']
     exact Nat.min_le_left _ _
-  case f7l =>
-    intro h3 l hl h hn hf; obtain rfl := D.eqL hl h hn hf
-    exact (hv o t D B hV poolK cv).1 h3
-  case f7b =>
-    intro h3 l hl h hn hf; obtain rfl := D.eqL hl h hn hf
-    exact (hv o t D B hV poolK cv).2.1 h3
   case c1 =>
     intro l hl v hvm hkv
     refine ⟨fun h1 h2 => absurd (D.launch_of hl h2) h1, fun h1 _ _ hch _ => ?_⟩
@@ -372,30 +426,43 @@ theorem out_slots {pid : Key} {as : List AccountView} {net : Net} {a : FinAccs} 
         obtain ⟨c1, c2⟩ := Cq (q0F hs0)
         exact ⟨c2, c1.trans ((D.keyOf mA).trans (B.cquote (q0F hs0)).1.symm)⟩
     · obtain ⟨i, hi, hne⟩ := hch
-      have hi' : i < 600 := by have : adapter.launchLen.toNat = 600 := rfl; omega
+      have hi' : i < 744 := by have : adapter.launchLen.toNat = 744 := rfl; omega
       exact absurd ((D.other hl h1 hL).2.1 i.toUInt64 (by rw [tn (by omega)]; exact hi')) hne
-  case h1 =>
-    intro l hl h hn hf hd; obtain rfl := D.eqL hl h hn hf
-    have hd' := hdec.mpr hd
-    obtain ⟨kp, fz, kd, kt, kq⟩ := B.proto hd'
-    obtain ⟨Etok, Epq, Emint⟩ := Eh hd'
-    have oq := B.oquote
-    rw [if_pos hd'] at oq
-    have pq := protoQ_toNat (by have := UInt64.le_iff_toNat_le.mp (of_decide_eq_true B.bps); simpa using this) oq
-    rw [used_toNat] at pq
-    refine ⟨⟨p.prog, H.mem _ (by fmem), kp, ?_⟩, ⟨p.tok, H.mem _ (by fmem), kt, ?_⟩, fun hs => ?_, fun hs => ?_,
-      fun hm => ?_, (hv o t D B hV poolK cv).2.2.1 hd⟩
-    · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := fz
-      exact ⟨a1, a2, p.pdata, H.mem _ (by fmem), a3, a4, a5, a6, a7, a8⟩
-    · rw [B.optok] at Etok; fom
-    · rw [if_pos (q0T hs), B.opq, if_pos (q0T hs), B.oproto, pq] at Epq
-      exact ⟨p.dest, H.mem _ (by fmem), kd, by fom⟩
-    · have hq := q0F hs
-      rw [if_neg (Bool.ne_true_of_eq_false hq), B.opq, if_neg (Bool.ne_true_of_eq_false hq), B.oproto, pq] at Epq
-      exact ⟨p.quote, H.mem _ (by fmem), kq hq, by fom⟩
-    · rw [mm'] at Emint
-      have c : (!s.readU8 (a.launch.dataPtr + lMintMode) == 0) = true := by
-        simp only [Bool.not_eq_true', beq_eq_false_iff_ne]; exact hm
-      obtain ⟨m1, m2⟩ := Emint c
-      exact ⟨a.mint, H.mem _ (by fmem), B.mint,
-        by show (s'.readU32 (a.mint + 88 + 0)).toNat = 1; rw [m1]; rfl, (key_eq_iff.mp m2).trans de'⟩
+  case f8h =>
+    intro l hl hy _ hpre
+    have h := D.launch_of hl hy
+    have e1 : FairPresale.word s' l lRaised = FairPresale.word s l lRaised := D.raisedO hl h
+    have e2 : FairPresale.word s' l lHard = FairPresale.word s l lHard :=
+      D.word hl h (o := lHard) (fun k hk => by nwt) (by decide)
+    have e3 : FairPresale.word s l lRaised ≤ FairPresale.word s l lHard := hpre h
+    show FairPresale.word s' l lRaised ≤ FairPresale.word s' l lHard
+    omega
+
+/-- Only the three venue tags correspond to deployable builds. The parsed dispatcher's
+fallback branch is CPMM, while the standard's offset fallback is DAMM. -/
+def KnownVenue (net : Net) : Prop := net.venue = 1 ∨ net.venue = 2 ∨ net.venue = 3
+
+abbrev poolIndex (net : Net) : Nat := if net.venue == 1 then 13 else if net.venue == 3 then 16 else 15
+
+theorem finalize_slots {pid : Key} {as : List AccountView} {net : Net} {pidp ix len : UInt64} {s t : SvmState}
+    (venue : KnownVenue net) (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
+    (out : FinalizeResult net pid as len pidp s t) :
+    Final net pid as (common as) (acc as (poolIndex net)) s t ∧ FinalizeSlots net pid s t as := by
+  obtain ⟨kind, keys, h⟩ := out
+  unfold poolIndex
+  rcases venue with v | v | v <;> rw [v] at h ⊢
+  · obtain ⟨_, n, settled, -⟩ := h
+    apply settled_slots (x := acc as 15) (y := acc as 16) hl (inputs hl hk 21 13 _ n (by decide) (by decide))
+      (acc_mem (by omega)) (acc_mem (by omega)) keys
+    rw [v]; exact settled
+  · obtain ⟨_, n, settled, -⟩ := h
+    apply settled_slots (x := acc as 18) (y := acc as 19) hl (inputs hl hk 24 15 _ n (by decide) (by decide))
+      (acc_mem (by omega)) (acc_mem (by omega)) keys
+    rw [v]; exact settled
+  · obtain ⟨_, n, settled, -⟩ := h
+    apply settled_slots (x := acc as 18) (y := acc as 19) hl (inputs hl hk 25 16 _ n (by decide) (by decide))
+      (acc_mem (by omega)) (acc_mem (by omega)) keys
+    rw [v]; exact settled
+
+end V5
+end LeanLaunch.Proofs.Fin

@@ -38,7 +38,7 @@ theorem ro_wsol (acc auth spl : AccountView) : ReadOnly (checkWsol acc auth spl)
 
 theorem checkLaunch_ok {L : AccountView} {pidp : Ptr} {s s' : SvmState} {u : Unit}
     (h : checkLaunch L pidp s = .ok u s') :
-    s' = s ∧ ownerOf s L = bytesAt s.mem pidp 32 ∧ s.readU64 (L + 80) = 600 ∧ s.readU64 (L + 88 + 0) = launchMagic := by
+    s' = s ∧ ownerOf s L = bytesAt s.mem pidp 32 ∧ s.readU64 (L + 80) = launchSize ∧ s.readU64 (L + 88 + 0) = launchMagic := by
   unfold checkLaunch at h
   obtain ⟨_, s1, h1, h2⟩ := bind_ok h
   obtain ⟨_, e1⟩ := requireWritable_ok h1; subst s1
@@ -198,7 +198,7 @@ theorem InvH.frozen {s t t1 : SvmState} {R : Nat} {prog pdata hash : UInt64} {u 
 /-- An address of the input region, by its account's place (`pX` hypotheses) and the offsets' values. -/
 macro "fpl" : tactic => `(tactic| (simp only [Pl, AccountView.dataPtr, AccountView.keyPtr, AccountView.ownerPtr,
   ABI.accDataOffset, ABI.accKeyOffset, ABI.accOwnerOffset, ABI.accIsSignerOffset, ABI.accLamportsOffset,
-  lState, lQuote, lBump, lDec, lQDec, lMint, lVault, lQVault, lEnd, lDeadline, lSoft, lHard, lPool, lRaised, lUsed,
+  lState, lQuote, lBump, lDec, lQDec, lMint, lVault, lQVault, lFill, lEnd, lDeadline, lSoft, lHard, lPool, lRaised, lUsed,
   lOpened, lPaidBack, lPoolKey, lPoolBps, lProtoTok, lMintMode, lLpMode, lProto, lElfHash, lDest,
   UInt64.toNat_add, UInt64.reduceToNat]; omega))
 
@@ -277,10 +277,11 @@ the machine but for the stack (`Wr w …`), then (SOL) the pool's share wrapped 
 structure BeginOut (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoAccs) (pool : AccountView)
     (feeKind : UInt8) (pidp : Ptr) (s : SvmState) (o : Offer) (t : SvmState) : Prop where
   own : ownerOf s a.launch = bytesAt s.mem pidp 32
-  len : s.readU64 (a.launch + 80) = 600
+  len : s.readU64 (a.launch + 80) = launchSize
   mag : s.readU64 (a.launch + 88 + 0) = launchMagic
   ann : (s.readU8 (a.launch.dataPtr + lState) == ANNOUNCED) = true
-  win : (decide (s.unixTimestamp ≥ s.readU64 (a.launch.dataPtr + lEnd)) &&
+  win : ((decide (s.unixTimestamp ≥ s.readU64 (a.launch.dataPtr + lEnd)) ||
+      (s.readU8 (a.launch.dataPtr + lFill) != 0 && decide (s.readU64 (a.launch.dataPtr + lRaised) ≥ s.readU64 (a.launch.dataPtr + lHard)))) &&
       decide (s.unixTimestamp < s.readU64 (a.launch.dataPtr + lDeadline)) &&
       decide (s.readU64 (a.launch.dataPtr + lRaised) ≥ s.readU64 (a.launch.dataPtr + lSoft)) &&
       s.readU64 (a.launch.dataPtr + lPaidBack) == 0) = true
@@ -321,7 +322,6 @@ structure BeginOut (pid : Key) (as : List AccountView) (a : FinAccs) (p : ProtoA
   optok : o.ptok0 = s.readU64 (p.tok + 88 + 64)
   opq : o.pquote0 = if (s.readU8 (a.launch.dataPtr + lQuote) == 0) = true then s.readU64 (p.dest + 72)
     else s.readU64 (p.quote + 88 + 64)
-  oplp : o.plp0 = if 72 ≤ s.readU64 (p.lp + 80) then s.readU64 (p.lp + 88 + 64) else 0
   cvault : tokenOwner s a.vault = keyOf s a.auth ∧ Custodial s a.vault
   cquote : (s.readU8 (a.launch.dataPtr + lQuote) == 0) = false →
     tokenOwner s a.quoteSrc = keyOf s a.auth ∧ Custodial s a.quoteSrc
@@ -352,7 +352,6 @@ theorem finalizeBegin_ok {a : FinAccs} {p : ProtoAccs} {pool : AccountView} {fee
     (pDe : 0x400000000 ≤ p.dest.toNat ∧ p.dest.toNat + 2 ^ 24 < 2 ^ 64)
     (pTo : 0x400000000 ≤ p.tok.toNat ∧ p.tok.toNat + 2 ^ 24 < 2 ^ 64)
     (pQu : 0x400000000 ≤ p.quote.toNat ∧ p.quote.toNat + 2 ^ 24 < 2 ^ 64)
-    (pLp : 0x400000000 ≤ p.lp.toNat ∧ p.lp.toNat + 2 ^ 24 < 2 ^ 64)
     (pPo : 0x400000000 ≤ pool.toNat ∧ pool.toNat + 2 ^ 24 < 2 ^ 64)
     (lPr : dataLen s p.prog ≤ 10485760) (lPd : dataLen s p.pdata ≤ 10485760)
     (hk : OwnedKept s.cpiHandler pid as) (hLm : a.launch ∈ as) (hAm : a.auth ∈ as)
@@ -382,7 +381,7 @@ theorem finalizeBegin_ok {a : FinAccs} {p : ProtoAccs} {pool : AccountView} {fee
     repeat (any_goals fstep)
   all_goals
     subst hpo
-    refine ⟨hown, hlen, hmag, hann, (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), ?_, (by with_reducible assumption), ?_, ?_, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_, rfl,
+    refine ⟨hown, hlen, hmag, hann, (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), (by with_reducible assumption), ?_, (by with_reducible assumption), ?_, ?_, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_,
       (by simp only [tokenOwner, keyAt, Custodial, word32]; with_reducible assumption),
       (fun hx => by rw [hq] at hx; first | exact absurd hx (by decide) |
         (simp only [tokenOwner, keyAt, Custodial, word32]; with_reducible assumption)),

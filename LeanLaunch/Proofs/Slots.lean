@@ -3,17 +3,12 @@ import LeanLaunch.Proofs.Ix.Claims
 import LeanLaunch.Proofs.Live
 
 /-!
-# The program meets the Fair Presale Standard, at source level
+# Fair Presale Standard on instructions other than Finalize and LockLp
 
-`AllSlots net pid s s' as`: every per-step slot's body of one run from `s` to `s'` on the parsed accounts `as`. Each
-instruction proves it of its runs (`refundSol_all` … `claimUsdc_all`, in `LeanLaunch/Proofs/Ix/`); `dispatch_all`
-puts them together for any run of the program, whatever its data and accounts; the slots follow (`f1` … `f12`).
-
-**v5: Finalize (4) and LockLp (11) are not yet proven.** Their theorems (`finalize_all`, and one for LockLp) are not
-done for v5's Finalize (its LP handling, the fill mode's early Finalize, DAMM v2's fees from the record) nor for the
-new LockLp; `LeanLaunch/Proofs/Ix/Finalize*.lean` are v4's, left out of the build. So the slots here are proven of
-`dispatchNF net`: the program refusing those two instructions, that is, of every run of the program whose
-instruction is not Finalize or LockLp.
+`dispatch_all` establishes `AllSlots` for the restricted dispatcher `dispatchNF`. The actual
+dispatcher uses this result for every opcode except 4 and 11. For those two opcodes the
+source proofs follow the actual handler executions in `Ix/V5Dispatch.lean`. See
+`Ix/V5Run.lean` for the conjunction proved across all opcodes.
 -/
 
 open LeanSVM Kit LeanSVM.CPI LeanLaunch FairPresale

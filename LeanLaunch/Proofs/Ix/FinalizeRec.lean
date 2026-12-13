@@ -72,10 +72,86 @@ end
 
 /-! ## The whole run's frame -/
 
-/-- The frame of a Finalize from `s` to `s'`, in the standard's words: every account but the launch `L` that the
+/-- A v5 launch has 744 bytes. The venue may copy the LP key to its last 32 bytes.
+All earlier offsets, including the LockLp flag, keep the regular frame. -/
+def Prefix (pid : Key) (as : List AccountView) (L : AccountView) (s0 s1 s2 : SvmState) : Prop :=
+  ∀ a ∈ as,
+    (ownerOf s1 a = pid → ownerOf s2 a = pid ∧ s2.readU64 (a + 80) = s1.readU64 (a + 80) ∧
+      (∀ i : UInt64, i < s1.readU64 (a + 80) → InR s0 a i → (a = L → i.toNat < 712) → s2.mem (a + 88 + i) = s1.mem (a + 88 + i)) ∧
+      (a ≠ L → lamports s1 a ≤ lamports s2 a)) ∧
+    (ownerOf s1 a ≠ pid → ownerOf s2 a = pid → a ≠ L →
+      ∀ i : UInt64, i < s2.readU64 (a + 80) → i.toNat < 10240 → s2.mem (a + 88 + i) = 0) ∧
+    (∀ i : UInt64, i < 40 → s2.mem (a + i) = s1.mem (a + i))
+
+section
+variable {pid : Key} {as : List AccountView} {L : AccountView} {s0 : SvmState}
+
+theorem Fr.prefix {s1 s2 : SvmState} (h : Fr pid as L s0 s1 s2) : Prefix pid as L s0 s1 s2 := by
+  intro a ha
+  obtain ⟨o, f, k⟩ := h a ha
+  refine ⟨fun ho => ?_, f, k⟩
+  obtain ⟨p, l, d, m⟩ := o ho
+  exact ⟨p, l, fun i hi hb _ => d i hi hb, m⟩
+
+theorem Prefix.trans {s1 s2 s3 : SvmState} (h1 : Prefix pid as L s0 s1 s2) (h2 : Prefix pid as L s0 s2 s3) :
+    Prefix pid as L s0 s1 s3 := by
+  intro a ha
+  obtain ⟨o1, n1, e1⟩ := h1 a ha
+  obtain ⟨o2, n2, e2⟩ := h2 a ha
+  refine ⟨fun ho => ?_, fun hn ho3 hL => ?_, fun i hi => (e2 i hi).trans (e1 i hi)⟩
+  · obtain ⟨p1, l1, d1, m1⟩ := o1 ho
+    obtain ⟨p2, l2, d2, m2⟩ := o2 p1
+    exact ⟨p2, l2.trans l1, fun i hi hb hl => (d2 i (by rwa [l1]) hb hl).trans (d1 i hi hb hl),
+      fun h => Nat.le_trans (m1 h) (m2 h)⟩
+  · by_cases ho2 : ownerOf s2 a = pid
+    · obtain ⟨_, l2, d2, _⟩ := o2 ho2
+      intro i hi hb
+      rw [l2] at hi
+      rw [d2 i hi (Or.inl hb) (fun e => absurd e hL)]; exact n1 hn ho2 hL i hi hb
+    · exact n2 ho2 ho3 hL
+
+theorem Prefix.copy {s t : SvmState} {src : Ptr} (hc : Ctx as s0) (hLm : L ∈ as)
+    (hlen : dataLen s0 L = 744) (h : copyKey (L.dataPtr + lLpKey) src s = .ok () t) :
+    Prefix pid as L s0 s t := by
+  have pL := hc.placed L hLm
+  obtain ⟨_, keep, _⟩ := copyKey_ok (by
+    rw [UInt64.le_iff_toNat_le]
+    simp only [AccountView.dataPtr, ABI.accDataOffset, lLpKey, UInt64.toNat_add, UInt64.reduceToNat]
+    omega) h
+  intro a ha
+  have pa := hc.placed a ha
+  have bd := hc.len a ha
+  have E {k : UInt64} (hk : k.toNat < 88 + 10240 + dataLen s0 a) (hkL : a = L → k.toNat < 800) :
+      t.mem (a + k) = s.mem (a + k) := by
+    apply keep
+    unfold Outside32
+    rw [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le]
+    simp only [AccountView.dataPtr, ABI.accDataOffset, lLpKey, UInt64.toNat_add, UInt64.reduceToNat]
+    by_cases e : a = L
+    · subst e; have := hkL rfl; omega
+    · have := hc.apart a ha L hLm e; omega
+  have own : ownerOf t a = ownerOf s a := bytesAt_congr fun i hi => by
+    rw [entry_add]; exact E (by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)
+      (fun _ => by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)
+  have w64 : ∀ o : UInt64, o.toNat + 8 ≤ 88 → t.readU64 (a + o) = s.readU64 (a + o) := fun o ho =>
+    readU64_congr fun k hk => by
+      have := UInt64.lt_iff_toNat_lt.mp hk
+      rw [entry_add]; exact E (by rw [Kit.add_toNat (by fow)]; fow) (fun _ => by rw [Kit.add_toNat (by fow)]; fow)
+  refine ⟨fun ho => ⟨own.trans ho, w64 80 (by decide), fun i _ hb hl => ?_, fun _ => ?_⟩,
+    fun hn ho => absurd (own.symm.trans ho) hn, fun i hi => ?_⟩
+  · rw [entry_add]
+    unfold InR at hb
+    exact E (by rw [Kit.add_toNat (by fow)]; fow) (fun e => by rw [Kit.add_toNat (by fow)]; have := hl e; fow)
+  · unfold lamports; rw [w64 72 (by decide)]; exact Nat.le_refl _
+  · have := UInt64.lt_iff_toNat_lt.mp hi
+    exact E (by fow) (fun _ => by fow)
+
+end
+
+/-- The shared frame of Finalize and LockLp from `s` to `s'`, in the standard's words: every account but the launch `L` that the
 program owned keeps its owner, length and data, and its lamports do not go down; an account the program comes to
 own has its first data bytes zero; no key changes; the launch keeps its owner, length and every byte of its record
-but those Finalize writes. -/
+through byte 707 outside the Finalize writes. -/
 structure Glob (pid : Key) (as : List AccountView) (L : AccountView) (s s' : SvmState) : Prop where
   other : ∀ a ∈ as, a ≠ L → ownerOf s a = pid → ownerOf s' a = pid ∧ dataLen s' a = dataLen s a ∧
     (∀ i : UInt64, i.toNat < dataLen s a → byte s' a i = byte s a i) ∧ lamports s a ≤ lamports s' a
@@ -83,13 +159,13 @@ structure Glob (pid : Key) (as : List AccountView) (L : AccountView) (s s' : Svm
     ∀ i : UInt64, i < s'.readU64 (a + 80) → i.toNat < 10240 → byte s' a i = 0
   keys : ∀ a ∈ as, keyOf s' a = keyOf s a
   lown : ownerOf s' L = pid
-  llen : s'.readU64 (L + 80) = 600
-  ldata : ∀ i : UInt64, i.toNat < 600 → ¬ WrAt L (L + 88 + i) → byte s' L i = byte s L i
+  llen : s'.readU64 (L + 80) = 744
+  ldata : ∀ i : UInt64, i.toNat < 708 → ¬ WrAt L (L + 88 + i) → byte s' L i = byte s L i
 
 /-- The entry of an account of the run, but its lamports, is the same at `W` as at `s`. -/
-theorem entry_W {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W : SvmState} {R : Nat}
+theorem entry_W {as : List AccountView} {L pool : AccountView} {s w W : SvmState} {R : Nat}
     {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
-    (hlen : dataLen s L = 600) {a : AccountView} (ha : a ∈ as) {k : UInt64}
+    (hlen : dataLen s L = 744) {a : AccountView} (ha : a ∈ as) {k : UInt64}
     (hk : k.toNat < 88 + 10240 + dataLen s a) (hkL : a = L → k.toNat < 88) : W.mem (a + k) = s.mem (a + k) := by
   subst hW
   have pa := hc.placed a ha
@@ -101,11 +177,13 @@ theorem entry_W {pid : Key} {as : List AccountView} {L pool : AccountView} {s w 
   · subst e; have := hkL rfl; omega
   · have := hc.apart a ha L hLm e; omega
 
-theorem glob_of {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W s' : SvmState} {R : Nat}
-    {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
-    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 600) (hF : Fr pid as L s W s') : Glob pid as L s s' := by
-  have hl6 : dataLen s L = 600 := by unfold dataLen; rw [hlen]; rfl
-  have E := fun {a} (ha : a ∈ as) {k} hk hkL => entry_W (pid := pid) hc hH hW hLm hl6 ha (k := k) hk hkL
+theorem glob_core {pid : Key} {as : List AccountView} {L : AccountView} {s W s' : SvmState}
+    (hc : Ctx as s) (hLm : L ∈ as) (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 744)
+    (hF : Prefix pid as L s W s')
+    (E : ∀ {a}, a ∈ as → ∀ {k : UInt64}, k.toNat < 88 + 10240 + dataLen s a → (a = L → k.toNat < 88) →
+      W.mem (a + k) = s.mem (a + k))
+    (K : ∀ i : UInt64, i.toNat < 708 → ¬ WrAt L (L + 88 + i) → W.mem (L + 88 + i) = s.mem (L + 88 + i)) :
+    Glob pid as L s s' := by
   have own : ∀ a ∈ as, ownerOf W a = ownerOf s a := fun a ha => bytesAt_congr fun i hi => by
     rw [entry_add]; exact E ha (by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)
       (fun _ => by rw [Kit.add_toNat (by rw [tn (by omega)]; fow), tn (by omega)]; fow)
@@ -123,7 +201,7 @@ theorem glob_of {pid : Key} {as : List AccountView} {L pool : AccountView} {s w 
   · obtain ⟨o1, l1, d1, m1⟩ := (hF a ha).1 ((own a ha).trans ho)
     refine ⟨o1, ?_, fun i hi => ?_, ?_⟩
     · unfold dataLen; rw [l1, w64 a ha 80 (by decide)]
-    · unfold byte; rw [d1 i (by rw [w64 a ha 80 (by decide)]; exact UInt64.lt_iff_toNat_lt.mpr hi) (Or.inr hi),
+    · unfold byte; rw [d1 i (by rw [w64 a ha 80 (by decide)]; exact UInt64.lt_iff_toNat_lt.mpr hi) (Or.inr hi) (fun e => absurd e haL),
         dat a ha haL i (by omega)]
     · unfold lamports at m1 ⊢; rw [w64 a ha 72 (by decide)] at m1; exact m1 haL
   · exact (hF a ha).2.1 (by rwa [own a ha]) ho' haL i hi hb
@@ -134,9 +212,17 @@ theorem glob_of {pid : Key} {as : List AccountView} {L pool : AccountView} {s w 
   · rw [((hF L hLm).1 ((own L hLm).trans hown)).2.1, w64 L hLm 80 (by decide), hlen]
   · have pL := hc.placed L hLm
     unfold byte
-    rw [((hF L hLm).1 ((own L hLm).trans hown)).2.2.1 i (by rw [w64 L hLm 80 (by decide), hlen]; exact UInt64.lt_iff_toNat_lt.mpr hi)
-      (Or.inr (by rw [hl6]; exact hi))]
-    subst hW
-    rw [Wr_out pL.2 hw, hH.1 _ (by rw [Kit.add_toNat (by rw [Kit.add_toNat (by fow)]; fow), Kit.add_toNat (by fow)]; fow)]
+    rw [((hF L hLm).1 ((own L hLm).trans hown)).2.2.1 i (by rw [w64 L hLm 80 (by decide), hlen]; exact UInt64.lt_iff_toNat_lt.mpr (by fow))
+      (Or.inl (by omega)) (fun _ => by omega), K i hi hw]
+
+theorem glob_of {pid : Key} {as : List AccountView} {L pool : AccountView} {s w W s' : SvmState} {R : Nat}
+    {used now : UInt64} (hc : Ctx as s) (hH : InvH s R w) (hW : Wr w L pool used now = W) (hLm : L ∈ as)
+    (hown : ownerOf s L = pid) (hlen : s.readU64 (L + 80) = 744) (hF : Prefix pid as L s W s') : Glob pid as L s s' := by
+  have hl6 : dataLen s L = 744 := by unfold dataLen; rw [hlen]; rfl
+  refine glob_core hc hLm hown hlen hF (fun {_} ha => entry_W hc hH hW hLm hl6 ha) ?_
+  intro i hi hw
+  have pL := hc.placed L hLm
+  subst hW
+  rw [Wr_out pL.2 hw, hH.1 _ (by rw [Kit.add_toNat (by rw [Kit.add_toNat (by fow)]; fow), Kit.add_toNat (by fow)]; fow)]
 
 end LeanLaunch.Proofs.Fin

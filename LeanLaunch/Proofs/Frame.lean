@@ -243,8 +243,11 @@ theorem keeps_call {pid : Key} {as : List AccountView} (ix infos n seeds ns : UI
 /-! ## Blocks of calls -/
 
 /-- The address arithmetic of stack buffers, by `omega` on the numbers the words stand for. -/
+private theorem widen8 (x : UInt8) : x.toUInt64.toNat = x.toNat % 256 := by
+  rw [UInt8.toNat_toUInt64, Nat.mod_eq_of_lt x.toNat_lt]
+
 macro "addr" : tactic => `(tactic| ((try simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.reduceMul,
-  UInt64.reduceAdd, UInt64.reduceToNat, Nat.reducePow, ABI.accDataOffset] at *) <;> omega))
+  UInt64.reduceAdd, UInt64.reduceToNat, widen8, Nat.reducePow, ABI.accDataOffset] at *) <;> omega))
 
 theorem keeps_rawStore64 {pid : Key} {as : List AccountView} {p v : UInt64}
     (h : p.toNat + 8 ≤ 0x400000000) : Keeps pid as 0 (rawStoreU64 p v) :=
@@ -413,6 +416,27 @@ theorem keeps_transferSigned (pid : Key) (as : List AccountView) (sys auth dest 
 theorem keeps_ammDeposit (pid : Key) (as : List AccountView) (a : FinAccs) (v : AmmAccs) (qFirst : Bool)
     (o : Offer) : Keeps pid as 1160 (ammDeposit a v qFirst o) := by
   unfold ammDeposit; cases qFirst <;> simp only [side, sideN] <;> keeps
+
+theorem keeps_cpmmInit (pid : Key) (as : List AccountView) (a : FinAccs) (v : CpmmAccs) (qFirst : Bool)
+    (o : Offer) : Keeps pid as 1600 (cpmmInit a v qFirst o) := by
+  unfold cpmmInit cpmmInitCall; cases qFirst <;> simp only [side, sideN] <;> keeps
+
+set_option maxHeartbeats 1200000 in
+theorem keeps_dammParams {pid : Key} {as : List AccountView} {data : Ptr} (d ix : Ptr)
+    (h : data.toNat + 8267 ≤ 0x400000000) : Keeps pid as 0 (dammParams data d ix) := by
+  unfold dammParams
+  keeps
+
+macro_rules | `(tactic| keeps_leaf) => `(tactic| exact keeps_dammParams _ _ (by addr))
+
+set_option maxHeartbeats 1200000 in
+theorem keeps_dammInit (pid : Key) (as : List AccountView) (a : FinAccs) (v : DammAccs) (qFirst : Bool)
+    (ix : Ptr) : Keeps pid as 1704 (dammInit a v qFirst ix) := by
+  unfold dammInit; rw [show stackAlloc 1700 = stackAlloc 1704 by rfl]; cases qFirst <;> simp only [side] <;> keeps
+
+theorem keeps_dammLock (pid : Key) (as : List AccountView) (a : FinAccs) (v : DammAccs) (ix : Ptr) :
+    Keeps pid as 600 (dammLock a v ix) := by
+  unfold dammLock dammLockCall; keeps
 
 /-! ## Derived addresses -/
 

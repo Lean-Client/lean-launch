@@ -4,8 +4,8 @@ import LeanLaunch
 same theorems at another `Net`), and what each rests on. Lean's three standard axioms are `propext`,
 `Classical.choice`, `Quot.sound`; anything else (`sorryAx` for an unfinished proof) would be printed here.
 
-v5: the slots are proven of every run of the program but Finalize and LockLp (`dispatchNF`; LeanLaunch/Proofs/Slots.lean
-says why); F8r of the program itself (`dispatch`). -/
+The first group concerns the restricted dispatcher. The full dispatch results, including
+Finalize and LockLp, are checked below. -/
 
 open LeanLaunch LeanLaunch.Proofs FairPresale
 
@@ -39,3 +39,38 @@ open LeanLaunch LeanLaunch.Proofs FairPresale
 -- the witness: a RefundSol run evaluated by the kernel on a machine the runtime could lay out
 #print axioms LeanLaunch.Proofs.run
 #print axioms LeanLaunch.Proofs.run_of_f8r
+
+-- Handler postconditions used by the full v5 dispatcher.
+#print axioms LeanLaunch.Proofs.finalizeBegin_state
+#print axioms LeanLaunch.Proofs.lockLp_state
+#print axioms LeanLaunch.Proofs.Fin.finalizeBegin_ok
+#print axioms LeanLaunch.Proofs.Fin.finalizeEnd_ok
+#print axioms LeanLaunch.Proofs.Fin.cpmmLocked_ok
+#print axioms LeanLaunch.Proofs.Fin.lpEnd_ok
+#print axioms LeanLaunch.Proofs.Fin.checkPosition_ok
+#print axioms LeanLaunch.Proofs.Fin.V5.lockLp_result
+#print axioms LeanLaunch.Proofs.Fin.V5.lockLp_mode
+#print axioms LeanLaunch.Proofs.Fin.V5.finalizeCpmm_result
+#print axioms LeanLaunch.Proofs.Fin.V5.finalizeAmm_result
+#print axioms LeanLaunch.Proofs.Fin.V5.finalizeDamm_result
+
+
+-- The actual dispatcher, including both LP instructions.
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_result
+#print axioms LeanLaunch.Proofs.Fin.V5.finalize_slots
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_lock
+#print axioms LeanLaunch.Proofs.Fin.V5.Locked.flag
+#print axioms LeanLaunch.Proofs.Fin.V5.Locked.no_repeat
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.ammMain_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.cpmmMain_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.dammMain_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.ammDev_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.cpmmDev_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.dammDev_verified
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_amm_lp
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_damm_lp
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_cpmm_lp
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_handover
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_custody
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_slots

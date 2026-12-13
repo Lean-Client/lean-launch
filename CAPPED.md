@@ -4,7 +4,7 @@
 
 The [devnet rehearsal](#devnet-records-2026-12-13) used separate test builds. The three
 frozen mainnet v5 programs continue to accept multiple independent receipts. Their source,
-recorded hashes and replay instructions are unchanged. A client must have
+recorded hashes and proof scope are separate. A client must have
 a separate program ID, executable size and hash for each capped venue
 before it offers a wallet-limited sale. If any check fails, stop before
 minting or announcing. Never drop the creator's limit.
@@ -13,6 +13,41 @@ Use `check_programs` on [Lean MCP](https://leanclient.app/agents) to identify a 
 For a capped sale, check that the program for your venue has `wallet_caps`,
 `frozen` and `bytes_match_build` set to true. Match its program address to the
 owner of the presale account. If the venue has no such entry, keep the sale in preview.
+
+## Mainnet programs
+
+On 2026-12-13 all three per-wallet programs were deployed and frozen. Each executable
+matched its [recorded SHA-256](build/CAPPED-SHA256SUMS) at finalized slot 480879218.
+All three have no upgrade authority. The Lean AMM venue uses the original frozen
+presale pool program. It does not seed a Lean AMM v2 pool.
+
+| Venue | Mainnet program | Bytes | Deployment slot |
+| --- | --- | ---: | ---: |
+| Lean AMM | [`3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx`](https://explorer.solana.com/address/3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx) | 60,400 | [480878791](https://explorer.solana.com/tx/2XhSu7X4LzSDb6SbyMb5Pe4nKhmRiffJ1Sthg9DGL2uDmU5cw4s6ogJ2Gs2WxPdSzrKMw8escXKdzjJSykiDU1WR) |
+| Raydium CPMM | [`8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk`](https://explorer.solana.com/address/8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk) | 65,832 | [480878878](https://explorer.solana.com/tx/3xJZGhLYZ4ahwMByD4ZS1Xh1P5ZzbqjzdUZKZPG6fRdTrKNvUCwXnptZAKZY9mqVKGmDMYv4Yjy7HpaRSDiq3j43) |
+| Meteora DAMM v2 | [`DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7`](https://explorer.solana.com/address/DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7) | 63,120 | [480879085](https://explorer.solana.com/tx/zBvTNwSChiWZqjF3L7zfXqK6x3X24RwPAGXfeDD4pijMtCZm6YbM8eC2Dpjr3GkeP1H6Vvn1SjWzYixdFQvhwv1) |
+
+To reproduce the mainnet checks, start from a fresh checkout of this repository. Use the
+mainnet cluster and your own RPC for the Solana CLI. The three dumps below are public program bytes.
+The checks stop at the first mismatch.
+
+```sh
+set -eu
+git -C . checkout --detach d52ce35330498e51a42bc67ca65b0df5a0a96a2b
+make check-capped-built
+tmp=$(mktemp -d)
+solana program dump 3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx "$tmp/amm.so"
+cmp build/lean_launch_amm_capped.so "$tmp/amm.so"
+solana program dump 8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk "$tmp/cpmm.so"
+cmp build/lean_launch_cpmm_capped.so "$tmp/cpmm.so"
+solana program dump DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7 "$tmp/damm.so"
+cmp build/lean_launch_damm_capped.so "$tmp/damm.so"
+make capped-proofs
+```
+
+The release replay checked 137 declarations, including the 18 named results below.
+Use `replay_proofs` with `family` set to `wallet_caps` in Lean MCP to retrieve the separate
+deposit proof and comparison commands. The default replay covers the original v5 programs.
 
 ## What a cap means
 

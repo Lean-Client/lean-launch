@@ -365,3 +365,7 @@ All three: Authority none; dump equal to the build. The lookup table `zUuxR62oX9
 (`altAddresses(NETS.mainnet)`, 20 addresses: v4's 17 and Raydium's locking program, its authority, Metaplex): create
 `2HVL1KNb…`, extend `3xmmBi2S…`, freeze `3Y2yXMcs…`. The fee addresses hold 0.002 SOL each. The v4 programs of §4.8
 stay on chain, frozen, unused (no launch was announced on them).
+
+## 4.10 Wallet limits on mainnet (2026-12-13)
+
+The [three additional frozen deployments](CAPPED.md#mainnet-programs) accept a cumulative limit per wallet for a SOL presale. Each program uses a different address from its uncapped v5 counterpart. See the linked slots, executable sizes, checksums and replay commands there. The existing sales keep their original owner program and terms.

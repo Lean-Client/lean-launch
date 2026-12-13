@@ -1,6 +1,6 @@
 # Lean Launch
 
-**Per-wallet limits.** [Capped presales](CAPPED.md) use separate programs. This page covers the original frozen v5 release.
+**Per-wallet limits are live on mainnet.** [Check the three frozen capped programs](CAPPED.md#mainnet-programs) and [their deposit proofs](CAPPED.md#reproduce-locally). The original v5 programs below continue to serve uncapped sales.
 
 [Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)
 
@@ -9,7 +9,7 @@ holds the token supply in a vault and settles contributions at one price. If a l
 its deadline, contributors can recover their SOL.
 
 **Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. Mainnet takes SOL only.
-There is no per-wallet cap. The **5% launch fee applies only to SOL accepted at finalization**.
+The original v5 programs have no per-wallet cap. In both families the **5% launch fee applies only to SOL accepted at finalization**.
 The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. They track launch records by
 address across instructions, including why CPMM LP completion can succeed only once.
 

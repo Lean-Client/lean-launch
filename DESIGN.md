@@ -46,7 +46,7 @@ position lets its holder withdraw liquidity. Locked positions can still confer t
 
 ### Evidence and limits
 
-The [proof replay at `9444688`](README.md#replay-v5) uses the same v5 program as deployment commit
+The [proof replay at `5728a7a`](README.md#replay-v5) uses the same v5 program as deployment commit
 [`52ba784`](https://github.com/Lean-Client/lean-launch/commit/52ba78467ac524a54af55450ccb07c3bff165318).
 Check the build with `make check-built`, compare the bytes to the selected frozen deployment, then run
 `make proofs`. Each step answers a different question about the build, the chain and the Lean source.
@@ -66,11 +66,32 @@ Finalize and LockLp handlers for opcodes 4 and 11. The following results are in 
   respective venues. The same file separates the input assumptions for `dispatch_cpmm_lp`,
   `dispatch_handover` and `dispatch_custody`, then combines all per-step properties in `dispatch_slots`.
 
-The launch record is 744 bytes. Announce checks the legacy LP mode and allowed venue modes. Finalize
-preserves the completion flag at offset 708 instead of resetting it. LockLp reads that flag and the LP
-mode, then writes the flag and a key at offsets 712–743. A well-formed runtime layout alone does not
-establish that the stored terms came from Announce. In particular, the transfer postcheck has a
-separate burn branch for mode 2. The CPMM balance proof excludes that mode explicitly.
+### Launch histories
+
+[V5History.lean](LeanLaunch/Proofs/Ix/V5History.lean) adds an induction over successful source
+executions. `Reachable` starts with an empty ledger of launch records for a fixed build and
+program ID. `Loaded` requires the launch records in each instruction to agree with the ledger,
+including whether each record exists. `commitRecords` stores each output under the original
+account address and leaves every absent address untouched. This compares all 744 data bytes
+even if a later instruction presents the account at a different buffer offset.
+
+[Announce](LeanLaunch/Proofs/Ix/AnnounceA.lean) zeros 93 words. Its pool terms occupy bytes 600
+through 707, so they leave the completion flag at 708 clear. It checks that the legacy LP mode
+at 465 is zero both with and without a declared protocol. CPMM accepts only permanent lock and
+unlocked transfer at offset 601. F1 preserves both mode bytes. `dispatch_preserves` follows the
+completion flag separately, since it lies outside the frozen terms.
+
+| Result | What follows for a record loaded from a reachable ledger |
+| --- | --- |
+| `reachable_valid`, `reachable_terms` | The legacy mode stays zero, CPMM excludes burn, and Finalize starts with the completion flag clear. |
+| `reachable_handover`, `reachable_cpmm_lp` | H1 and F7cpmm hold without separate assumptions about the three stored bytes. |
+| `completed_persists`, `lock_once` | A completed launch remains completed after any finite sequence of successful instructions. Another LockLp for that address cannot succeed. |
+| `reachable_single_step` | All per-step properties in `AllSlots` hold on the Lean AMM and DAMM v2 builds. |
+| `reachable_slots` | All builds satisfy `AllSlots` with the account-list check below on LockLp. |
+
+The ledger models launch records only. It assumes faithful loading between calls and does
+not reconstruct a specific chain history, model forks or prove the behavior of external
+programs. The proof gives no promise that the first LockLp call will succeed.
 
 Custody on LockLp has a separate account-list condition. The runtime model protects program-owned
 records during external calls. A referenced sale vault is a token account, and LockLp does not check

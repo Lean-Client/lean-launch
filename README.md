@@ -10,14 +10,14 @@ its deadline, contributors can recover their SOL.
 
 **Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. Mainnet takes SOL only.
 There is no per-wallet cap. The **5% launch fee applies only to SOL accepted at finalization**.
-The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. Some LP, protocol handover and
-custody results depend on the launch record and the accounts supplied.
+The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. They track launch records by
+address across instructions, including why CPMM LP completion can succeed only once.
 
 | I want to | Start here |
 | --- | --- |
 | Read a launch's terms | [How a launch works](#how-a-launch-works) and [what to check](#what-to-check) |
 | Verify a deployed program | [Replay v5](#replay-v5) and [deployment records](DEPLOY.md#49-v5-on-mainnet-2026-12-11) |
-| Read the Lean statements | [Fair Presale Standard](standard/FairPresale/Standard.lean) and [proofs](LeanLaunch/Proofs/Slots.lean) |
+| Read the Lean statements | [Fair Presale Standard](standard/FairPresale/Standard.lean) and [proofs](LeanLaunch/Proofs/Ix/V5History.lean) |
 | Build a client | [Interface guide](web/INTERFACE.md), [JavaScript helpers](web/launch.js) and [tests](#developer-checks) |
 | Follow the design decisions | [v5 design and review history](DESIGN.md) |
 
@@ -74,8 +74,8 @@ Seek legal advice before organizing a token sale.
 ## Replay v5
 
 The [deployment record at `52ba784`](https://github.com/Lean-Client/lean-launch/commit/52ba78467ac524a54af55450ccb07c3bff165318)
-identifies the frozen mainnet programs. Use [`9444688`](https://github.com/Lean-Client/lean-launch/commit/9444688df716aab073e97f641223f80c8f643808)
-to replay the proofs. The proof pin uses the **same program source and builds**.
+identifies the frozen mainnet programs. Use [`5728a7a`](https://github.com/Lean-Client/lean-launch/commit/5728a7aa479b0895e82adfc83d286be288858d75)
+to replay the dispatcher and history proofs. The proof pin uses the **same program source and builds**.
 
 Use Git, GNU Make, GNU coreutils, Elan with Lean 4.36.0 from [lean-toolchain](lean-toolchain), and
 the Solana CLI for the read-only chain comparison. Lake resolves the pinned dependencies on first build.
@@ -89,7 +89,7 @@ Start from a fresh checkout. Preserve the recorded checksums and test log.
 
 ```sh
 git -C . clone --no-checkout https://github.com/Lean-Client/lean-launch.git
-git -C lean-launch checkout --detach 9444688df716aab073e97f641223f80c8f643808
+git -C lean-launch checkout --detach 5728a7aa479b0895e82adfc83d286be288858d75
 cd lean-launch
 make check-built
 ```
@@ -134,14 +134,14 @@ make proofs
 ```
 
 This checks the standard, theorem files and witness. [Axioms.lean](scripts/Axioms.lean) prints the
-dependencies of selected theorems. The replay at `9444688` reports only `propext`, `Classical.choice`
+dependencies of selected theorems. The replay at `5728a7a` reports only `propext`, `Classical.choice`
 and `Quot.sound`. An unexpected dependency such as `sorryAx` needs investigation.
 
 ## Proof coverage
 
 The [Fair Presale Standard](standard/FairPresale/Standard.lean) defines properties of the Lean source
-on parsed accounts. The proof at `9444688` covers the actual dispatcher, including **Finalize (4)** and
-**LockLp (11)**. It describes what holds when an instruction succeeds.
+on parsed accounts. The proofs cover the actual dispatcher, including **Finalize (4)** and **LockLp (11)**.
+They describe what holds when an instruction succeeds.
 
 | Property | What the proof checks |
 | --- | --- |
@@ -150,27 +150,32 @@ on parsed accounts. The proof at `9444688` covers the actual dispatcher, includi
 | F4, F6 | Fee split and recipients, token and quote debits, and quote funding at the venue pool within the permitted rounding bounds |
 | F8a, F8b, F8f, F8h, H2 | Per-step accounting, receipts, finalization counters, token coverage and preservation of `raised ≤ hard` in stop-at-cap mode |
 | F7amm, F7damm | Lean AMM burn or transfer of the full LP supply, and DAMM position liquidity and NFT ownership |
-| F7cpmm | LP held by the authority after Finalize, then locked or transferred with the exact balance increase at LockLp, subject to the conditions below |
-| H1, C1 | Protocol handover and custody, subject to the conditions below |
+| F7cpmm | LP held by the authority after Finalize, then locked or transferred with the exact balance increase at LockLp. Completion can succeed only once per launch address. |
+| H1 | Protocol code hash, frozen status, allocations and mint authority handover under the recorded terms |
+| C1 | Vault custody, with the account-list condition below for LockLp |
 | F8r | A properly formed, eligible SOL refund succeeds and pays the receipt owner under its own preconditions |
 | F2, F9 | Deployment identity needs a chain check. Finalization liveness remains open. |
 
-[The full-dispatch proofs](LeanLaunch/Proofs/Ix/V5Run.lean) establish twelve properties across all six
-builds. [V5Standard.lean](LeanLaunch/Proofs/Ix/V5Standard.lean) proves F7amm and F7damm for their
-respective venues under the same runtime model. It also gives the exact initial conditions for the
-remaining three properties.
+### What a launch history establishes
 
-- **F7cpmm** requires `lpDone = 0` before CPMM Finalize and `lpLock ≠ 2` before LockLp. The latter
-  excludes the burn mode used on the Lean AMM.
-- **H1** requires the legacy `lpMode` byte to be zero when finalizing a declared protocol. The v5
-  LP instructions use the separate `lpLock` and `lpDest` fields.
-- **C1** requires LockLp's account list to exclude the launch's external sale vault and, for a USDC
-  sale, its external quote vault. The instruction uses pool and LP vaults. The proof does not assume
-  a called program preserves arbitrary external accounts.
+[The dispatcher](LeanLaunch/Proofs/Ix/V5Run.lean) proves twelve properties across all six builds.
+[The individual LP proofs](LeanLaunch/Proofs/Ix/V5Standard.lean) also cover Lean AMM and DAMM v2
+without needing a history. On arbitrary account data, the CPMM and protocol handover proofs require
+three checks on the stored bytes.
 
-`dispatch_slots` combines these results under `RecordConditions`. It does not show that every possible
-sequence of instructions preserves those input conditions. The [design notes](DESIGN.md#evidence-and-limits)
-explain how to inspect the individual theorems.
+[The history proof](LeanLaunch/Proofs/Ix/V5History.lean) establishes all three checks. It starts with
+no launch records, runs successful v5 instructions for one fixed build and program ID, and requires
+each input to supply the latest launch record for its account address.
+
+- Announce clears the legacy LP mode byte and excludes burn mode on CPMM. Later instructions preserve
+  those choices. This supplies the stored terms needed for **H1** and **F7cpmm**.
+- The CPMM completion flag is zero at Finalize. Once LockLp succeeds, that address cannot complete
+  LockLp again, even after intervening instructions or changes in account order.
+
+**One account-list check remains for C1.** When calling LockLp, exclude the external sale vault
+and, for a USDC sale, the external quote vault. LockLp uses the pool and LP vaults. A launch's
+history cannot determine which other accounts a caller supplies. See the
+[model and exact theorem names](DESIGN.md#launch-histories).
 
 The source model assumes a valid runtime layout (`Laid`) and Agave's constraints on changes by called
 programs (`OwnedKept`). Interpreting custody across steps also relies on the runtime's signing rules and

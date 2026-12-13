@@ -58,6 +58,20 @@ macro "ann_ro2" : tactic => `(tactic| repeat (first
 
 /-- Announce's checks of the pool and LP terms (`poolTerms`, `dammTerms`) and of the CPMM fee tier
 (`configShape`) read and change nothing. -/
+theorem poolTerms_lp {ix : Ptr} {venue : UInt8} {s t : SvmState} {u : Unit}
+    (h : poolTerms ix venue s = .ok u t) (cpmm : venue = 2) : s.mem (ix + 197) ≠ 2 := by
+  subst venue
+  unfold poolTerms at h
+  have h := load8_ok h
+  have h := load8_ok h
+  obtain ⟨_, z, g, h⟩ := bind_ok h
+  obtain ⟨_, e⟩ := require_ok g; subst z
+  obtain ⟨_, _, g, _⟩ := bind_ok h
+  have limit : s.readU8 (ix + 197) ≤ 1 := of_decide_eq_true (require_ok g).1
+  intro e
+  change s.readU8 (ix + 197) = 2 at e
+  rw [e] at limit; exact absurd limit (by decide)
+
 theorem poolTerms_ro (ix : Ptr) (venue : UInt8) : ReadOnly (poolTerms ix venue) := by
   unfold poolTerms dammTerms; dsimp only; ann_ro2
 
@@ -345,7 +359,7 @@ theorem announceTerms_ok {L : AccountView} {ix now notice window supply dl : UIn
     word t L lPool = word t L lPresale * (t.readU64 (ix + 34)).toNat / 10000 ∧
     (Kit.key t (ix + 100) = (0, 0, 0, 0) → word t L lProtoTok = 0 ∧ (t.readU64 (ix + 34)).toNat = 9500 ∧
       t.mem (ix + 42) = 0 ∧ t.mem (ix + 43) = 0) ∧
-    (Kit.key t (ix + 100) ≠ (0, 0, 0, 0) → t.mem (ix + 44) ≤ 32) ∧
+    (Kit.key t (ix + 100) ≠ (0, 0, 0, 0) → t.mem (ix + 44) ≤ 32 ∧ t.mem (ix + 43) = 0) ∧
     (∀ x : UInt64, t.stackSp ≤ x → t'.mem x = t.mem x) ∧ t'.cpiHandler = t.cpiHandler ∧
     t'.unixTimestamp = t.unixTimestamp ∧ t.stackSp.toNat ≤ t'.stackSp.toNat + 8 ∧ t'.stackSp ≤ t.stackSp := by
   unfold announceTerms at h
@@ -387,7 +401,7 @@ theorem announceTerms_ok {L : AccountView} {ix now notice window supply dl : UIn
   have hBr : ∀ (x : UInt8) (u : UInt64), True := fun _ _ => trivial
   obtain ⟨hz, hnz, e4, e5⟩ : (Kit.key t (ix + 100) = (0, 0, 0, 0) → word t L lProtoTok = 0 ∧
       (t.readU64 (ix + 34)).toNat = 9500 ∧ t.mem (ix + 42) = 0 ∧ t.mem (ix + 43) = 0) ∧
-      (Kit.key t (ix + 100) ≠ (0, 0, 0, 0) → t.mem (ix + 44) ≤ 32) ∧ dl' = dl ∧ t' = t2 := by
+      (Kit.key t (ix + 100) ≠ (0, 0, 0, 0) → t.mem (ix + 44) ≤ 32 ∧ t.mem (ix + 43) = 0) ∧ dl' = dl ∧ t' = t2 := by
     split at h
     · rename_i hc
       have hb' : b = true := by simpa using hc
@@ -405,7 +419,7 @@ theorem announceTerms_ok {L : AccountView} {ix now notice window supply dl : UIn
       obtain ⟨e1, e2⟩ := pure_ok h
       simp only [Bool.and_eq_true, decide_eq_true_eq] at c4
       refine ⟨fun hk => absurd (hb.mpr hk) (by rw [hb']; decide), fun _ => ?_, e1, e2⟩
-      rw [← mb 44 (by decide)]; exact c4.2
+      rw [← mb 44 (by decide), ← mb 43 (by decide)]; exact ⟨c4.2, eq_of_beq c4.1.2⟩
   subst e4 e5
   have hc1a := UInt64.le_iff_toNat_le.mp c1a
   have hc1b := c1b
@@ -782,8 +796,8 @@ theorem w3a_facts {L : AccountView} {u7 w1 w2 w3 w4 w5 w6 w7 w8a w8 w9 : SvmStat
     (b = false → bytesAt w9.mem (L + 88 + lDest) 32 =
       derived (w8.readBytes (ix + 164) (w8.readU8 (ix + 44)).toUInt64.toNat) (w8.mem (ix + 45))
         (bytesAt w8.mem (ix + 100) 32)) ∧
-    Only (fun x => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 280 x ∨ x.toNat < 0x400000000) u7 w9 ∧
-    (∀ x : UInt64, 0x400000000 ≤ x.toNat → (¬ InR (L.toNat + 88 + 448) 8 x ∧ ¬ InR (L.toNat + 88 + 464) 280 x) →
+    Only (fun x => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 244 x ∨ x.toNat < 0x400000000) u7 w9 ∧
+    (∀ x : UInt64, 0x400000000 ≤ x.toNat → (¬ InR (L.toNat + 88 + 448) 8 x ∧ ¬ InR (L.toNat + 88 + 464) 244 x) →
       w8.mem x = u7.mem x) ∧
     w9.cpiHandler = u7.cpiHandler ∧ w9.unixTimestamp = u7.unixTimestamp ∧
     u7.stackSp.toNat ≤ w9.stackSp.toNat + 88 ∧ w9.stackSp.toNat ≤ u7.stackSp.toNat ∧
@@ -837,8 +851,8 @@ theorem w3a_facts {L : AccountView} {u7 w1 w2 w3 w4 w5 w6 w7 w8a w8 w9 : SvmStat
         rcases Nat.lt_or_ge x.toNat 0x400000000 with h1 | h1
         · exact absurd (Or.inr h1) hx
         · omega
-  let Q := fun (o : Nat) (x : UInt64) => InR (L.toNat + 88 + o) (744 - o) x ∨ x.toNat < 0x400000000
-  have mQ : ∀ {a b c : SvmState} {o n o' : Nat}, o' ≤ o → o + n ≤ 744 → Only (InR (L.toNat + 88 + o) n) a b →
+  let Q := fun (o : Nat) (x : UInt64) => InR (L.toNat + 88 + o) (708 - o) x ∨ x.toNat < 0x400000000
+  have mQ : ∀ {a b c : SvmState} {o n o' : Nat}, o' ≤ o → o + n ≤ 708 → Only (InR (L.toNat + 88 + o) n) a b →
       Only (Q (o + n)) b c → Only (Q o') a c := fun ho hn hab hbc =>
     (hab.mono fun x hx => by simp only [Q, InR] at hx ⊢; omega).trans (hbc.mono fun x hx => by
       simp only [Q, InR] at hx ⊢; omega)
@@ -883,7 +897,7 @@ theorem w3a_facts {L : AccountView} {u7 w1 w2 w3 w4 w5 w6 w7 w8a w8 w9 : SvmStat
         simp only [InR] at hx hq; omega), key_eq_iff₂.mp k8]
   · exact (o1.mono fun x hx => Or.inl hx).trans (P1.mono fun x hx => by simp only [Q, InR] at hx ⊢; omega)
   · intro x hx hn
-    have c : Only (fun x => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 280 x) u7 w8 :=
+    have c : Only (fun x => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 244 x) u7 w8 :=
       ((((((((o1.mono fun x hx => Or.inl hx).trans (o2.mono fun x hx => Or.inr (by unfold InR at hx ⊢; omega))).trans
         (o3.mono fun x hx => Or.inr (by unfold InR at hx ⊢; omega))).trans
         (o4.mono fun x hx => Or.inr (by unfold InR at hx ⊢; omega))).trans
@@ -1010,7 +1024,8 @@ theorem bytes_zero_iff (u : SvmState) (p : UInt64) :
 theorem have_split {β γ : Type} {v : β} {f : β → SolanaM γ} {s s' : SvmState} {b : γ}
     (h : (have x := v; f x) s = .ok b s') : ∃ k : β, k = v ∧ f k s = .ok b s' := ⟨v, rfl, h⟩
 
-set_option maxHeartbeats 1000000 in
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 1400000 in
 theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
     {L K KT V M A P T QV QM PP PD CF : AccountView} {quote venue : UInt8} {notice window : UInt64}
     (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hM : M ∈ as)
@@ -1037,6 +1052,7 @@ theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
       (Declared adapter s' L → keyAt s' L lDest =
         derived ((List.range (byte s' L lSeedLen).toNat).map fun i => byte s' L (lSeeds + i.toUInt64))
           (byte s' L lDestBump) (keyAt s' L lProto))) ∧
+    (byte s' L lLpMode = 0 ∧ (venue = 2 → byte s' L lLpLock ≠ 2) ∧ byte s' L lLpDone = 0) ∧
     ∀ a ∈ as, KeptX pid s s' a (fun i => a = L ∧ i < 744) := by
   unfold announce at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨-, e⟩ := requireSigner_ok h1; rw [e] at h
@@ -1051,7 +1067,9 @@ theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
   obtain ⟨sg, s1, h1, h⟩ := bind_ok h; obtain ⟨rfl, rfl⟩ := ok_inj h1
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨cA, e⟩ := require_ok h1; rw [e] at h
   have h := load8_ok h
-  obtain ⟨_, s1, h1, h⟩ := bind_ok h; rw [poolTerms_ro _ _ _ _ _ h1] at h
+  obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  have lockOk := poolTerms_lp h1
+  rw [poolTerms_ro _ _ _ _ _ h1] at h
   have h := jp_ro (configShape_ro _ _) h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨e, -⟩ := checkMint_ok h1; rw [e] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; rw [checkHeld_same _ _ _ h1] at h
@@ -1275,7 +1293,7 @@ theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
   -- the record's words: from the stores, to the state before the calls
   have O4' : Only (fun x => x.toNat < 0x400000000) u6 u7 := fun x hx => aTm x (UInt64.le_iff_toNat_le.mpr (by
     rw [sp6]; omega))
-  let QT := fun x : UInt64 => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 280 x ∨
+  let QT := fun x : UInt64 => InR (L.toNat + 88 + 448) 8 x ∨ InR (L.toNat + 88 + 464) 244 x ∨
     x.toNat < 0x400000000 ∨ InR (L.toNat + 88) 224 x ∨ InR (L.toNat + 88 + 248) 8 x ∨ InR (L.toNat + 88 + 312) 8 x
   have W1T : Only QT u6 t := ((O4'.mono fun x hx => by simp only [QT]; omega).trans
     (O5'.mono fun x hx => by simp only [QT, InR] at hx ⊢; omega)).trans
@@ -1447,7 +1465,7 @@ theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
       show w3.mem (ix + 44) = _
       rw [(xw _ (Or.inr (ixL' 44 (by decide)))).2.1, u7s 44 (by decide)]
     have n32 : (s.mem (ix + 44)).toNat ≤ 32 := by
-      have := aTnz (fun h' => hnz ((kS0 u6 r6).symm.trans h')); rw [m6 44 (by decide)] at this
+      have := (aTnz (fun h' => hnz ((kS0 u6 r6).symm.trans h'))).1; rw [m6 44 (by decide)] at this
       exact UInt8.le_iff_toNat_le.mp this
     have bump : byte s' L lDestBump = w8.mem (ix + 45) := by
       rw [bS _ (by decide), w9m _ (by decide) (by decide), vDB, m8 45 (by decide)]
@@ -1515,8 +1533,33 @@ theorem announce_eff {pid : Key} {s s' : SvmState} {as : List AccountView} {ix l
       exact readU32_congr fun k hk => by
         have := UInt64.lt_iff_toNat_lt.mp hk
         rw [UInt64.add_assoc]; exact m8 _ (by rw [toNat_add_small (by simp at this ⊢; omega)]; simp at this ⊢; omega)
+  -- Both protocol branches reject the legacy byte. The new pool terms occupy [600,708),
+  -- so the completion flag retains the zero written by zeroWords.
+  have legacy : byte s' L lLpMode = 0 := by
+    have checked : u6.mem (ix + 43) = 0 := by
+      by_cases d : Kit.key u6 (ix + 100) = (0, 0, 0, 0)
+      · exact (aTz d).2.2.2
+      · exact (aTnz d).2
+    rw [bS _ (by decide), w9m _ (by decide) (by decide), vLM]
+    show w2.mem (ix + 43) = 0
+    rw [(xw _ (Or.inr (ixL' 43 (by decide)))).1, u7s 43 (by decide), ← m6 43 (by decide), checked]
+  have mode : venue = 2 → byte s' L lLpLock ≠ 2 := by
+    intro hv
+    have eq := mem_of_readU64_eq (hTerms.1 0 (by simp [termWords])) 1 (by decide)
+    rw [UInt64.add_assoc (L + 88), UInt64.add_assoc ix] at eq
+    have same : byte s' L lLpLock = s.mem (ix + 197) := eq
+    exact fun bad => lockOk hv (same.symm.trans bad)
+  have pending : byte s' L lLpDone = 0 := by
+    have p : (L + 88 + lLpDone).toNat = L.toNat + 88 + 708 := aL lLpDone (by decide)
+    have z : u0.readU64 (L + 88 + 704) = 0 := UInt64.toNat_inj.mp (zw 88 704 (by decide) rfl)
+    have z' := (mem_of_word z).2.2.2.2.1
+    rw [UInt64.add_assoc] at z'
+    rw [bS _ (by decide), w9m _ (by decide) (by decide),
+      O5' _ (by simp only [InR, p]; omega), aTm _ (UInt64.le_iff_toNat_le.mpr (by rw [p, sp6]; omega)),
+      O3' _ (by simp only [InR, p]; omega)]
+    exact z'
   refine ⟨hL0, hLs', hQb, hR0, hTerms, fun hq => ⟨hQk hq, (hQC hq).1, (hQC hq).2⟩, F1L, ⟨hMk, hVk, hMB, hMA, by rw [sMint, hKM], by rw [← sOwn, hKA], ?_, s72, s129,
-    by rw [sAmt, hsup], hkinds, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by rw [wS _ (by decide), tVest], hND, hDe⟩, KX⟩
+    by rw [sAmt, hsup], hkinds, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by rw [wS _ (by decide), tVest], hND, hDe⟩, ⟨legacy, mode, pending⟩, KX⟩
   · have : (!(s.readU8 (A + 1) != 0)) = true := cA
     have h1 : s.readU8 (A + 1) = 0 := by simpa using this
     exact fun h2 => h2 h1

@@ -104,8 +104,8 @@ theorem declared_ok {d : Ptr} {s s' : SvmState} {b : Bool} (h : declared d s = .
 theorem accountsOf_01 (v op : UInt8) (h : op = 0 ∨ op = 1) : (accountsOf v op).toNat ≤ 11 ∧ 8 ≤ (accountsOf v op).toNat := by
   rcases h with e | e <;> subst e <;> unfold accountsOf <;> by_cases h2 : v == 2 <;> simp [h2]
 
-theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
-    {as : List AccountView} (hr : Run (dispatchNF net) pid s s' as) : AllSlots net pid s s' as := by
+theorem dispatch_nf_records (net : Net) {pid : Key} {s s' : SvmState}
+    {as : List AccountView} (hr : Run (dispatchNF net) pid s s' as) : NFSlots net pid s s' as := by
   obtain ⟨ix, len, pidp, hl, hk, h0⟩ := hr
   unfold dispatchNF at h0
   have h0 := req_then h0
@@ -145,25 +145,25 @@ theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
   rw [if_neg e11] at h4
   by_cases e7 : (op == 7) = true
   · rw [if_pos e7] at h4; have e := eq_of_beq e7; subst e
-    exact refundSol_all hl hk (by have := hn (by decide) (by decide) 3 rfl; omega) (req_then h4)
+    exact refundSol_records hl hk (by have := hn (by decide) (by decide) 3 rfl; omega) (req_then h4)
   rw [if_neg e7] at h4
   by_cases e2 : (op == 2) = true
   · rw [if_pos e2] at h4; have e := eq_of_beq e2; subst e
     have h5 := req_then h4; unfold loadU64 at h5
-    exact contributeSol_all hl hk (hn (by decide) (by decide) 4 rfl) _ (load64_ok h5)
+    exact contributeSol_records hl hk (hn (by decide) (by decide) 4 rfl) _ (load64_ok h5)
   rw [if_neg e2] at h4
   by_cases e10 : (op == 10) = true
   · rw [if_pos e10] at h4; have e := eq_of_beq e10; subst e
-    exact teamClaim_all hl hk (hn (by decide) (by decide) 6 rfl) (req_then h4)
+    exact teamClaim_records hl hk (hn (by decide) (by decide) 6 rfl) (req_then h4)
   rw [if_neg e10] at h4
   by_cases e3 : (op == 3) = true
   · rw [if_pos e3] at h4; have e := eq_of_beq e3; subst e
     have h5 := requireKeyIs_then (req_then h4); unfold loadU64 at h5
-    exact contributeUsdc_all hl hk (hn (by decide) (by decide) 7 rfl) _ (load64_ok h5)
+    exact contributeUsdc_records hl hk (hn (by decide) (by decide) 7 rfl) _ (load64_ok h5)
   rw [if_neg e3] at h4
   by_cases e9 : (op == 9) = true
   · rw [if_pos e9] at h4; have e := eq_of_beq e9; subst e
-    exact reclaim_all hl hk (hn (by decide) (by decide) 7 rfl) (req_then h4)
+    exact reclaim_records hl hk (hn (by decide) (by decide) 7 rfl) (req_then h4)
   rw [if_neg e9] at h4
   by_cases e0 : (op == 0) = true
   · rw [if_pos e0] at h4; have e := eq_of_beq e0; subst e
@@ -179,19 +179,19 @@ theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
       obtain ⟨p, s2, h6, h7⟩ := bind_ok h5
       obtain ⟨e, hp1, hp2⟩ := announceParsed_ok hcnt (by omega) (by omega) h6
       subst e
-      exact announce_all hl hk (by omega) _ _ _ _ _ ⟨m0, m0⟩ ⟨hp1, hp2⟩ _ h7
+      exact announce_records hl hk (by omega) _ _ _ _ _ ⟨m0, m0⟩ ⟨hp1, hp2⟩ _ h7
     · obtain ⟨p, s2, h6, h7⟩ := bind_ok h5
       obtain ⟨e, hp1, hp2⟩ := announceParsed_ok hcnt (by omega) (by omega) h6
       subst e
-      exact announce_all hl hk (by omega) _ _ _ _ _ ⟨m0, m0⟩ ⟨hp1, hp2⟩ _ h7
+      exact announce_records hl hk (by omega) _ _ _ _ _ ⟨m0, m0⟩ ⟨hp1, hp2⟩ _ h7
   rw [if_neg e0] at h4
   by_cases e5 : (op == 5) = true
   · rw [if_pos e5] at h4; have e := eq_of_beq e5; subst e
-    exact claimSol_all hl hk (by have := hn (by decide) (by decide) 8 rfl; omega) (req_then h4)
+    exact claimSol_records hl hk (by have := hn (by decide) (by decide) 8 rfl; omega) (req_then h4)
   rw [if_neg e5] at h4
   by_cases e8 : (op == 8) = true
   · rw [if_pos e8] at h4; have e := eq_of_beq e8; subst e
-    exact refundUsdc_all hl hk (hn (by decide) (by decide) 8 rfl) (requireKeyIs_then (req_then h4))
+    exact refundUsdc_records hl hk (hn (by decide) (by decide) 8 rfl) (requireKeyIs_then (req_then h4))
   rw [if_neg e8] at h4
   by_cases e1 : (op == 1) = true
   · rw [if_pos e1] at h4; have e := eq_of_beq e1; subst e
@@ -210,11 +210,11 @@ theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
       obtain ⟨p, s2, h6, h7⟩ := bind_ok h5
       obtain ⟨e, hp1, hp2⟩ := announceParsed_ok hcnt (by omega) (by omega) h6
       subst e
-      exact announce_all hl hk (by omega) _ _ _ _ _ ⟨acc_mem (by omega), acc_mem (by omega)⟩ ⟨hp1, hp2⟩ _ h7
+      exact announce_records hl hk (by omega) _ _ _ _ _ ⟨acc_mem (by omega), acc_mem (by omega)⟩ ⟨hp1, hp2⟩ _ h7
     · obtain ⟨p, s2, h6, h7⟩ := bind_ok h5
       obtain ⟨e, hp1, hp2⟩ := announceParsed_ok hcnt (by omega) (by omega) h6
       subst e
-      exact announce_all hl hk (by omega) _ _ _ _ _ ⟨acc_mem (by omega), acc_mem (by omega)⟩ ⟨hp1, hp2⟩ _ h7
+      exact announce_records hl hk (by omega) _ _ _ _ _ ⟨acc_mem (by omega), acc_mem (by omega)⟩ ⟨hp1, hp2⟩ _ h7
   rw [if_neg e1] at h4
   · -- every other tag
     have ne : ∀ {k : UInt8}, ¬ (op == k) = true → op ≠ k := fun h e => h (beq_iff_eq.mpr e)
@@ -230,7 +230,11 @@ theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
         · exact hnz (hc.trans h0)
         · exact n4 e4'
         · rcases e01 with e | e; exact n0 e; exact n1 e
-    exact claimUsdc_all hl hk h12 (requireKeyIs_then (req_then h4))
+    exact claimUsdc_records hl hk h12 (requireKeyIs_then (req_then h4))
+
+theorem dispatch_all (net : Net) {pid : Key} {s s' : SvmState}
+    {as : List AccountView} (hr : Run (dispatchNF net) pid s s' as) : AllSlots net pid s s' as :=
+  (dispatch_nf_records net hr).slots
 
 /-! ## The slots
 

@@ -1,3 +1,4 @@
+import LeanLaunch.Proofs.Ix.V5Record
 import LeanLaunch.Proofs.Ix.ClaimsStep
 
 /-! Refund and Claim (SOL, USDC): every slot's body of every run (`AllSlots`). Each instruction is stepped through to
@@ -192,9 +193,10 @@ theorem allSlots_of {net : Net} {s' : SvmState} {L R : AccountView} {tok back ou
     (hu : ¬ isSol adapter s L → back ≠ 0 → ∃ q ∈ as, FairPresale.keyOf s q = FairPresale.keyAt s L adapter.quoteVaultAt ∧
       tokenAmount s q ≤ tokenAmount s' q + back)
     (hv : tok ≠ 0 → Finalized adapter s L ∧ ∃ v ∈ as, FairPresale.keyOf s v = FairPresale.keyAt s L adapter.vaultAt ∧
-      tokenAmount s' v + tok = tokenAmount s v) (hc : C1At pid as s s' L) : AllSlots net pid s s' as :=
-  ⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _ _ _ _, fun _ => hd.f7amm _ _, fun _ => hd.f7cpmm _ _ _ _,
-    fun _ => hd.f7damm _, hd.f8a hs hu, hd.f8b, hd.f10, hd.f12, hd.f8f, hd.h1 _ _, hd.h2 hv, hd.c1 hc, hd.f8h⟩
+      tokenAmount s' v + tok = tokenAmount s v) (hc : C1At pid as s s' L) : NFSlots net pid s s' as :=
+  ⟨⟨hd.f1 _, hd.f3 h3, hd.f4 _, hd.f5 _, hd.f6 _ _ _ _, fun _ => hd.f7amm _ _, fun _ => hd.f7cpmm _ _ _ _,
+    fun _ => hd.f7damm _, hd.f8a hs hu, hd.f8b, hd.f10, hd.f12, hd.f8f, hd.h1 _ _, hd.h2 hv, hd.c1 hc, hd.f8h⟩,
+    fun _ hl hn hy => absurd (hd.launch_of hl hy) hn, fun _ hl h => ⟨hd.lpDone hl h, hd.fin_iff hl h⟩⟩
 
 theorem mem_acc {v : AccountView} (h : v ∈ as) : ∃ i < as.length, v = acc as i := by
   obtain ⟨i, hi, e⟩ := List.getElem_of_mem h
@@ -240,7 +242,7 @@ theorem len80 {R : AccountView} (h : IsReceipt adapter pid s R) : dataLen s R = 
 /-! ## RefundSol -/
 
 theorem refundSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pidp) (hn : 3 ≤ as.length)
-    (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : AllSlots net pid s s' as := by
+    (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : NFSlots net pid s s' as := by
   have hL := acc_mem (as := as) (i := 0) (by omega)
   have hR := acc_mem (as := as) (i := 1) (by omega)
   have hO := acc_mem (as := as) (i := 2) (by omega)
@@ -282,7 +284,7 @@ theorem keeps_pay {L src mint dst auth tp : AccountView} {amt : UInt64} {dec bum
 theorem refundUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
     (hn : as.length = 8)
     (h : refundUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
-      .ok () s') : AllSlots net pid s s' as := by
+      .ok () s') : NFSlots net pid s s' as := by
   have hL := acc_mem (as := as) (i := 0) (by omega)
   have hR := acc_mem (as := as) (i := 1) (by omega)
   have hO := acc_mem (as := as) (i := 2) (by omega)
@@ -468,7 +470,7 @@ theorem claimChecks_ok (hl : Laid s pid as ix len pidp) {L R O dest vault mint t
 theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
     (hn : 8 ≤ as.length)
     (h : claimSol (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
-      .ok () s') : AllSlots net pid s s' as := by
+      .ok () s') : NFSlots net pid s s' as := by
   have hL := acc_mem (as := as) (i := 0) (by omega)
   have hR := acc_mem (as := as) (i := 1) (by omega)
   have hO := acc_mem (as := as) (i := 2) (by omega)
@@ -542,7 +544,7 @@ theorem claimSol_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pid
 theorem claimUsdc_all' {net : Net} {s' : SvmState} (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as)
     (hn : 12 ≤ as.length)
     (h : claimUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) (acc as 8)
-      (acc as 9) (acc as 10) (acc as 11) pidp s = .ok () s') : AllSlots net pid s s' as := by
+      (acc as 9) (acc as 10) (acc as 11) pidp s = .ok () s') : NFSlots net pid s s' as := by
   have hL := acc_mem (as := as) (i := 0) (by omega)
   have hR := acc_mem (as := as) (i := 1) (by omega)
   have hO := acc_mem (as := as) (i := 2) (by omega)
@@ -646,24 +648,45 @@ end Claims
 section
 variable {net : Net} {pid : Key} {s s' : SvmState} {as : List AccountView} {ix len pidp : UInt64}
 
-theorem refundSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 3 ≤ as.length)
-    (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : AllSlots net pid s s' as :=
+theorem refundSol_records (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 3 ≤ as.length)
+    (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : NFSlots net pid s s' as :=
   Claims.refundSol_all' hl hn h
 
-theorem refundUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 8)
+theorem refundUsdc_records (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 8)
     (h : refundUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
-      .ok () s') : AllSlots net pid s s' as :=
+      .ok () s') : NFSlots net pid s s' as :=
   Claims.refundUsdc_all' hl hk hn h
+
+theorem claimSol_records (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
+    (h : claimSol (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
+      .ok () s') : NFSlots net pid s s' as :=
+  Claims.claimSol_all' hl hk hn h
+
+theorem claimUsdc_records (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 12 ≤ as.length)
+    (h : claimUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) (acc as 8)
+      (acc as 9) (acc as 10) (acc as 11) pidp s = .ok () s') : NFSlots net pid s s' as :=
+  Claims.claimUsdc_all' hl hk hn h
+
+/-! ## Standard slot projections -/
 
 theorem claimSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 8 ≤ as.length)
     (h : claimSol (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
       .ok () s') : AllSlots net pid s s' as :=
-  Claims.claimSol_all' hl hk hn h
+  (claimSol_records (net := net) hl hk hn h).slots
 
 theorem claimUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 12 ≤ as.length)
     (h : claimUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) (acc as 8)
       (acc as 9) (acc as 10) (acc as 11) pidp s = .ok () s') : AllSlots net pid s s' as :=
-  Claims.claimUsdc_all' hl hk hn h
+  (claimUsdc_records (net := net) hl hk hn h).slots
+
+theorem refundSol_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : 3 ≤ as.length)
+    (h : refundSol (acc as 0) (acc as 1) (acc as 2) pidp s = .ok () s') : AllSlots net pid s s' as :=
+  (refundSol_records (net := net) hl hk hn h).slots
+
+theorem refundUsdc_all (hl : Laid s pid as ix len pidp) (hk : OwnedKept s.cpiHandler pid as) (hn : as.length = 8)
+    (h : refundUsdc (acc as 0) (acc as 1) (acc as 2) (acc as 3) (acc as 4) (acc as 5) (acc as 6) (acc as 7) pidp s =
+      .ok () s') : AllSlots net pid s s' as :=
+  (refundUsdc_records (net := net) hl hk hn h).slots
 
 end
 

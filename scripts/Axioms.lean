@@ -74,3 +74,16 @@ open LeanLaunch LeanLaunch.Proofs FairPresale
 #print axioms LeanLaunch.Proofs.Fin.V5.dispatch_handover
 #print axioms LeanLaunch.Proofs.Fin.V5.dispatch_custody
 #print axioms LeanLaunch.Proofs.Fin.V5.dispatch_slots
+
+-- The actual v5 dispatcher over histories of full address-indexed launch records.
+#print axioms LeanLaunch.Proofs.announce_records
+#print axioms LeanLaunch.Proofs.dispatch_nf_records
+#print axioms LeanLaunch.Proofs.Fin.V5.dispatch_preserves
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_valid
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_terms
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_handover
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_cpmm_lp
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_slots
+#print axioms LeanLaunch.Proofs.Fin.V5.reachable_single_step
+#print axioms LeanLaunch.Proofs.Fin.V5.completed_persists
+#print axioms LeanLaunch.Proofs.Fin.V5.lock_once

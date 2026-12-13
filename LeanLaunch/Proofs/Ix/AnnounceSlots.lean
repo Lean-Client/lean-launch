@@ -1,3 +1,4 @@
+import LeanLaunch.Proofs.Ix.V5Record
 import LeanLaunch.Proofs.Ix.AnnounceIx
 
 /-!
@@ -18,7 +19,7 @@ variable {pid : Key} {s s' : SvmState} {as : List AccountView}
 speak to. -/
 theorem allSlots_of (net : Net)
     (h1 : ∀ l ∈ as, IsLaunch adapter pid s' l → IsLaunch adapter pid s l)
-    (h2 : ∀ l ∈ as, IsLaunch adapter pid s l → Finalized adapter s' l → Finalized adapter s l)
+    (h2 : ∀ l ∈ as, IsLaunch adapter pid s l → (Finalized adapter s' l ↔ Finalized adapter s l))
     (h3 : ∀ r ∈ as, IsReceipt adapter pid s r → IsReceipt adapter pid s' r)
     (hF1 : ∀ l ∈ as, IsLaunch adapter pid s l → IsLaunch adapter pid s' l ∧
       ∀ r ∈ adapter.params, ∀ i : UInt64, i < r.2 → byte s' l (r.1 + i) = byte s l (r.1 + i))
@@ -26,20 +27,21 @@ theorem allSlots_of (net : Net)
     (hF12 : F12.Body adapter pid s s' as) (hH2 : H2.Body adapter pid s s' as) (hC1 : C1.Body adapter pid s s' as)
     (hD : ∀ l ∈ as, IsLaunch adapter pid s l → byte s' l lLpDone = byte s l lLpDone)
     (hF8h : F8h.Body adapter pid s s' as) :
-    AllSlots net pid s s' as :=
-  ⟨⟨fun l hl hn hy => absurd (h1 l hl hy) hn, hF1⟩,
+    NFSlots net pid s s' as :=
+  ⟨⟨⟨fun l hl hn hy => absurd (h1 l hl hy) hn, hF1⟩,
    fun _ _ r hr _ _ hro hn => absurd (h3 r hr hro.1) hn,
-   fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
+   fun l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
    fun l hl hn hy => absurd (h1 l hl hy) hn,
-   fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   fun _ l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   fun _ => ⟨fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
+   fun l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
+   fun _ l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
+   fun _ => ⟨fun l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
      fun l hl hL _ h0 h1 => absurd ((hD l hl hL).trans h0) h1, fun l hl hL _ _ => hD l hl hL⟩,
-   fun _ l hl hL hn hf => absurd (h2 l hl hL hf) hn,
+   fun _ l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
    hF8a, hF8b, hF10, hF12,
-   fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   fun l hl hL hn hf => absurd (h2 l hl hL hf) hn,
-   hH2, hC1, hF8h⟩
+   fun l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
+   fun l hl hL hn hf => absurd ((h2 l hl hL).mp hf) hn,
+   hH2, hC1, hF8h⟩, fun l hl hn hy => absurd (h1 l hl hy) hn,
+   fun l hl h => ⟨hD l hl h, h2 l hl h⟩⟩
 
 /-- C1 of a step on the existing launch `L` that makes no launch and changes no other launch's record: a vault of
 `L` that is not the program's, wherever it is among the accounts, kept its holder and stayed custodial. -/
@@ -215,7 +217,7 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     (hK : ∀ a ∈ as, KeptX pid s s' a (CX L R a))
     (hv : ∀ v ∈ as, ownerOf s v ≠ pid → VaultKey s L v → Custodial s' v ∧ tokenOwner s' v = tokenOwner s v)
     (hfill : byte s L lFill ≠ 0 → word s L lRaised + amount ≤ word s L lHard) :
-    AllSlots net pid s s' as := by
+    NFSlots net pid s s' as := by
   have hKR := hK R hR
   have notL : ∀ t : SvmState, t.readU64 (R + 80) = receiptSize → ¬ IsLaunch adapter pid t R := fun t e hl => by
     have := hl.2.1; rw [e] at this; exact absurd this (by decide)
@@ -277,7 +279,7 @@ theorem contribute_slots (net : Net) {pid : Key} {s s' : SvmState} {as : List Ac
     · exact (hK l hl).launch_back (h8 l e) hy
   obtain ⟨kv, kq, kb⟩ := (hK L hL).recordKeys hLl (fun i h => by have := xl L hLl i h; omega)
   apply allSlots_of net h1
-  · exact fun l hl hL hf => (nf l hl hL).mp hf
+  · exact nf
   · intro r hr hR'
     by_cases e : r = R
     · subst e; exact hRr'

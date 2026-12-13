@@ -6,7 +6,7 @@
 use super::*;
 
 const CAP: u32 = 23;
-const FULL: u32 = 21;
+pub(super) const FULL: u32 = 21;
 const PRESALE: u64 = 400_000_000_000_000;
 const DEV_CPMM: Address = address!("CPMDWBwJDtYax9qW7AyRuVC19Cc4L4Vcy4n2BHAbHkCW");
 const DEV_CONFIG: Address = address!("9zSzfkYy6awexsHvmggeH36pfVUdDGyCcwmjT3AQPBj6");
@@ -18,7 +18,7 @@ fn minimum(q: u8) -> u64 {
         1_000_000
     }
 }
-fn unit(q: u8) -> u64 {
+pub(super) fn unit(q: u8) -> u64 {
     if q == 0 {
         SOL
     } else {
@@ -64,7 +64,7 @@ fn at(mut ix: Instruction, address: Address) -> Instruction {
     ix.accounts[1] = w(address);
     ix
 }
-fn credit(c: &Chain, l: &Launch, u: &Contrib, amount: u64) -> Instruction {
+pub(super) fn credit(c: &Chain, l: &Launch, u: &Contrib, amount: u64) -> Instruction {
     at(contribute_ix(c, l, u, amount), receipt(c, l, u))
 }
 
@@ -127,7 +127,7 @@ fn totals(c: &Chain, l: &Launch, raised: u64, open: u64) {
     assert_eq!((c.u64_at(&l.key, 256), c.u64_at(&l.key, 264)), (raised, open));
     assert_eq!(purse(c, l), raised);
 }
-fn first(c: &mut Chain, l: &Launch, u: &Contrib, requested: u64, taken: u64) {
+pub(super) fn first(c: &mut Chain, l: &Launch, u: &Contrib, requested: u64, taken: u64) {
     let setup = seeded(c, u.kp.pubkey(), seed(l.key), true);
     let ix = credit(c, l, u, requested);
     let before = qbal(c, l, u);
@@ -328,7 +328,7 @@ fn assert_payment(c: &Chain, l: &Launch, u: &Contrib, before: u64, sol: u64, bac
     assert_eq!(c.lamports(&key), 0);
 }
 
-fn fee_balances(c: &Chain, q: u8) -> (u64, u64) {
+pub(super) fn fee_balances(c: &Chain, q: u8) -> (u64, u64) {
     if q == 0 {
         (c.lamports(&c.treasury), c.lamports(&c.buyback))
     } else {
@@ -370,7 +370,7 @@ fn settlement(c: &mut Chain, q: u8, strict: bool) {
     finish(c, &l, cap, &a, paid_a, &b, paid_b);
 }
 
-fn sale_receipt(c: &Chain, l: &Launch, user: &Contrib, cap: u64) -> Address {
+pub(super) fn sale_receipt(c: &Chain, l: &Launch, user: &Contrib, cap: u64) -> Address {
     if cap == 0 {
         user.receipt.pubkey()
     } else {
@@ -543,7 +543,7 @@ fn check_profile(c: &Chain, l: &Launch, profile: &[u8; 64], cap: u64) {
     assert_eq!(c.u64_at(&l.mint, 36), l.supply());
 }
 
-fn sale_ix(c: &Chain, l: &Launch, cap: u64) -> Instruction {
+pub(super) fn sale_ix(c: &Chain, l: &Launch, cap: u64) -> Instruction {
     if cap == 0 {
         announce_ix(c, l)
     } else {
@@ -551,7 +551,7 @@ fn sale_ix(c: &Chain, l: &Launch, cap: u64) -> Instruction {
     }
 }
 
-fn deposit(c: &mut Chain, l: &Launch, cap: u64, amount: u64) -> Contrib {
+pub(super) fn deposit(c: &mut Chain, l: &Launch, cap: u64, amount: u64) -> Contrib {
     let mut user = contributor(c, l);
     if cap == 0 {
         contribute(c, l, &mut user, amount).expect("v5 contribution");

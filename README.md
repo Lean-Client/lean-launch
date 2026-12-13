@@ -1,6 +1,8 @@
 # Lean Launch
 
-**Mainnet Fair Launch now supports SOL and USDC.** [Open the planner](https://leanclient.app/presales/new#price) or [verify the six scheduled programs](SCHEDULED.md). Both currencies support a per-wallet limit. Adjust the soft and hard caps before announcing. First-come deposits stop at the hard cap and anyone may finalize from the announced close, if the minimum is met. Opening a pool requires a transaction.
+**Fair Launch supports SOL and USDC.** [Open the planner](https://leanclient.app/presales/new#price) or verify the [native AMM v2 adapters](AMM-V2.md) and [scheduled programs](SCHEDULED.md). Both currencies support a per-wallet limit. Adjust the soft and hard caps before announcing. First-come deposits stop at the hard cap and anyone may finalize from the announced close, if the minimum is met. Opening a pool requires a transaction.
+
+New Lean AMM sales use venue 4 for both currencies and both fill rules. The Launch adapter checks the AMM bytes at settlement. The AMM can be upgraded. Each existing sale keeps its original venue and timing.
 
 The original six programs remain frozen. The sections below document those releases. Earlier first-come sales can still finalize as soon as they fill.
 
@@ -10,9 +12,9 @@ The original six programs remain frozen. The sections below document those relea
 
 Lean Launch is a Solana presale program written in Lean. It records a sale's terms before contributions open,
 holds the token supply in a vault and settles contributions at one price. If a launch misses its target or
-its deadline, contributors can recover their SOL.
+its deadline, contributors can request a refund in the original currency.
 
-**Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. Mainnet takes SOL only.
+**Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. The original v5 mainnet programs take SOL only.
 The original v5 programs have no per-wallet cap. In both families the **5% launch fee applies only to SOL accepted at finalization**.
 The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. They track launch records by
 address across instructions, including why CPMM LP completion can succeed only once.

@@ -109,6 +109,10 @@ impl Chain {
     pub fn new(so: &[u8], venue: Venue, root: &std::path::Path) -> Chain { Chain::new_on(so, venue, root, false) }
     /// A chain for a devnet build (`dev`): the Lean AMM at its devnet id, the devnet SOL fee destinations.
     pub fn new_on(so: &[u8], venue: Venue, root: &std::path::Path, dev: bool) -> Chain {
+        Chain::with_venues(so, venue, root, dev, true)
+    }
+    /// Venue 4 loads only the pinned AMM v2 fixture, never the older venue binaries.
+    pub fn with_venues(so: &[u8], venue: Venue, root: &std::path::Path, dev: bool, legacy: bool) -> Chain {
         // the runtime features active on devnet and mainnet (tests/features.txt, `make features`), not LiteSVM's own
         // list, which lags the clusters (it lacked SIMD-0219's account data regions sized to the data)
         let mut fs = agave_feature_set::FeatureSet::default();
@@ -122,11 +126,13 @@ impl Chain {
         svm.add_program(prog, so).expect("the build does not load");
         let read = |p: &str| std::fs::read(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e} (make venues)"));
         let (amm, treasury, buyback) = if dev { (AMM_DEV, TREASURY_DEV, BUYBACK_DEV) } else { (AMM, TREASURY, BUYBACK) };
-        svm.add_program(amm, &read("tests/programs/lean_amm.so")).unwrap();
-        svm.add_program(CPMM, &read("tests/fixtures/raydium_cpmm.so")).unwrap();
-        svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
-        svm.add_program(LOCK, &read("tests/fixtures/raydium_lock.so")).unwrap();
-        svm.add_program(MPL, &read("tests/fixtures/mpl_metadata.so")).unwrap();
+        if legacy {
+            svm.add_program(amm, &read("tests/programs/lean_amm.so")).unwrap();
+            svm.add_program(CPMM, &read("tests/fixtures/raydium_cpmm.so")).unwrap();
+            svm.add_program(DAMM, &read("tests/fixtures/damm_v2.so")).unwrap();
+            svm.add_program(LOCK, &read("tests/fixtures/raydium_lock.so")).unwrap();
+            svm.add_program(MPL, &read("tests/fixtures/mpl_metadata.so")).unwrap();
+        }
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
         let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, amm, treasury, buyback };
@@ -218,6 +224,12 @@ impl Chain {
         let mut v: Vec<Address> = vec![];
         for a in [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, USDC, self.treasury, self.buyback, TREASURY_USDC,
             BUYBACK_USDC, self.amm, CPMM, CPMM_CONFIG, CPMM_AUTH, CPMM_FEE, DAMM, DAMM_AUTH, DAMM_EVENT, LOCK, LOCK_AUTH, MPL] { if !v.contains(&a) { v.push(a) } }
+        // The frozen mainnet table predates both USDC fee ATAs. Their
+        // full addresses must count against the 1,232-byte wire limit.
+        #[cfg(feature = "scheduled")]
+        if self.amm == AMM {
+            v.retain(|a| *a != TREASURY_USDC && *a != BUYBACK_USDC);
+        }
         v
     }
     /// The frozen lookup table (no authority), as the address-lookup-table program lays it out: a 56-byte header

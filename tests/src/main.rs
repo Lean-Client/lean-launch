@@ -26,6 +26,8 @@ mod redteam3;
 mod v5;
 #[cfg(test)]
 mod wallet_cap;
+#[cfg(test)]
+mod amm_v2;
 use chain::*;
 use venues::*;
 

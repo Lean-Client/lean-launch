@@ -1,6 +1,8 @@
-# Lean Launch v5 interface
+# Fair Launch interface
 
-For new first-come or mainnet USDC sales, select the matching [scheduled release](../SCHEDULED.md) for the venue and wallet-limit setting. Use `scheduledNet()` for its instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize. Existing programs retain their original timing.
+For new Lean AMM v2 sales use [venue 4](#native-lean-amm-v2). Venue 1 is the original Lean AMM integration. Existing sales settle through the program that owns their record.
+
+For Raydium and Meteora first-come or mainnet USDC sales, select the matching [scheduled release](../SCHEDULED.md) for the venue and wallet-limit setting. Use `scheduledNet()` for its instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize. Existing programs retain their original timing.
 
 The [wallet-limit family](../CAPPED.md) has its own program IDs, 312-byte Announce layout, one seeded receipt per contributing wallet and an additional error (23, `walletFull`). Use the owner program to select the correct layout. An original v5 sale remains uncapped.
 
@@ -10,11 +12,52 @@ Use this guide with [launch.js](launch.js) and the [Lean source](../LeanLaunch/P
 Integers are little-endian. Amounts are base units, usually u64, and times are Unix seconds from the
 Clock sysvar. Public addresses use base58 in this guide and 32 raw bytes on chain.
 
-To read a launch, select `PROGRAM_IDS[cluster][venue]` and check the account owner against that ID.
+To read an original v5 launch, select `PROGRAM_IDS[cluster][venue]` and check the account owner against that ID.
 Use `launchFilters()` with `getProgramAccounts` and `decodeLaunch(data, address)` for each result.
 Use `receiptFilters(launch, contributor)` and `decodeReceipt` for receipts, then `phase(L, now)` and
 `shares(L, amount)` for display. Pass amounts as `bigint` to preserve precision. The
 [fixture checks](test/launch.mjs) show how to build each instruction and compare the resulting records.
+
+## Native Lean AMM v2
+
+Use [AMM-V2.md](../AMM-V2.md) for release information. A mainnet client needs a trusted release
+`{ cluster: 'mainnet', program, walletCaps }` from its own release configuration. Select the regular
+or capped build before Announce and verify both the frozen launch program and the AMM at a finalized
+slot. Keep this configuration independent of the address or account supplied by the user. The AMM can
+be upgraded. A change to its pinned bytes blocks settlement and future code may change the treatment
+of existing positions. Refunds after a missed deadline use the launch program independently.
+
+1. Call `await verifyVenue4Release(connection, release)` from [venue4Client.js](venue4Client.js).
+   Pass that result as `pin` to `announceV2(pin, { ...args, venue: 4 })` from [ammV2.js](ammV2.js).
+   For SOL use `quote: 0` and a minimum target of 10,000,000 lamports. For USDC use `quote: 1`,
+   `usdc: NETS.mainnet.usdc` and a minimum of 1,000,000 base units. Supply a named `terms.lpDest`
+   and `terms.lpLock` of 0 for locked or 1 for unlocked. The recipient receives the position NFT.
+   The 304-byte and 312-byte layouts use the existing contribution, claim and refund instructions.
+2. Call `await reviewVenue4(connection, address, undefined, release)` for the current phase, figures
+   and any finalized position. All amounts in `figures` are decimal strings in base units. A full
+   first-come sale stops accepting deposits and waits for the announced close. Mainnet settlement
+   opens at the close and ends exactly 172,800 seconds later, exclusive.
+3. To settle, retain the fresh signers separately in wallet-controlled storage before funding.
+   Use `await openVenue4Journal('mainnet')` from [venue4Journal.js](venue4Journal.js) and call
+   `await prepareVenue4Step(connection, inputs, journal, release)` for each transaction. Inputs are
+   the public addresses `launch`, `payer`, `pool`, `position`, `nft`, `wsol`, `tokenProgram` and
+   an explicit `maxRentLamports` for both transactions. Keep the same `wsol` address for retries
+   even on USDC, where it is unused. Check the stage, amounts, recipient, signers and exact message
+   before authorizing each wallet signature. Record the transaction signature before broadcasting.
+   Reconcile it at finality before moving to the next step. An expired blockhash or an interrupted
+   wallet prompt requires a fresh preflight. Keep the journal and original signers intact.
+4. Prepare creates pool and position state, the NFT mint and token accounts, and on SOL the temporary
+   wrapped account. For a USDC protocol sale, Prepare also creates both protocol ATAs and the pool's
+   sale-token ATA. Finalize creates the remaining pool and protocol ATAs, opens the pool and delivers
+   the position NFT. A competing settlement or failure to finalize can strand preparation rent.
+
+Both messages use the frozen v5 lookup table. Finalize sends `[4, poolAuthorityBump]`. Slots 0–12
+follow the common layout below. Slots 13–23 are pool (S, W), AMM authority, token vault (W), quote
+vault (W), position (S, W), NFT mint (W), launch authority NFT account (W), recipient, recipient NFT
+account (W), AMM ProgramData and Clock. A pinned protocol adds slots 24–28 as below. The record stores
+the pool at 320 and NFT mint at 712. On SOL the position starts at 80. USDC retains the sale quote
+vault at 80 for claims and uses 676 for the position. `decodeLaunchV2` checks the owner against the
+pin and sets the scheduled flag. See the [offline client tests](test/ammV2.mjs) for both quote modes.
 
 ## 1. Programs and builds
 
@@ -83,13 +126,13 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 0 | 8 | magic | ASCII `LLAUNCH1` (u64 0x3148434e55414c4c), zero before Announce |
 | 8 | 1 | bump | the authority's bump |
 | 9 | 1 | quote | 0 SOL, 1 USDC |
-| 10 | 1 | venue | 1 Lean AMM, 2 CPMM, 3 DAMM v2 |
+| 10 | 1 | venue | 1 original Lean AMM, 2 CPMM, 3 DAMM v2, 4 native Lean AMM v2 |
 | 11 | 1 | state | 1 ANNOUNCED, 2 FINALIZED, 3 RECLAIMED |
 | 12 | 1 | token decimals | |
 | 13 | 1 | quote decimals | 9 (SOL) or the USDC mint's (6) |
 | 16 | 32 | mint | the launched token |
 | 48 | 32 | vault | the authority's token account holding the supply |
-| 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Zero on SOL launches, which hold lamports in the launch account |
+| 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Position address on finalized venue 4 SOL launches. Zero on other SOL launches |
 | 112 | 32 | launcher | |
 | 144 | 32 | team recipient | the team's tokens go to a token account it owns |
 | 176 | 8 | announced | time of Announce |
@@ -124,9 +167,10 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 568 | 32 | seed | its first seedLen bytes are the seed |
 | 600 | 108 | terms | [Pool and liquidity terms](#pool-and-liquidity-terms) copied from Announce |
 | 708 | 1 | lpDone | CPMM only. Set to 1 when LockLp completes |
-| 712 | 32 | lpKey | DAMM v2 position NFT mint, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
+| 712 | 32 | lpKey | Lean AMM v2 or DAMM v2 position NFT mint, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
 
 Announce writes the fixed terms in `[8, 256)` except the state byte, and `[352, 708)`.
+Venue 4 reuses the unused 32 bytes at 80 on SOL or 676 on USDC for the position at Finalize.
 Finalize records the pool at 320 and, on Lean AMM and DAMM v2, the mint at 712. On CPMM, LockLp
 records the mint. Filter launches by size 744 and magic `LLAUNCH1` at offset zero.
 
@@ -153,7 +197,7 @@ Finalize the protocol destination may also repeat the LP destination.
 | Tag | Name | Data | Accounts |
 |---|---|---|---|
 | 0 | AnnounceSol | 304 bytes | launch (S, W), launcher (S), launcher's token account (W), vault (W), mint, authority, token program, team recipient. Append the CPMM config on CPMM, then the protocol program and program-data account if pinned |
-| 1 | AnnounceUsdc | 304 bytes | same order as 0, inserting quote vault (W) and USDC mint after the team recipient and before any config or protocol accounts. Devnet only |
+| 1 | AnnounceUsdc | 304 bytes | same order as 0, inserting quote vault (W) and USDC mint after the team recipient and before any config or protocol accounts. Mainnet scheduled releases, native mainnet venue 4 and v5 devnet |
 | 2 | ContributeSol | `[2, amount u64]` | launch (W), receipt (W, S when new), contributor (S, W), System program |
 | 3 | ContributeUsdc | `[3, amount u64]` | launch (W), receipt (W, S when new), contributor (S), contributor's USDC account (W), quote vault (W), USDC mint, SPL Token |
 | 4 | Finalize | `[4, quoteFirst u8, venue args]` | §4.2 |
@@ -215,9 +259,9 @@ Use `encodeTerms` and `decodeTerms` for the same 108 bytes in both records. Vali
 | 232 | 636 | 4 | maxVolatility | Maximum volatility accumulator |
 | 236 | 640 | 4 | variableFeeControl | Variable fee control |
 | 240 | 644 | 32 | lpDest | Destination for LP tokens, fee rights or position NFT. Zero only for burns |
-| 272 | 676 | 32 | config | CPMM AmmConfig. Zero on other venues |
+| 272 | 676 | 32 | config | CPMM AmmConfig. Zero at Announce on other venues. Position on finalized venue 4 USDC sales |
 
-Lean AMM allows `lpLock` 1 or 2. CPMM and DAMM v2 allow 0 or 1. The LP destination is independent
+Original Lean AMM allows `lpLock` 1 or 2. Native Lean AMM v2, CPMM and DAMM v2 allow 0 or 1. The LP destination is independent
 of the protocol. On CPMM, pass the recorded config account at Announce and Finalize. Both instructions
 check its owner, shape and availability for new pools.
 
@@ -248,11 +292,11 @@ rounding in the allocation table before Announce. Rounding dust after claims sta
 
 ### 4.2 Finalize
 
-Use `[4, quoteFirst]` for Lean AMM and CPMM or `[4, quoteFirst, liquidity u128, sqrtPrice u128]`
+Use `[4, poolAuthorityBump]` for native Lean AMM v2, `[4, quoteFirst]` for original Lean AMM and CPMM or `[4, quoteFirst, liquidity u128, sqrtPrice u128]`
 for DAMM v2. Set `quoteFirst` to 1 when the first mint is the quote. CPMM sorts the mint addresses
 by bytes. The DAMM v2 builder sets it to zero and passes token A and quote B.
 
-All three venues start with these 13 accounts.
+All venues start with these 13 accounts.
 
 | # | Account | Flags |
 |---|---|---|
@@ -274,11 +318,12 @@ Append the venue accounts in order. The totals below include the common accounts
 
 | Venue | Venue accounts | Total without protocol | Total with protocol |
 | --- | ---: | ---: | ---: |
-| Lean AMM | 8 | 21 | 26 |
+| [Lean AMM v2](#native-lean-amm-v2) | 11 | 24 | 29 |
+| Original Lean AMM | 8 | 21 | 26 |
 | Raydium CPMM | 11 | 24 | 29 |
 | Meteora DAMM v2 | 12 | 25 | 30 |
 
-- **Lean AMM** uses pool (W), pool authority, vault A (W), vault B (W), LP mint (W), launch authority's
+- **Original Lean AMM** uses pool (W), pool authority, vault A (W), vault B (W), LP mint (W), launch authority's
   LP account (W), LP destination (W), destination's LP account (W). For a burn, supply distinct unused
   addresses for the last two slots.
 - **Raydium CPMM** uses the recorded config, CPMM authority, pool (W), LP mint (W), launch authority's
@@ -293,7 +338,7 @@ For a pinned protocol, append five more accounts in order. They are the protocol
 account, destination (W), destination's token account (W) and destination's USDC account (W). Use a distinct
 unused account in the last slot for SOL. The program-data address occupies `[4, 36)` in the protocol account.
 
-#### Transaction sequence
+#### Transaction sequence for venues 1–3
 
 1. For Lean AMM, use `ammPrepare` in a preceding transaction to open an empty 256-byte pool with a
    1% fee. It creates the two associated vaults, an 82-byte LP mint with nine decimals, and the necessary
@@ -358,11 +403,12 @@ The program returns custom errors as `InstructionError::Custom(n)`.
 | 15 | moved | a call did not move exactly what was asked |
 | 16 | badTable | Invalid allocation kind or totals, team above 10% or fewer than 10⁶ presale or 10⁴ pool base units |
 | 17 | notFrozen | (Announce, Finalize) the protocol program is not the upgradeable loader's, can be upgraded, is over 1 MiB, or is not the pinned one |
-| 18 | wrongHash | the protocol program's bytes are not the pinned ones |
+| 18 | wrongHash | The protocol program or native AMM program differs from the pinned bytes |
 | 19 | badDest | A protocol or LP account differs from the recorded destination |
 | 20 | counters | The launch's counters would pay back more than it holds |
 | 21 | full | A stop-at-cap launch is full |
 | 22 | badPool | Invalid pool or LP terms, mismatched CPMM tier or tier closed to new pools |
+| 23 | walletFull | The deposit would exceed this wallet's cumulative limit |
 
 Runtime errors (`ProgramError`) include IllegalOwner, InvalidAccountData (also a non-writable account or disallowed repeat),
 UninitializedAccount (not a launch), AccountAlreadyInitialized (second Announce), MissingRequiredSignature,
@@ -379,7 +425,8 @@ Compute in base units with `bigint`. Integer divisions round down. Use the clust
 | no magic | | unannounced | Announce |
 | 1 | now < start | `notice` | Reclaim (cancel) |
 | 1 | start ≤ now < end and not full | `open` | Contribute |
-| 1 | start ≤ now < end and full | `finalize` | Finalize |
+| 1 | start ≤ now < end and full, scheduled program including mainnet venue 4 | `filled` | Wait for the announced close |
+| 1 | start ≤ now < end and full, older program | `finalize` | Finalize |
 | 1 | end ≤ now < deadline and raised < soft | `refund` | Refund, Reclaim |
 | 1 | end ≤ now < deadline and raised ≥ soft | `finalize` | Finalize |
 | 1 | now ≥ deadline | `refund` | Refund, Reclaim |

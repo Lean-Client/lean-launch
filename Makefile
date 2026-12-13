@@ -173,3 +173,38 @@ scheduled-test: scheduled
 	$(RUN) cargo test --offline --locked --release --manifest-path tests/Cargo.toml --features scheduled -j1 wallet_cap::scheduled:: -- --test-threads=1
 scheduled-proofs:
 	sh scripts/check-scheduled-proofs.sh
+
+# Scheduled SOL and USDC launches for Lean AMM v2. No implicit builds or deploys.
+AMM_V2 = $(addprefix build/lean_launch_,$(addsuffix .so,amm_v2 amm_v2_capped amm_v2_capped_devnet amm_v2_devnet))
+entry_amm_v2 = entrypoint
+entry_amm_v2_capped = entrypointCapped
+entry_amm_v2_devnet = entrypointDevnet
+entry_amm_v2_capped_devnet = entrypointCappedDevnet
+
+amm-v2: $(AMM_V2)
+$(AMM_V2): build/lean_launch_%.so: LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.AmmV2
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.AmmV2 LeanLaunch.AmmV2.$(entry_$*) -o $@ > /dev/null
+
+check-amm-v2-built: $(AMM_V2)
+	sha256sum $(AMM_V2) | cmp - build/AMM-V2-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.AmmV2
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(AMM_V2); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$v"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.AmmV2 LeanLaunch.AmmV2.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+# Offline. Prepare the fixtures described in AMM-V2.md first.
+amm-v2-test: check-amm-v2-built
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml amm_v2:: -- --ignored --nocapture --test-threads=1
+	node --test web/test/ammV2.mjs web/test/venue4Position.mjs
+
+.PHONY: amm-v2 check-amm-v2-built amm-v2-test
+
+.PHONY: amm-v2-proofs
+amm-v2-proofs:
+	scripts/check-amm-v2-proofs.sh

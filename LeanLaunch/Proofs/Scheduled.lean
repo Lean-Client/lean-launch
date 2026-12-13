@@ -176,7 +176,7 @@ def FinalizeInput (s : SvmState) : Prop :=
   ∃ n a, ∃ (ix : LeanSVM.ByteSlice), ∃ id u,
     Input.parseIxOnly 0x400000000 s = .ok (n, a, ix, id) u ∧ u.readU8 (ix.ptr + 0) = 4
 
-private theorem parsed {u : SvmState} {ix : LeanSVM.ByteSlice}
+theorem parsed {u : SvmState} {ix : LeanSVM.ByteSlice}
     (h : Input.parseIxOnly 0x400000000 s = .ok (n, a, ix, id) u) :
     u = s ∧ a = 0x400000008 := by
   unfold Input.parseIxOnly Input.numAccounts at h
@@ -200,8 +200,10 @@ private theorem nondup {u : SvmState}
 abbrev Handler := AccountView → UInt64 → UInt64 → UInt64 → Ptr → SolanaM Unit
 
 set_option maxHeartbeats 900000 in
-private theorem dispatch {lp : Handler} (stack : StackOk 40 s) (op : FinalizeInput s)
-    (success : LeanLaunch.run net (finalize net) lp 0x400000000 s = .ok () t) :
+theorem dispatchThrough {lp fin : Handler} (op : FinalizeInput s)
+    (gateTime : ∀ {n ix len id}, Placed [0x400000008] →
+      fin 0x400000008 n ix len id s = .ok () t → closes s 0x400000008 ≤ s.unixTimestamp)
+    (success : LeanLaunch.run net fin lp 0x400000000 s = .ok () t) :
     closes s 0x400000008 ≤ s.unixTimestamp := by
   obtain ⟨n, a, ix, id, u, parse, tag⟩ := op
   obtain ⟨e₁, e₂⟩ := parsed parse
@@ -227,7 +229,12 @@ private theorem dispatch {lp : Handler} (stack : StackOk 40 s) (op : FinalizeInp
     simp only [List.mem_singleton] at mem
     subst x
     decide
-  exact (finalize_time stack place success).1
+  exact gateTime place success
+
+private theorem dispatch {lp : Handler} (stack : StackOk 40 s) (op : FinalizeInput s)
+    (success : LeanLaunch.run net (finalize net) lp 0x400000000 s = .ok () t) :
+    closes s 0x400000008 ≤ s.unixTimestamp :=
+  dispatchThrough op (fun place h => (finalize_time stack place h).1) success
 
 private theorem dispatch_capped {lp : Handler} (stack : StackOk 40 s) (op : FinalizeInput s)
     (success : LeanLaunch.Capped.runCapped net (finalize net) lp 0x400000000 s = .ok () t) :

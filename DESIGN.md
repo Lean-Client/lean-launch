@@ -2,6 +2,14 @@
 
 [Read the launch guide](README.md) · [Integrate v5](web/INTERFACE.md) · [Verify a build](README.md#replay-v5) · [Review the tests](tests/src/v5.rs)
 
+## Wallet-limited presales
+
+The capped programs use a separate announcement format and one seeded receipt per
+wallet and launch. Their [source proofs](CAPPED.md#what-the-capped-proofs-cover)
+check the changed funding paths, then follow the stored cap and LP terms through
+the same settlement handlers as v5. Use the [capped program IDs and replay](CAPPED.md#mainnet-programs)
+when checking a wallet-limited sale.
+
 ## Mainnet v5
 
 Lean Launch records the supply, sale window, caps, allocation table, venue and liquidity terms at `Announce`.

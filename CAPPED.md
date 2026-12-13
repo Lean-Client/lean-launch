@@ -35,7 +35,7 @@ The checks stop at the first mismatch.
 
 ```sh
 set -eu
-git -C . checkout --detach d52ce35330498e51a42bc67ca65b0df5a0a96a2b
+git -C . checkout --detach 3c52029cf1d559b90bc4f4bd186dff4fc678d1c4
 make check-capped-built
 tmp=$(mktemp -d)
 solana program dump 3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx "$tmp/amm.so"
@@ -47,9 +47,11 @@ cmp build/lean_launch_damm_capped.so "$tmp/damm.so"
 make capped-proofs
 ```
 
-The release replay checked 137 declarations, including the 18 named results below.
-Use `replay_proofs` with `family` set to `wallet_caps` in Lean MCP to retrieve the separate
-deposit proof and comparison commands. The default replay covers the original v5 programs.
+The proof revision above includes the extended settlement checks. Its program source and
+six executable hashes are unchanged from deployment revision `d52ce35`. The earlier replay
+at that revision covers the original deposit helpers. In Lean MCP, request `replay_proofs`
+with `family` set to `wallet_caps` and check the revision against the one above.
+The default family covers the original v5 programs.
 
 ## What a cap means
 
@@ -113,18 +115,55 @@ make web-test
 
 `check-built` checks v5 against `build/SHA256SUMS`. The separate
 `check-capped-built` target verifies the full list in
-`build/CAPPED-SHA256SUMS` and recompiles all six candidate entrypoints
+`build/CAPPED-SHA256SUMS` and recompiles all six capped entry points
 into a temporary directory for byte comparison. Test-only builds stay
 out of both lists.
 
-The source proofs cover limit validation, storage, seed computation,
-receipt binding, accepted amounts, cumulative totals and transfer
-postconditions under the account layout and runtime ownership premises.
-The kernel check inventories 18 named results and checks every theorem
-declared by this module, including generated declarations. Only
-`propext`, `Classical.choice` and `Quot.sound` are admitted. This scope
-excludes the complete dispatcher, compiler equivalence, full settlement
-and claims about human identity.
+## What the capped proofs cover
+
+A successful capped announcement fixes a limit for that sale. The limit remains the same
+when contributors deposit, the sale finalizes, users claim tokens or receive refunds,
+and the venue processes the LP position. The proof follows the launch by address, even
+when later instructions reorder accounts or omit the launch.
+
+| Question | Source result |
+| --- | --- |
+| Can the capped program accept a legacy 304-byte announcement? | [`dispatch_outcome`](LeanLaunch/Proofs/CappedFunding.lean) requires 312 bytes for either currency and checks the appended limit against the minimum and hard cap. Credits require 9 bytes. |
+| Could writing the limit change the allocations? | [`writeCap_table`](LeanLaunch/Proofs/CappedSettlement.lean) shows the two writes preserve the standard's token allocation totals for every kind. [`announced_limit`](LeanLaunch/Proofs/CappedHistory.lean) binds the initial request to all later launch records. |
+| What is charged? | [`creditSol_frame` and `creditUsdc_frame`](LeanLaunch/Proofs/Capped.lean) trace the signer, seeded receipt, prior amount, accepted fill, cumulative amount on the receipt, amount raised and actual transfer. The gross credit fits the stored allowance. |
+| What happens at settlement? | [`Settled.verified`](LeanLaunch/Proofs/CappedSettlement.lean) covers successful parsed instructions 4–11. The applicable [standard properties](README.md#proof-coverage) cover fees, venue funding, claims, refund accounting, reclaim and vesting. |
+| Who gets the LP? | [`trace_slots`](LeanLaunch/Proofs/CappedHistory.lean) covers venue-specific LP handling, protocol handover and custody under the conditions below. `trace_lock_once` rules out a second successful CPMM LockLp for the same launch. |
+| Will an eligible refund go through? | [`refundSol_live`](LeanLaunch/Proofs/CappedSettlement.lean) proves SOL refund success, payment to the receipt owner including rent, and receipt closure. It requires a valid open receipt, writable accounts, refund timing, sufficient funds and counters, and room for the credit. |
+
+### Assumptions and limits
+
+* [`entrypoints_eq`](LeanLaunch/Proofs/CappedSettlement.lean) compares the actual six capped
+  Lean entry points with their v5 counterparts after instruction parsing succeeds and selects
+  a tag from 4 through 11. Their results agree on the **same input and machine state**,
+  including account-walk failures. This comparison excludes tags 0–3 and unknown tags.
+* The property proofs operate on parsed accounts under `Laid` and the runtime ownership
+  rules in `OwnedKept`. The correspondence between raw account parsing and the parsed list
+  remains a test boundary. The source proofs do not establish compiler correctness or
+  equivalence to deployed bytecode. Compare the executable bytes separately.
+* A history starts with no launch records and uses one fixed capped build and program ID.
+  Each successful parsed step loads the latest 744-byte launch record for every included
+  address. This discharges the LP mode and completion assumptions for F7 and H1. The
+  history tracks launch data only. Receipt continuity, aggregate solvency across all
+  transactions and the identity of people behind wallets are outside that model.
+* For **LockLp only**, C1 requires that its foreign accounts exclude the original sale
+  vault and any USDC quote vault. Check the account list when building that instruction.
+  The one-time completion theorem is independent of this condition.
+* The funding proofs address cap enforcement and record preservation. The full set of
+  per-step settlement properties applies to tags 4–11. Finalization liveness and USDC
+  refund liveness remain open.
+
+At the pinned revision, `make capped-proofs` checks 254 theorem declarations, including
+48 named results, across [four proof modules](scripts/check-capped-proofs.sh). It checks
+transitive dependencies against `propext`, `Classical.choice` and `Quot.sound`, prints
+the axioms for six key results, checks opcode boundaries and legacy-length rejection,
+and runs the parsed SOL refund against the standard's concrete witness.
+
+### Runtime tests
 
 The local LiteSVM tests cover all three venues, receipt setup, top-ups,
 limits, fee and refund accounting, profile bytes and ordinary v5

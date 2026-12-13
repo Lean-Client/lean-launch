@@ -1,6 +1,6 @@
 # Lean Launch
 
-**Per-wallet limits are live on mainnet.** [Check the three frozen capped programs](CAPPED.md#mainnet-programs) and [their deposit proofs](CAPPED.md#reproduce-locally). The original v5 programs below continue to serve uncapped sales.
+**Per-wallet limits are live on mainnet.** [Check the three frozen capped programs](CAPPED.md#mainnet-programs) and [their deposit, settlement and LP proofs](CAPPED.md#what-the-capped-proofs-cover). The original v5 programs below continue to serve uncapped sales.
 
 [Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)
 
@@ -138,6 +138,10 @@ dependencies of selected theorems. The replay at `5728a7a` reports only `propext
 and `Quot.sound`. An unexpected dependency such as `sorryAx` needs investigation.
 
 ## Proof coverage
+
+This section describes the original v5 programs. For the capped family, see the
+[separate replay and scope](CAPPED.md#what-the-capped-proofs-cover), including the
+312-byte announcement, wallet limits and settlement across capped launch histories.
 
 The [Fair Presale Standard](standard/FairPresale/Standard.lean) defines properties of the Lean source
 on parsed accounts. The proofs cover the actual dispatcher, including **Finalize (4)** and **LockLp (11)**.

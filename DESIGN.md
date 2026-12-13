@@ -46,16 +46,42 @@ position lets its holder withdraw liquidity. Locked positions can still confer t
 
 ### Evidence and limits
 
-The [proof replay at `2fe9969`](README.md#replay-v5) uses the same v5 program as deployment commit
+The [proof replay at `9444688`](README.md#replay-v5) uses the same v5 program as deployment commit
 [`52ba784`](https://github.com/Lean-Client/lean-launch/commit/52ba78467ac524a54af55450ccb07c3bff165318).
 Check the build with `make check-built`, compare the bytes to the selected frozen deployment, then run
 `make proofs`. Each step answers a different question about the build, the chain and the Lean source.
 
-[Most slot proofs](LeanLaunch/Proofs/Slots.lean) concern `dispatchNF`, which refuses `Finalize` and
-`LockLp`. The [SOL refund theorem](LeanLaunch/Proofs/Live.lean) uses the full dispatcher under explicit
-preconditions. The [test suite](tests/src/v5.rs) exercises the two excluded instructions. Fee transfers,
-pool funding, LP disposition, protocol handover and compilation to deployed bytecode have no corresponding
-v5 end-to-end proof. See [proof coverage](README.md#proof-coverage) for details.
+[V5Dispatch.lean](LeanLaunch/Proofs/Ix/V5Dispatch.lean) follows the actual instruction byte. It uses
+[the restricted dispatcher](LeanLaunch/Proofs/Slots.lean) for the other instructions and walks the real
+Finalize and LockLp handlers for opcodes 4 and 11. The following results are in `LeanLaunch.Proofs.Fin.V5`.
+
+- [`dispatch_verified`](LeanLaunch/Proofs/Ix/V5Run.lean) proves F1, F3, F4, F5, F6, F8a, F8b, F8f,
+  F8h, F10, F12 and H2 across all opcodes of each named build. [Finalize](LeanLaunch/Proofs/Ix/FinalizeAll.lean)
+  ties the amounts at settlement back to the original accounts. The quote funding bound allows up to
+  16 lamports for SOL or the pool quote divided by 100,000, rounded down, for USDC.
+- [`dispatch_lock`](LeanLaunch/Proofs/Ix/V5Run.lean) shows that the selected launch stays finalized
+  and its completion flag moves from zero to one. [`lockParsed_lp`](LeanLaunch/Proofs/Ix/V5Balances.lean)
+  measures the increase against the balance before the call, even if other LP was already in the vault.
+- [`dispatch_amm_lp` and `dispatch_damm_lp`](LeanLaunch/Proofs/Ix/V5Standard.lean) prove F7 for their
+  respective venues. The same file separates the input assumptions for `dispatch_cpmm_lp`,
+  `dispatch_handover` and `dispatch_custody`, then combines all per-step properties in `dispatch_slots`.
+
+The launch record is 744 bytes. Announce checks the legacy LP mode and allowed venue modes. Finalize
+preserves the completion flag at offset 708 instead of resetting it. LockLp reads that flag and the LP
+mode, then writes the flag and a key at offsets 712–743. A well-formed runtime layout alone does not
+establish that the stored terms came from Announce. In particular, the transfer postcheck has a
+separate burn branch for mode 2. The CPMM balance proof excludes that mode explicitly.
+
+Custody on LockLp has a separate account-list condition. The runtime model protects program-owned
+records during external calls. A referenced sale vault is a token account, and LockLp does not check
+its delegate or close authority. `SeparateVaults` rules out supplying that external vault in another
+role. The condition applies only to LockLp. No assumption about a successful call's output amounts
+appears in `RecordConditions`.
+
+See the [coverage table](README.md#proof-coverage) for the precise scope, including the independent
+[SOL refund theorem](LeanLaunch/Proofs/Live.lean). The [test suite](tests/src/v5.rs) exercises
+instructions against venue programs. The source proofs leave the compiler, entrypoint parser,
+external programs and general transaction liveness outside their scope.
 
 ## Design history
 

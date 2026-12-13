@@ -8,7 +8,8 @@ its deadline, contributors can recover their SOL.
 
 **Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. Mainnet takes SOL only.
 There is no per-wallet cap. The **5% launch fee applies only to SOL accepted at finalization**.
-The source proofs exclude `Finalize` and `LockLp`. See [proof coverage](#proof-coverage) for the exact scope.
+The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. Some LP, protocol handover and
+custody results depend on the launch record and the accounts supplied.
 
 | I want to | Start here |
 | --- | --- |
@@ -71,8 +72,8 @@ Seek legal advice before organizing a token sale.
 ## Replay v5
 
 The [deployment record at `52ba784`](https://github.com/Lean-Client/lean-launch/commit/52ba78467ac524a54af55450ccb07c3bff165318)
-identifies the frozen mainnet programs. Use [`2fe9969`](https://github.com/Lean-Client/lean-launch/commit/2fe9969b2af6085ac8b7cfc7d5bf7e39bf8f6475)
-to replay the proofs. It updates the proofs and standard for the **same program source and builds**.
+identifies the frozen mainnet programs. Use [`9444688`](https://github.com/Lean-Client/lean-launch/commit/9444688df716aab073e97f641223f80c8f643808)
+to replay the proofs. The proof pin uses the **same program source and builds**.
 
 Use Git, GNU Make, GNU coreutils, Elan with Lean 4.36.0 from [lean-toolchain](lean-toolchain), and
 the Solana CLI for the read-only chain comparison. Lake resolves the pinned dependencies on first build.
@@ -86,7 +87,7 @@ Start from a fresh checkout. Preserve the recorded checksums and test log.
 
 ```sh
 git -C . clone --no-checkout https://github.com/Lean-Client/lean-launch.git
-git -C lean-launch checkout --detach 2fe9969b2af6085ac8b7cfc7d5bf7e39bf8f6475
+git -C lean-launch checkout --detach 9444688df716aab073e97f641223f80c8f643808
 cd lean-launch
 make check-built
 ```
@@ -131,26 +132,43 @@ make proofs
 ```
 
 This checks the standard, theorem files and witness. [Axioms.lean](scripts/Axioms.lean) prints the
-dependencies of selected theorems. The replay at `2fe9969` reports only `propext`, `Classical.choice`
+dependencies of selected theorems. The replay at `9444688` reports only `propext`, `Classical.choice`
 and `Quot.sound`. An unexpected dependency such as `sorryAx` needs investigation.
 
 ## Proof coverage
 
-The [Fair Presale Standard](standard/FairPresale/Standard.lean) defines properties of the Lean source on
-parsed accounts. [Slots.lean](LeanLaunch/Proofs/Slots.lean) proves properties for `dispatchNF`, which
-rejects **Finalize (4) and LockLp (11)**. The reviewed paths cover Announce, Contribute, Claim, Refund,
-Reclaim and TeamClaim. [Live.lean](LeanLaunch/Proofs/Live.lean) proves a separate SOL refund theorem
-for the full `dispatch`.
+The [Fair Presale Standard](standard/FairPresale/Standard.lean) defines properties of the Lean source
+on parsed accounts. The proof at `9444688` covers the actual dispatcher, including **Finalize (4)** and
+**LockLp (11)**. It describes what holds when an instruction succeeds.
 
-| Property | Scope at `2fe9969` |
+| Property | What the proof checks |
 | --- | --- |
-| F1, F5, `announce_terms` | Notice, fixed terms, supply allocation and recording the pool and LP terms on the covered instructions |
-| F3, F12 | Claim formulas, recipient accounts and team vesting on those instructions |
-| F8a, F8b, F8h | Per-step accounting, changes to receipts and counters, and preserving `raised ≤ hard` in stop-at-cap mode |
-| F10, H2, C1 | Reclaim conditions, token coverage and vault custody on the covered instructions |
-| F8r | A correctly formed, eligible SOL refund succeeds and pays the receipt owner under the theorem's assumptions |
-| F4, F6, F7amm, F7cpmm, F7damm, F8f, H1 | The restricted dispatcher cannot execute the relevant steps. These statements give no proof of fee transfers, pool funding, LP disposition, finalization counters or protocol handover in v5 |
-| F2, F9 | Deployment identity is a chain check. Finalization liveness remains unproved |
+| F1, F5, `announce_terms` | Notice, fixed terms, supply allocation and recording the pool and LP terms |
+| F3, F10, F12 | Claim formulas, recipient accounts, reclaim conditions and team vesting |
+| F4, F6 | Fee split and recipients, token and quote debits, and quote funding at the venue pool within the permitted rounding bounds |
+| F8a, F8b, F8f, F8h, H2 | Per-step accounting, receipts, finalization counters, token coverage and preservation of `raised ≤ hard` in stop-at-cap mode |
+| F7amm, F7damm | Lean AMM burn or transfer of the full LP supply, and DAMM position liquidity and NFT ownership |
+| F7cpmm | LP held by the authority after Finalize, then locked or transferred with the exact balance increase at LockLp, subject to the conditions below |
+| H1, C1 | Protocol handover and custody, subject to the conditions below |
+| F8r | A properly formed, eligible SOL refund succeeds and pays the receipt owner under its own preconditions |
+| F2, F9 | Deployment identity needs a chain check. Finalization liveness remains open. |
+
+[The full-dispatch proofs](LeanLaunch/Proofs/Ix/V5Run.lean) establish twelve properties across all six
+builds. [V5Standard.lean](LeanLaunch/Proofs/Ix/V5Standard.lean) proves F7amm and F7damm for their
+respective venues under the same runtime model. It also gives the exact initial conditions for the
+remaining three properties.
+
+- **F7cpmm** requires `lpDone = 0` before CPMM Finalize and `lpLock ≠ 2` before LockLp. The latter
+  excludes the burn mode used on the Lean AMM.
+- **H1** requires the legacy `lpMode` byte to be zero when finalizing a declared protocol. The v5
+  LP instructions use the separate `lpLock` and `lpDest` fields.
+- **C1** requires LockLp's account list to exclude the launch's external sale vault and, for a USDC
+  sale, its external quote vault. The instruction uses pool and LP vaults. The proof does not assume
+  a called program preserves arbitrary external accounts.
+
+`dispatch_slots` combines these results under `RecordConditions`. It does not show that every possible
+sequence of instructions preserves those input conditions. The [design notes](DESIGN.md#evidence-and-limits)
+explain how to inspect the individual theorems.
 
 The source model assumes a valid runtime layout (`Laid`) and Agave's constraints on changes by called
 programs (`OwnedKept`). Interpreting custody across steps also relies on the runtime's signing rules and
@@ -160,8 +178,8 @@ open-receipt count across every sequence. [Witness.lean](LeanLaunch/Proofs/Witne
 SOL refund through Lean's kernel.
 
 The byte comparison establishes build identity. The proofs do not cover compilation to sBPF, entrypoint
-account parsing, external programs or general transaction liveness. The older `Finalize*.lean` files under
-[Proofs/Ix](LeanLaunch/Proofs/Ix/) belong to v4 and are outside the v5 proof build.
+account parsing, external programs or general transaction liveness. [LeanLaunch.lean](LeanLaunch.lean)
+lists the proof imports for this replay.
 
 ## Developer checks
 

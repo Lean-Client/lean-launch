@@ -824,14 +824,14 @@ The [v5 proof table](README.md#proof-coverage) lists the statements that were es
 | 5 | Token-2022 tax or honeypot extensions (transfer fee, hook, permanent delegate, pausable, default frozen, non-transferable, close authority) | F5: the allow-list at Announce, the farm's `checkToken` | |
 | 6 | The launcher withdraws the raise ("dev took the SOL") | F10, F6, F8s: no path but the fee, the pool and refunds | |
 | 7 | Hidden or excessive fees skimmed from the raise | F4 (exactly 5%, fixed addresses), F6 | |
-| 8 | LP pulled after launch; or a "lock" in an upgradeable locker that later releases | F7: burned in the same instruction, our program has no LP path | the venue program itself can be upgraded (§2.4) |
+| 8 | LP pulled after launch; or a "lock" in an upgradeable locker that later releases | F7 tracks LP disposition by venue and mode. Check the chosen mode and the separate CPMM LockLp step. | See the [v5 preconditions](README.md#proof-coverage) and venue upgrade risks (§2.4). |
 | 9 | Pool never created; funds stuck because the launcher does not finalize | F9 (anyone finalizes), F8 (refunds after the deadline) | |
 | 10 | Refunds blocked or skimmed | F8 (exact, permissionless, liveness) | |
 | 11 | Whitelists, tiers, early-bird bonuses, first-come hard caps | F3 (one price; pro-rata oversubscription) | |
 | 12 | Pool seeded at a price that favours insiders | the opening-ratio check at Announce (F1 params), F6 | |
 | 13 | Pool pre-created by someone at a bad price | nobody holds tokens before Finalize (F10, F12); creation and deposit are atomic | |
 | 14 | Team allocation dumped at once | F12 (visible, capped, vested), or no team allocation (§10) | |
-| 15 | Admin, pause, migrator or "emergency withdraw" functions | F10 and F11, with proposed proofs over all instructions | v5 excludes Finalize and LockLp from the slot dispatcher |
+| 15 | Admin, pause, migrator or "emergency withdraw" functions | F10 and proposed F11 | The full v5 dispatcher proof includes F10 across all instructions, including Finalize and LockLp. F11 remains a separate proposal. |
 | 16 | Program upgraded to a different build after launch | F2 (frozen, build match) | |
 | 17 | Arithmetic errors in rounding or overflow | Proposed bytecode proofs for F3, F4, F6 and F8s | No bytecode proof in the v5 replay |
 | 18 | Sniping at the open, bots in the same block | partly: atomic Finalize, opening at the presale price (§5) | ordering and MEV are out of scope |

@@ -108,6 +108,16 @@ for (const e of fx) {
     }
   } else if (tag === 11) {
     const r = L.lockLp({ program: e.program, net: netOf(L0), L: L0, payer: k[1], nftMint: k[17], unused: k.slice(17, 21) });
+    // A valid combined settlement can include the sale vault in Finalize.
+    // In LockLp, even a read-only overlap with either original vault fails.
+    const rejected = record => {
+      try {
+        L.lockLp({ program: e.program, net: netOf(L0), L: record, payer: k[1], nftMint: k[17], unused: k.slice(17, 21) });
+        return false;
+      } catch (err) { return /LockLp cannot include/.test(err.message); }
+    };
+    check(`${label}: exclude sale vault from LockLp`, rejected({ ...L0, vault: k[9] }));
+    if (L0.quote) check(`${label}: exclude quote vault from LockLp`, rejected({ ...L0, quoteVault: k[9] }));
     check(`${label}: the same instruction (the LP ${L0.terms.lpLock === 0 ? 'locked, its fee key to the destination' : 'sent unlocked'})`, same(r.instructions.at(-1), e));
     check(`${label}: once, after Finalize (its transaction's or an earlier one): lpDone 0 → 1`, L1.state === 2 && L0.lpDone === 0 && L1.lpDone === 1);
   } else if (tag <= 6) {

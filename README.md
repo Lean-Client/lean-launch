@@ -174,7 +174,9 @@ each input to supply the latest launch record for its account address.
 
 **One account-list check remains for C1.** When calling LockLp, exclude the external sale vault
 and, for a USDC sale, the external quote vault. LockLp uses the pool and LP vaults. A launch's
-history cannot determine which other accounts a caller supplies. See the
+history cannot determine which other accounts a caller supplies. The [SDK](web/launch.js),
+website and MCP check the LockLp account list before constructing a transaction. Other clients
+must check this instruction too. Finalize may use the original vaults in the same transaction. See the
 [model and exact theorem names](DESIGN.md#launch-histories).
 
 The source model assumes a valid runtime layout (`Laid`) and Agave's constraints on changes by called

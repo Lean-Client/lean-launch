@@ -654,13 +654,27 @@ private theorem afterTransfer (layout : Laid s pid as ix len progId) (hL : L ∈
       omega
   rw [stored, stored, same capLo (by decide) (by decide), same capHi (by decide) (by decide)]
 
+/-- The CPI and the record update preserve all other program-owned data bytes.
+The receipt account stays 80 bytes, so it cannot become a launch record. -/
+structure CreditFrame (pid : Key) (as : List AccountView) (L R : AccountView)
+    (s t : SvmState) : Prop where
+  receipt : ownerOf s R = pid
+  size : s.readU64 (R + 80) = receiptSize
+  kept : ∀ a ∈ as, KeptX pid s t a (CX L R a)
+
+private theorem transferFrame (layout : Laid s pid as ix len progId) (hL : L ∈ as) (hR : R ∈ as)
+    (ready : Ready pid as s t L R) (kept : KeptOwned pid as t v) :
+    CreditFrame pid as L R s v :=
+  ⟨ready.receipt, ready.size, (contrib_after layout hL hR ready.launch ready.receipt ready.size
+    ready.frame kept).2.2.2.2⟩
+
 /-- The completed SOL handler preserves the cap, the exact receipt update and the
 raised total. The launch receives exactly that many lamports. The transfer theorem
 uses the standard runtime premise for program-owned accounts across a CPI. -/
-theorem creditSol_ok {system : AccountView} (layout : Laid s pid as ix len progId)
+theorem creditSol_frame {system : AccountView} (layout : Laid s pid as ix len progId)
     (runtime : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as)
     (h : creditSol L R C system progId request s = .ok () t) :
-    ∃ amount, Recorded s t L R C progId request minSol amount ∧
+    CreditFrame pid as L R s t ∧ ∃ amount, Recorded s t L R C progId request minSol amount ∧
       lamports t L = lamports s L + amount.toNat := by
   unfold creditSol at h
   obtain ⟨amount, before, rec, h⟩ := bind_ok h
@@ -689,17 +703,24 @@ theorem creditSol_ok {system : AccountView} (layout : Laid s pid as ix len progI
   obtain ⟨ok, rfl⟩ := require_ok h
   have eq : x = y := by simpa using ok
   have beforeEq := ready.frame.read64h layout hL (o := 72) (by decide)
-  refine ⟨amount, afterTransfer layout hL hR prior ready kept, ?_⟩
+  refine ⟨transferFrame layout hL hR ready kept, amount, afterTransfer layout hL hR prior ready kept, ?_⟩
   unfold FairPresale.lamports
   rw [val, eq, sum, beforeEq]
+
+theorem creditSol_ok {system : AccountView} (layout : Laid s pid as ix len progId)
+    (runtime : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as)
+    (h : creditSol L R C system progId request s = .ok () t) :
+    ∃ amount, Recorded s t L R C progId request minSol amount ∧
+      lamports t L = lamports s L + amount.toNat :=
+  (creditSol_frame layout runtime hL hR h).2
 
 /-- The completed USDC helper has the same receipt and cap properties, and the
 quote vault increases by the recorded amount in raw units. Whether the dispatcher
 enables USDC on a particular deployment is a separate question. -/
-theorem creditUsdc_ok {src vault mint token : AccountView} (layout : Laid s pid as ix len progId)
+theorem creditUsdc_frame {src vault mint token : AccountView} (layout : Laid s pid as ix len progId)
     (runtime : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as) (hV : vault ∈ as)
     (h : creditUsdc L R C src vault mint token progId request s = .ok () t) :
-    ∃ amount, Recorded s t L R C progId request minUsdc amount ∧
+    CreditFrame pid as L R s t ∧ ∃ amount, Recorded s t L R C progId request minUsdc amount ∧
       tokenAmount t vault = tokenAmount s vault + amount.toNat := by
   unfold creditUsdc take at h
   dsimp only at h
@@ -768,8 +789,15 @@ theorem creditUsdc_ok {src vault mint token : AccountView} (layout : Laid s pid 
       · simp at bound
         omega
       · exact different eq)
-  refine ⟨amount, afterTransfer layout hL hR prior ready kept, ?_⟩
+  refine ⟨transferFrame layout hL hR ready kept, amount, afterTransfer layout hL hR prior ready kept, ?_⟩
   unfold tokenAmount FairPresale.word
   rw [balance, sum, prev]
+
+theorem creditUsdc_ok {src vault mint token : AccountView} (layout : Laid s pid as ix len progId)
+    (runtime : OwnedKept s.cpiHandler pid as) (hL : L ∈ as) (hR : R ∈ as) (hV : vault ∈ as)
+    (h : creditUsdc L R C src vault mint token progId request s = .ok () t) :
+    ∃ amount, Recorded s t L R C progId request minUsdc amount ∧
+      tokenAmount t vault = tokenAmount s vault + amount.toNat :=
+  (creditUsdc_frame layout runtime hL hR hV h).2
 
 end LeanLaunch.Proofs.Capped

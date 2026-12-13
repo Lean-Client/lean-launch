@@ -1,5 +1,7 @@
 # Deploying Lean Launch
 
+For new Lean AMM v2 Fair Launches, see [creator settings, wallet limits and the current mainnet releases](CREATOR.md). The earlier programs below retain their original terms.
+
 The six [scheduled SOL and USDC programs](SCHEDULED.md#mainnet-releases) have already been deployed and frozen. That guide includes the receipts, fee destinations and verification steps. The deployment instructions below describe earlier releases.
 
 These are the exact steps, devnet first, then mainnet. Every program is deployed **`--final`**: no upgrade

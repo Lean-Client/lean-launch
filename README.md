@@ -1,5 +1,7 @@
 # Lean Launch
 
+**[Create a Fair Launch](https://leanclient.app/presales/new)** with custom pool fees, token permissions and a 2% wallet limit that scales with deposits. Creators can change the percentage, set a fixed amount or turn it off. [Read the current release guide and replay the checks](CREATOR.md).
+
 **Fair Launch supports SOL and USDC.** [Open the planner](https://leanclient.app/presales/new#price) or verify the [native AMM v2 adapters](AMM-V2.md) and [scheduled programs](SCHEDULED.md). Both currencies support a per-wallet limit. Adjust the soft and hard caps before announcing. First-come deposits stop at the hard cap and anyone may finalize from the announced close, if the minimum is met. Opening a pool requires a transaction.
 
 New Lean AMM sales use venue 4 for both currencies and both fill rules. The Launch adapter checks the AMM bytes at settlement. The AMM can be upgraded. Each existing sale keeps its original venue and timing.
@@ -28,6 +30,8 @@ address across instructions, including why CPMM LP completion can succeed only o
 | Follow the design decisions | [v5 design and review history](DESIGN.md) |
 
 ## How a launch works
+
+This section describes the original v5 SOL release. For new native launches, use the [creator release guide](CREATOR.md).
 
 1. **Announce.** The launcher deposits the full token supply and fixes the allocations, caps, window,
    venue, pool fees and liquidity terms. Mainnet gives at least one day's notice. The window must start

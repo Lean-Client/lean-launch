@@ -4,7 +4,8 @@ import test from 'node:test';
 import { createHash } from "node:crypto";
 import { AddressLookupTableProgram, AddressLookupTableAccount, PublicKey, TransactionMessage, VersionedTransaction, SYSVAR_CLOCK_PUBKEY } from '@solana/web3.js';
 import * as L from '../launch.js';
-import { preflightSettlementV2, settlementAccountsV2, announceV2, decodeLaunchV2, settlementV2, V2_AMM, verifyV2 } from '../ammV2.js';
+import { hookKeys } from "../creatorHook.js";
+import { CREATOR_TABLE, creatorAddresses, preflightSettlementV2, settlementAccountsV2, announceV2, decodeLaunchV2, settlementV2, V2_AMM, verifyV2 } from '../ammV2.js';
 
 const k = n => new PublicKey(Buffer.alloc(32, n));
 // Prior rehearsals used distinct SOL-only binaries. The public mainnet
@@ -12,7 +13,7 @@ const k = n => new PublicKey(Buffer.alloc(32, n));
 const devnet = ['lean_launch_amm_v2_devnet','lean_launch_amm_v2_capped_devnet','lean_amm_v2_devnet']
   .every(name=>existsSync(new URL('../../tests/fixtures/'+name+'.so',import.meta.url)));
 const clusters=devnet?['mainnet','devnet']:['mainnet'];
-function snapshot(program, file, frozen) {
+function loaderSnapshot(program, file, frozen) {
   const elf = readFileSync(new URL('../../' + file, import.meta.url));
   const data = Buffer.alloc(45 + elf.length * 2), header = Buffer.alloc(36);
   header.writeUInt32LE(2);
@@ -27,8 +28,8 @@ function snapshot(program, file, frozen) {
 
 function fixtures(cluster = 'mainnet', walletCaps = false, fixedProgram = k(14)) {
   const net = cluster === 'mainnet' ? '' : '_devnet', suffix = walletCaps ? '_capped' : '';
-  const launch = snapshot(fixedProgram, (net ? 'tests/fixtures/' : 'build/') + 'lean_launch_amm_v2' + suffix + net + '.so', !net);
-  const venue = snapshot(V2_AMM[cluster], 'tests/fixtures/lean_amm_v2' + net + '.so', false);
+  const launch = loaderSnapshot(fixedProgram, (net ? 'tests/fixtures/' : 'build/') + 'lean_launch_amm_v2' + suffix + net + '.so', !net);
+  const venue = loaderSnapshot(V2_AMM[cluster], 'tests/fixtures/lean_amm_v2' + net + '.so', false);
   const authority = new PublicKey(net ? 'GS9oLBwqu8FQg6Jcq3EVHYUfXRspguijXy2m8bpYPHq8' : 'FPgQsNzM9kyPYP9bVM5513mDJNbqKGLkAtirSGC9h37F');
   for (const item of [launch, venue]) if (item.programData.data[12]) item.programData.data.set(authority.toBytes(), 13);
   const genesisHash = net ? 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' : '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
@@ -189,9 +190,13 @@ function mintInfo(tp, supply, decimals, authority) {
   if(d.length>82){d[165]=1;d[166]=18;d[168]=64;}
   return a;
 }
-function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,fill=false}={}) {
+function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,creator=false,fill=false}={}) {
   const fixture=fixtures(cluster,capped,fixedProgram), program=fixture.launch.program, net=L.NETS[cluster];
   const release={cluster,program,walletCaps:capped};
+  if (creator) {
+    release.configurableFees=true;
+    fixture.launch=loaderSnapshot(program,'build/lean_launch_creator'+(capped?'_capped':'')+'.so',true);
+  }
   const {args:saleArgs,settle:args}=sale(release);
   const [payer,pool,position,nft,wsol]=addresses;
   Object.assign(args,{payer,pool,position,nft,wsol,tokenProgram:tp,rent,maxRentLamports:12_000_000n});
@@ -231,10 +236,10 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
     put(handover,header);put(pd,code);
   }
   const clock=raw(sysvar,40);clock.data.writeBigUInt64LE(1000n);clock.data.writeBigInt64LE(BigInt(end),32);
-  const refs=L.altAddresses(net), alt=raw(AddressLookupTableProgram.programId,56+refs.length*32);
+  const refs=creator?creatorAddresses():L.altAddresses(net), alt=raw(AddressLookupTableProgram.programId,56+refs.length*32);
   alt.data.writeUInt32LE(1);alt.data.writeBigUInt64LE(2n**64n-1n,4);alt.data.writeBigUInt64LE(22n,12);
   refs.forEach((key,i)=>alt.data.set(key.toBytes(),56+32*i));
-  put(SYSVAR_CLOCK_PUBKEY,clock);put(L.ALTS[cluster],alt);put(launch,account);
+  put(SYSVAR_CLOCK_PUBKEY,clock);put(creator?CREATOR_TABLE:L.ALTS[cluster],alt);put(launch,account);
   if(usdc) {
     put(quoteMint,mintInfo(L.TOKEN,2_000_000_000n,6,k(101)));
     put(quoteVault,token(L.TOKEN,quoteMint,auth,raised));
@@ -246,6 +251,13 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
   put(payer,raw(L.SYSTEM,0,100_000_000));
   put(mint,mintInfo(tp,19_500_000n,6,protocol?auth:null));
   put(vault,token(tp,mint,auth,19_500_000n));
+  if(creator) {
+    data.writeUInt32LE(3_000_000,606);
+    if(capped){
+      data.writeUInt16LE(200,14);
+      data.writeUInt32LE(Number(data.readBigUInt64LE(208)/50n),356);
+    }
+  }
   const requested=settlementAccountsV2(release,args);
   assert.equal(new Set(requested.map(String)).size,requested.length);
   assert([...accounts.keys()].every(key=>requested.some(k=>String(k)===key)));
@@ -695,5 +707,39 @@ test('mainnet wallet verifies the release before Announce and pins both stages t
     assert.equal(next.stage,'finalize');assert.equal(next.journalKey,first.journalKey);
     assert.equal((await journal.load(next.journalKey)).checksum,next.recovery.checksum);
     assert.equal(f.simulations.length,2);
+  }
+});
+
+test('creator settlement uses its pinned table for both transfers, cap modes and quotes', async()=>{
+  for(const capped of [false,true]) for(const usdc of [false,true]) for(const protocol of [false,true]){
+    const f=finalized({capped,usdc,protocol,tp:L.TOKEN_2022,creator:true});
+    const { input, data, mint, put, get }=f;
+    const [hook,list]=hookKeys(k(190),mint);
+    data[465]=1;
+    const mintAcc=get(mint), mintData=Buffer.alloc(234);
+    mintData.set(mintAcc.data.subarray(0,82));
+    mintData[165]=1;
+    mintData.set([14,0,64,0],166);
+    mintData.set(hook.toBytes(),202);
+    mintAcc.data=mintData;
+    input.args.hookHint=hook;
+    const manifest=raw(hook,51);
+    manifest.data.set([105,37,101,197,75,251,102,26,39,0,0,0,1]);
+    manifest.data.set(k(191).toBytes(),17);
+    manifest.data[50]=1;
+    put(list,manifest);
+    put(hook,{...raw(L.LOADER_UPG,36),executable:true});
+    const first=await preflightSettlementV2(input);
+    assert.equal(first.stage,'prepare');
+    assert.equal(first.quote.ammV2Fees.cliff,3_000_000n);
+    input.recovery=first.recovery;
+    f.land();
+    const final=await preflightSettlementV2(input);
+    assert.equal(final.stage,'finalize');
+    assert(final.transaction.serialize().length<=1232);
+    assert.equal(String(final.transaction.message.addressTableLookups[0].accountKey),CREATOR_TABLE);
+    const instruction=final.transaction.message.compiledInstructions.at(-1);
+    assert.equal(instruction.data[2],3);
+    assert.equal(instruction.accountKeyIndexes.length,protocol?35:27);
   }
 });

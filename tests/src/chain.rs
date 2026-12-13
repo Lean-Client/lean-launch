@@ -99,6 +99,7 @@ pub struct Chain {
     /// Compute units of the last transaction sent, and the size of the last v0 one.
     pub last_cu: u64,
     pub last_size: usize,
+    pub creator_table: Option<Vec<Address>>,
     /// The build's cluster: the Lean AMM's id and the SOL fee destinations it pins.
     pub amm: Address,
     pub treasury: Address,
@@ -135,7 +136,7 @@ impl Chain {
         }
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, amm, treasury, buyback };
+        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, creator_table: None, amm, treasury, buyback };
         c.put_alt();
         c.set_time(1_000_000);
         // the fee destinations: (mainnet) the owner's two addresses, funded with 0.001 SOL each (DEPLOY.md), (devnet) a
@@ -221,6 +222,7 @@ impl Chain {
 
     /// The cluster's lookup table's addresses (web/launch.js `altAddresses`, each once), as this chain's build pins them.
     pub fn alt_addresses(&self) -> Vec<Address> {
+        if let Some(a) = &self.creator_table { return a.clone(); }
         let mut v: Vec<Address> = vec![];
         for a in [TOKEN, TOKEN_2022, SYSTEM, ATA, RENT_SYSVAR, NATIVE_MINT, USDC, self.treasury, self.buyback, TREASURY_USDC,
             BUYBACK_USDC, self.amm, CPMM, CPMM_CONFIG, CPMM_AUTH, CPMM_FEE, DAMM, DAMM_AUTH, DAMM_EVENT, LOCK, LOCK_AUTH, MPL] { if !v.contains(&a) { v.push(a) } }
@@ -235,7 +237,7 @@ impl Chain {
     /// The frozen lookup table (no authority), as the address-lookup-table program lays it out: a 56-byte header
     /// (type 1, deactivation slot u64::MAX, last extended slot 0 with every address already active, no authority)
     /// and the addresses.
-    fn put_alt(&mut self) {
+    pub fn put_alt(&mut self) {
         let addrs = self.alt_addresses();
         let mut d = vec![0u8; 56];
         d[0] = 1;

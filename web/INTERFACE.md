@@ -51,13 +51,73 @@ of existing positions. Refunds after a missed deadline use the launch program in
    sale-token ATA. Finalize creates the remaining pool and protocol ATAs, opens the pool and delivers
    the position NFT. A competing settlement or failure to finalize can strand preparation rent.
 
-Both messages use the frozen v5 lookup table. Finalize sends `[4, poolAuthorityBump]`. Slots 0–12
+The original native release uses the frozen v5 lookup table. Finalize sends `[4, poolAuthorityBump]`. Slots 0–12
 follow the common layout below. Slots 13–23 are pool (S, W), AMM authority, token vault (W), quote
 vault (W), position (S, W), NFT mint (W), launch authority NFT account (W), recipient, recipient NFT
 account (W), AMM ProgramData and Clock. A pinned protocol adds slots 24–28 as below. The record stores
 the pool at 320 and NFT mint at 712. On SOL the position starts at 80. USDC retains the sale quote
 vault at 80 for claims and uses 676 for the position. `decodeLaunchV2` checks the owner against the
 pin and sets the scheduled flag. See the [offline client tests](test/ammV2.mjs) for both quote modes.
+
+### Creator settings for venue 4
+
+The original frozen adapters always open pools at a **1% total swap fee**, including the protocol
+share. The launch fee is separate and remains 5% of the accepted quote funds. For configurable
+settings, pin a creator program and pass `configurableFees: true` to the verifier together with
+the cluster, program and wallet-cap variant. The verifier checks a different binary for each
+variant. A source build alone does not establish a live deployment. Keep the original release
+pins available to read and settle earlier sales.
+
+This example starts at 0.6% and reduces the fee by 0.05 percentage points per hour to 0.3%.
+It uses the capped creator build and a 2% wallet limit.
+
+```js
+import { validateV2Fees } from './ammV2Fees.js';
+import { verifyVenue4Release } from './venue4Client.js';
+import { announceV2 } from './ammV2.js';
+
+const pin = await verifyVenue4Release(connection, {
+  cluster: 'mainnet', program: creatorCappedProgram, walletCaps: true, configurableFees: true
+});
+const ammV2Fees = validateV2Fees({
+  cliff: 6_000_000n, schedule: 1, byTime: true,
+  periods: 6n, frequency: 3_600n, reduction: 500_000n
+});
+const ix = announceV2(pin, {
+  ...sale, venue: 4, walletCap: 0n, walletCapBps: 200,
+  terms: { fill: 0, lpLock: 0, lpDest: recipient, ammV2Fees }
+});
+```
+
+- **Fees.** `cliff` is the total starting rate in parts per billion, from 500,000 to 890,000,000.
+  Use schedule 0 for fixed, 1 for linear or 2 for exponential. Exponential reduction uses basis
+  points of the remaining rate. The ending base fee must be at least 0.05%. Optional `dynamic`
+  adds a volatility charge and caps the combined rate at 89%. `mode` 0 collects on output,
+  1 collects in quote, and 2 reinvests `compound` basis points of the LP share in quote.
+  See [validator and rate helpers](ammV2Fees.js) for every field and [wire tests](test/ammV2Fees.mjs)
+  for byte offsets. Announce stores the policy around the LP recipient in slices 198–239 and 272–303.
+- **Curve.** `activationDelay` runs from settlement in slots, or in seconds with `byTime: true`.
+  Opening spot in base units is `(poolQuote + virtualB) / (netPoolTokens + virtualA)`.
+  Virtual reserves can move spot away from the sale price. An adjustable pool has one position.
+  Its holder can reprice the pool when all liquidity is unlocked.
+- **Wallet limit.** Uncapped Announce is 304 bytes. A fixed `walletCap` appends a u64. A percentage
+  appends zero u64 and `walletCapBps` u16 (1–10,000). The latter limits cumulative deposits to
+  `floor(max(soft, raisedBefore) × walletCapBps / 10000)`. Use `effectiveMinimum` and `contribution`
+  for the opening floor, hard-cap clipping and exact remaining allowance. A wallet limit
+  does not limit how many wallets one person may use.
+- **Custom token.** With `customToken: true`, inspect all authorities and extensions. `mintMode`
+  0 requires revoked mint authority, 1 hands it to the pinned protocol at settlement and 2 retains an
+  existing external authority. In mode 1, reclaiming tokens leaves mint authority at the launch PDA.
+  Transfer the gross supply and allocate its spendable balance using [netAmount](creatorToken.js)
+  at the current epoch. Subsequent transfers can incur further tax. Freeze, delegate and hook
+  authorities can affect balances or prevent settlement and claims.
+- **Transactions.** Resolve each hook from the current mint and its extra-account manifest with
+  [creatorHook.js](creatorHook.js). Each transfer allows up to eight extra accounts including the
+  hook program and validation list. Finalize with extras appends a byte counting pool extras.
+  Append the pool accounts before any protocol extras. For a creator release, verify the frozen
+  `CREATOR_TABLE` against all 14 entries of `creatorAddresses()` in order. Verify both transactions
+  fit the 1,232-byte limit and simulate before signing. Some hooks require unsupported seeds
+  or more transaction space.
 
 ## 1. Programs and builds
 
@@ -130,6 +190,7 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 11 | 1 | state | 1 ANNOUNCED, 2 FINALIZED, 3 RECLAIMED |
 | 12 | 1 | token decimals | |
 | 13 | 1 | quote decimals | 9 (SOL) or the USDC mint's (6) |
+| 14 | 2 | walletCapBps | Creator percentage limit, zero otherwise |
 | 16 | 32 | mint | the launched token |
 | 48 | 32 | vault | the authority's token account holding the supply |
 | 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Position address on finalized venue 4 SOL launches. Zero on other SOL launches |
@@ -157,10 +218,11 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 352 | 6 × 16 | allocation table | Entry i starts at 352 + 16i with kind u8 at +0 (0 empty, 1 presale, 2 pool, 3 team, 4 protocol) and amount u64 at +8 |
 | 448 | 8 | poolBps | the pool's share of `used`, basis points (9500 without a protocol) |
 | 456 | 8 | t_protocol | tokens for the protocol (kind 4) |
-| 464 | 1 | mintMode | 0 for revoked, 1 for mint authority transferred to the protocol at Finalize |
-| 465 | 1 | reserved | zero in v5. LP terms start at 600 |
+| 464 | 1 | mintMode | 0 revoked, 1 transferred to the protocol at Finalize, 2 retained on custom creator sales |
+| 465 | 1 | customToken | 1 for creator token controls, zero otherwise |
 | 466 | 1 | seedLen | ≤ 32 |
 | 467 | 1 | destBump | |
+| 468 | 4 | activationDelay | Creator release only. Virtual A uses u32 words at 388 and 404, virtual B at 420 and 436, low word first |
 | 472 | 32 | protocol program | zero if absent |
 | 504 | 32 | protocol ELF sha256 | of the program data after its 45-byte header (upgradeable loader) |
 | 536 | 32 | protocol destination | computed at Announce |
@@ -228,8 +290,8 @@ or 1 USDC (1,000,000 base units). When `fill = 1`, the final transfer can be sma
 | 18 | 8 | soft cap (> 0) |
 | 26 | 8 | hard cap (≥ soft) |
 | 34 | 8 | poolBps (1 to 9500, exactly 9500 without a protocol) |
-| 42 | 1 | mintMode (0 or, with a protocol, 1) |
-| 43 | 1 | reserved, must be zero |
+| 42 | 1 | mintMode (0, 1 with a protocol, or 2 on custom creator sales) |
+| 43 | 1 | customToken (creator only, zero otherwise) |
 | 44 | 1 | seedLen (≤ 32) |
 | 45 | 1 | destBump |
 | 46 | 6 × 9 | allocation table. Entry i at 46 + 9i contains kind u8 then amount u64. Empty entries use kind 0, amount 0 |
@@ -240,7 +302,10 @@ or 1 USDC (1,000,000 base units). When `fill = 1`, the final transfer can be sma
 
 #### Pool and liquidity terms
 
-Use `encodeTerms` and `decodeTerms` for the same 108 bytes in both records. Validate with
+For [creator sales](#creator-settings-for-venue-4) use `decodeTerms(instructionTerms, 4)` on
+Announce and `decodeLaunchV2` on the full launch record. It reconstructs the retained curve
+settings after settlement. The following table describes the older releases.
+Use `encodeTerms` and `decodeTerms` for the same 108 bytes in those records. Validate with
 `checkPoolTerms(venue, terms)` in addition to `checkTerms`. The on-chain checks remain authoritative.
 
 | Announce offset | Launch offset | Bytes | Field | Meaning |
@@ -273,6 +338,9 @@ fields must then be positive. When the dynamic fee is off, clear the fields from
 at most 16,777,215.
 
 #### Allocation and mint checks
+
+These rules cover standard tokens. For creator sales with custom controls apply the
+[custom token rules](#creator-settings-for-venue-4) above and use net deposits as allocation supply.
 
 The table must sum to the whole supply. The minima are 10⁶ base units for buyers and 10⁴ for the pool.
 Team tokens are capped at `⌊supply / 10⌋`. The pool receives `⌊t_presale × poolBps / 10000⌋` tokens.

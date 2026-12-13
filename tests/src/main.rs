@@ -87,7 +87,7 @@ pub fn params(c: &Chain, soft: u64, hard: u64, tp: u64, tteam: u64) -> Params {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tok { Spl, T22Meta, T22Fee, MintAuth, Freeze }
+pub enum Tok { Spl, T22Meta, T22Fee, T22Hook(Address), MintAuth, Freeze }
 thread_local! {
     /// The token kind `launch` makes (the venue flows run once more with a Token-2022 token with metadata).
     pub static TOK: std::cell::Cell<Tok> = const { std::cell::Cell::new(Tok::Spl) };
@@ -150,7 +150,7 @@ impl Launch {
     pub fn qmint(&self) -> Address { if self.quote == 0 { NATIVE_MINT } else { USDC } }
 }
 
-/// A mint of `kind` with the whole `supply` in the launcher's account and (but for `MintAuth`, `Freeze`) no
+/// A mint of `kind` with the whole `supply` in the launcher's account and (but for `MintAuth`, `Freeze`, `T22Hook`) no
 /// authority left.
 pub fn make_token(c: &mut Chain, kind: Tok, dec: u8, supply: u64) -> (Address, Address, Keypair, Address) {
     make_token_to(c, kind, dec, supply, None)
@@ -162,16 +162,24 @@ pub fn make_token_to(c: &mut Chain, kind: Tok, dec: u8, supply: u64, to: Option<
     let (prog, len, mut ixs) = match kind {
         Tok::T22Meta => (TOKEN_2022, 166 + 4 + 64, vec![Instruction { program_id: TOKEN_2022, accounts: vec![w(mint)],
             data: [vec![39u8, 0], pk.as_ref().to_vec(), mint.as_ref().to_vec()].concat() }]),
-        Tok::T22Fee => {
+        Tok::T22Fee | Tok::T22Hook(_) => {
             let fee = [vec![26u8, 0, 1], pk.as_ref().to_vec(), vec![1], pk.as_ref().to_vec(), 100u16.to_le_bytes().to_vec(), 1_000u64.to_le_bytes().to_vec()].concat();
-            (TOKEN_2022, 166 + 4 + 108, vec![Instruction { program_id: TOKEN_2022, accounts: vec![w(mint)], data: fee }])
+            let init = |data| Instruction { program_id: TOKEN_2022, accounts: vec![w(mint)], data };
+            if let Tok::T22Hook(hook) = kind {
+                let pointer = [vec![39, 0], vec![0; 32], mint.as_ref().to_vec()].concat();
+                let delegate = [vec![35], pk.as_ref().to_vec()].concat();
+                let transfer_hook = [vec![36, 0], pk.as_ref().to_vec(), hook.as_ref().to_vec()].concat();
+                (TOKEN_2022, 166 + 68 + 36 + 68 + 112, vec![init(pointer), init(delegate), init(transfer_hook), init(fee)])
+            } else {
+                (TOKEN_2022, 166 + 4 + 108, vec![init(fee)])
+            }
         }
         _ => (TOKEN, 82, vec![]),
     };
     c.svm.set_account(mint, Account { lamports: SOL, data: vec![0; len], owner: prog, ..Default::default() }).unwrap();
     let mut d = vec![20u8, dec];
     d.extend_from_slice(pk.as_ref());
-    if kind == Tok::Freeze { d.push(1); d.extend_from_slice(pk.as_ref()); } else { d.push(0); }
+    if matches!(kind, Tok::Freeze | Tok::T22Hook(_)) { d.push(1); d.extend_from_slice(pk.as_ref()); } else { d.push(0); }
     ixs.push(Instruction { program_id: prog, accounts: vec![w(mint)], data: d });
     c.send(&ixs, &[]).expect("the mint is not made");
     let launcher = c.wallet();
@@ -180,7 +188,7 @@ pub fn make_token_to(c: &mut Chain, kind: Tok, dec: u8, supply: u64, to: Option<
     if let Some(t) = to {
         let ix = Instruction { program_id: prog, accounts: vec![w(mint), rs(pk)], data: [vec![6, 0, 1], t.as_ref().to_vec()].concat() };
         c.send(&[ix], &[]).expect("the mint authority is not handed over");
-    } else if kind != Tok::MintAuth {
+    } else if !matches!(kind, Tok::MintAuth | Tok::T22Hook(_)) {
         let ix = Instruction { program_id: prog, accounts: vec![w(mint), rs(pk)], data: vec![6, 0, 0] };
         c.send(&[ix], &[]).expect("the mint authority is not revoked");
     }
@@ -248,7 +256,9 @@ pub struct Contrib { pub kp: Keypair, pub receipt: Keypair, pub usdc: Address, p
 pub fn contributor(c: &mut Chain, l: &Launch) -> Contrib {
     let kp = c.wallet();
     let usdc = if l.quote == 1 { let a = c.token_account(&USDC, &kp.pubkey()); c.mint_to(&USDC, &a, 1_000_000_000_000); a } else { Address::default() };
-    let tok = c.token_account(&l.mint, &kp.pubkey());
+    let tok = if l.tprog == TOKEN_2022 && c.data(&l.mint).len() >= 278 {
+        c.ata(&l.mint, &kp.pubkey())
+    } else { c.token_account(&l.mint, &kp.pubkey()) };
     Contrib { kp, receipt: Keypair::new(), usdc, tok, opened: false }
 }
 pub fn contribute_ix(c: &Chain, l: &Launch, u: &Contrib, amount: u64) -> Instruction {

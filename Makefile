@@ -208,3 +208,43 @@ amm-v2-test: check-amm-v2-built
 .PHONY: amm-v2-proofs
 amm-v2-proofs:
 	scripts/check-amm-v2-proofs.sh
+
+# Separate candidates, never used to rebuild a frozen release.
+CREATOR = $(addprefix build/lean_launch_,$(addsuffix .so,creator creator_capped creator_capped_devnet creator_devnet))
+entry_creator = entrypoint
+entry_creator_capped = entrypointCapped
+entry_creator_devnet = entrypointDevnet
+entry_creator_capped_devnet = entrypointCappedDevnet
+
+creator: $(CREATOR)
+$(CREATOR): build/lean_launch_%.so: LeanLaunch/Creator.lean LeanLaunch/CreatorCap.lean LeanLaunch/CreatorToken.lean LeanLaunch/CreatorPool.lean LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Creator
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Creator LeanLaunch.Creator.$(entry_$*) -o $@ > /dev/null
+
+check-creator-built: $(CREATOR)
+	sha256sum $(CREATOR) | cmp - build/CREATOR-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Creator
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(CREATOR); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$v"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Creator LeanLaunch.Creator.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+# Offline. Prepare the fixtures described in CREATOR.md first.
+.PHONY: creator check-creator-built creator-test
+creator-test: check-creator-built creator-proofs tests/fixtures/test_hook.so
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml creator_ -- --ignored --test-threads=1
+	node --test web/test/ammV2.mjs web/test/ammV2Fees.mjs web/test/venue4Position.mjs web/test/creatorHook.mjs
+	node scripts/check-creator-announce.mjs --offline
+
+.PHONY: creator-proofs
+creator-proofs:
+	sh scripts/check-creator-proofs.sh
+
+tests/fixtures/test_hook.so: LeanLaunch/TestHook.lean lakefile.toml lean-toolchain
+	mkdir -p tests/fixtures
+	$(RUN) $(LAKE) build LeanLaunch.TestHook
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.TestHook LeanLaunch.TestHook.entrypoint -o $@ > /dev/null

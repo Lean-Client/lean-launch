@@ -1,6 +1,8 @@
 # Lean Launch design
 
-For new Lean AMM sales, see the [native AMM v2 integration](AMM-V2.md). Both wallet modes and both currencies wait for the announced close. For the six earlier scheduled releases, see [scheduled settlement](SCHEDULED.md). The schedule check precedes the original venue handler. Filling the hard cap ends deposits and preserves the recorded close as the earliest possible pool opening. The original v5 design below retains its earlier timing.
+For new Lean AMM v2 Fair Launches, see [creator settings, wallet limits and the current mainnet releases](CREATOR.md). The earlier programs below retain their original terms.
+
+For the original native Lean AMM sales, see the [native AMM v2 integration](AMM-V2.md). Both wallet modes and both currencies wait for the announced close. For the six earlier scheduled releases, see [scheduled settlement](SCHEDULED.md). The schedule check precedes the original venue handler. Filling the hard cap ends deposits and preserves the recorded close as the earliest possible pool opening. The original v5 design below retains its earlier timing.
 
 [Read the launch guide](README.md) · [Integrate v5](web/INTERFACE.md) · [Verify a build](README.md#replay-v5) · [Review the tests](tests/src/v5.rs)
 

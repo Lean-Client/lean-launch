@@ -1,5 +1,7 @@
 # Fair Launch on Lean AMM v2
 
+For new Lean AMM v2 Fair Launches, see [creator settings, wallet limits and the current mainnet releases](CREATOR.md). The earlier programs below retain their original terms.
+
 A successful Fair Launch on venue 4 opens a two-sided constant-product pool. The pool receives actual sale tokens and either wrapped SOL or mainnet USDC. A direct single-sided pool launch is a separate flow. An existing sale always uses the program that owns its record. Venue 1 continues to target the original frozen AMM.
 
 ## Verify the release

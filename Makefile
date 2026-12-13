@@ -150,3 +150,26 @@ check-capped-built: $(CAPPED_MAIN) $(CAPPED_DEV)
 	done
 
 .PHONY: capped capped-mainnet capped-devnet capped-test capped-proofs check-capped-built
+
+# Scheduled sale variants. The two original release manifests remain unchanged.
+SCHEDULED = $(foreach v,amm cpmm damm,build/lean_launch_$(v)_scheduled.so build/lean_launch_$(v)_scheduled_capped.so)
+.PHONY: scheduled check-scheduled scheduled-test scheduled-proofs
+scheduled: $(SCHEDULED)
+entry_amm_scheduled = entrypointAmm
+entry_cpmm_scheduled = entrypointCpmm
+entry_damm_scheduled = entrypointDamm
+entry_amm_scheduled_capped = entrypointAmmCapped
+entry_cpmm_scheduled_capped = entrypointCpmmCapped
+entry_damm_scheduled_capped = entrypointDammCapped
+$(SCHEDULED): build/lean_launch_%.so: LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean
+	$(RUN) $(LAKE) --no-cache build +LeanLaunch.Scheduled:olean
+	@mkdir -p build
+	$(RUN) $(LAKE) --no-cache exe lean-svm build LeanLaunch.Scheduled LeanLaunch.Scheduled.$(entry_$*) -o $@ > /dev/null
+check-scheduled:
+	$(MAKE) -B -j1 scheduled
+	sha256sum -c build/SCHEDULED-SHA256SUMS
+	node scripts/check-scheduled-fees.mjs
+scheduled-test: scheduled
+	$(RUN) cargo test --offline --locked --release --manifest-path tests/Cargo.toml --features scheduled -j1 wallet_cap::scheduled:: -- --test-threads=1
+scheduled-proofs:
+	sh scripts/check-scheduled-proofs.sh

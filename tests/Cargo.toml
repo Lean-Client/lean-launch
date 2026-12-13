@@ -19,3 +19,6 @@ solana-message = "4"
 solana-signer = "3"
 solana-transaction = "4"
 sha2 = "=0.10.9"
+
+[features]
+scheduled = []

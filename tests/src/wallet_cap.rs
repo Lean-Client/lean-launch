@@ -667,3 +667,7 @@ mod profiles {
         check(Venue::Damm, "damm");
     }
 }
+
+#[cfg(feature = "scheduled")]
+#[path = "scheduled.rs"]
+mod scheduled;

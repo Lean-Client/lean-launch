@@ -30,8 +30,14 @@ pub const BUYBACK: Address = address!("5PHS2HPbzMHQ5PVWMJMdABqhUNoZdKvLjqDfybHdy
 /// What DEPLOY.md has the owner put in each fee address before the first Finalize.
 pub const PREFUND: u64 = 1_000_000;
 /// The test builds' USDC fee accounts (the mainnet builds take no USDC launch).
+#[cfg(not(feature = "scheduled"))]
 pub const TREASURY_USDC: Address = address!("zxAevPvzFQNvoCX6cDjKdw13fF28qMBmZo2hE7RLh6k");
+#[cfg(feature = "scheduled")]
+pub const TREASURY_USDC: Address = address!("9Ecn1ZEfi8gQwNu4EcejbDPf2dehVBNyxseyAGQP4oXg");
+#[cfg(not(feature = "scheduled"))]
 pub const BUYBACK_USDC: Address = address!("APP64wD4AWRcSwKfCg8NCcYz8QzbDMhXBkrsMybZ6GSf");
+#[cfg(feature = "scheduled")]
+pub const BUYBACK_USDC: Address = address!("7RNhaaRvWL4FwLAkvh5nhPzwBAdEFUUrfvo5u73G3bLv");
 /// The devnet builds' USDC (only the notice test uses a devnet build).
 pub const LOADER_UPG: Address = address!("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const USDC_DEV: Address = address!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
@@ -138,8 +144,11 @@ impl Chain {
         let fz = c.freezer.pubkey();
         c.put_mint(&USDC, &TOKEN, 6, Some(&c.payer.pubkey().clone()), Some(&fz), 0);
         c.put_mint(&USDC_DEV, &TOKEN, 6, Some(&c.payer.pubkey().clone()), Some(&fz), 0);
+        #[cfg(not(feature = "scheduled"))]
         let tadmin = Address::new_unique();
         for k in [TREASURY_USDC, BUYBACK_USDC] {
+            #[cfg(feature = "scheduled")]
+            let tadmin = if k == TREASURY_USDC { TREASURY } else { BUYBACK };
             c.svm.set_account(k, Account { lamports: rent(165), data: pack_token(&USDC, &tadmin, 0, None), owner: TOKEN, ..Default::default() }).unwrap();
         }
         // Raydium CPMM's config index 0 (0.25%, a pool fee of 0.15 SOL) and its pool-fee receiver (a wSOL account)

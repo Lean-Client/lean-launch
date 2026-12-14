@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// Run on the reviewer's machine. No MCP response, mint name or on-chain
+// string can choose a shell command, git revision, file name or build target.
+import {createHash} from "node:crypto";
+import {execFileSync, spawnSync} from "node:child_process";
+import {mkdtempSync, readFileSync, rmSync, symlinkSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+const {PublicKey}=createRequire(new URL("../web/package.json",import.meta.url))("@solana/web3.js");
+import * as L from "../web/launch.js";
+import {verifyV2, V2_AMM, V2_GENESIS} from "../web/ammV2.js";
+
+const root=fileURLToPath(new URL("../",import.meta.url));
+const pins=JSON.parse(readFileSync(new URL("fair-launch-releases.json",import.meta.url),"utf8"));
+const clock="SysvarC1ock11111111111111111111111111111111";
+const sha=data=>createHash("sha256").update(data).digest("hex");
+const requireThat=x=>{ if (!x) throw Error("Invalid release or chain evidence"); };
+const canonical=s=>typeof s==="string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s) && String(new PublicKey(s))===s;
+
+export function releaseFor(program) {
+  for(const [family,p] of Object.entries(pins)) {
+    if(Object.hasOwn(p.programs,program)) {
+      const {programs,...terms}=p;
+      const r={family,program,...terms,...programs[program]};
+      return {...r,proofs:family==="creator" && !r.capped ? [] : r.proofs};
+    }
+  }
+  throw Error("Unrecognized release");
+}
+
+async function rpc(method,params) {
+  const url=process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+  requireThat(new URL(url).protocol==="https:");
+  const response=await fetch(url,{method:"POST",redirect:"error",signal:AbortSignal.timeout(30000),
+    headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+  requireThat(response.ok);
+  const body=await response.json();
+  requireThat(body.id===1 && !body.error);
+  return body.result;
+}
+
+// Discover the program, then bind the sale and executable to one finalized bank.
+export async function inspect(address,query=rpc) {
+  requireThat(canonical(address));
+  const opts={commitment:"finalized",encoding:"base64"};
+  const [genesisHash,first]=await Promise.all([query("getGenesisHash",[]),query("getAccountInfo",[address,opts])]);
+  requireThat(genesisHash===V2_GENESIS.mainnet && Number.isSafeInteger(first.context.slot));
+  const program=first.value.owner, release=releaseFor(program), amm=V2_AMM.mainnet;
+  const keys=[clock,address,program,String(L.programData(program))];
+  if(release.venue===4) keys.push(amm,String(L.programData(amm)));
+  const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot:first.context.slot}]);
+  const slot=context.slot;
+  requireThat(Number.isSafeInteger(slot) && slot>=first.context.slot && keys.length===value.length);
+  const [ck,sale,executable,programData,venueExe,venueData]=value.map(a=>{
+    requireThat(a.data[1]==="base64");
+    return {...a,data:Buffer.from(a.data[0],"base64")};
+  });
+  requireThat(ck.owner==="Sysvar1111111111111111111111111111111111111" && ck.data.length===40 &&
+    Number(ck.data.readBigUInt64LE(0))===slot && Math.abs(Number(ck.data.readBigInt64LE(32))-Date.now()/1000)<100);
+  requireThat(!sale.executable && sale.owner===program);
+  const l=L.decodeLaunch(sale.data,address);
+  requireThat(l && l.venue===release.venue && !!l.walletCap===release.capped);
+  if(l.venue===4) L.checkV2Sale(l,release.family==="creator");
+  const p=executable.data,d=programData.data;
+  requireThat(executable.executable && !programData.executable && executable.owner===String(L.LOADER_UPG) &&
+    programData.owner===String(L.LOADER_UPG) && p.length===36 && p.readUInt32LE()===2 &&
+    p.subarray(4).equals(L.programData(program).toBuffer()) && d.readUInt32LE()===3 && d[12]===0 &&
+    d.readBigUInt64LE(4)>0n && d.readBigUInt64LE(4)<BigInt(slot));
+  const bytes=d.subarray(45,45+release.size);
+  requireThat(bytes.length===release.size && sha(bytes)===release.sha256 && !d.subarray(45+release.size).some(Boolean));
+  let settlement=null;
+  if(l.venue===4){
+    const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
+      configurableFees:release.family==="creator",launch:{program,executable,programData},
+      venue:{program:amm,executable:venueExe,programData:venueData}});
+    settlement={program:amm,frozen:pin.venueFrozen,pinned_build:true};
+  }
+  return {release,bytes,observation:{address,mint:String(l.mint),program,slot,sale_sha256:sha(sale.data),
+    frozen:true,build_sha256:release.sha256,settlement}};
+}
+
+// Keep credentials and inherited Make overrides out of all build subprocesses.
+// Use a private checkout so pre-existing .olean files cannot satisfy the replay.
+function buildEnv(){
+  const env={LEAN_NUM_THREADS:"4",CARGO_BUILD_JOBS:"1"};
+  for (const name of ["PATH","HOME","LANG","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","ELAN_HOME","TMPDIR"])
+    if(process.env[name]) env[name]=process.env[name];
+  return env;
+}
+const git=(cwd,...args)=>execFileSync("git",["-C",cwd,...args],
+  {encoding:"utf8",env:buildEnv(),stdio:["ignore","pipe","ignore"]}).trim();
+// The historical v5 make target prints the axiom inventory. Check the
+// transitive axiom set as a Lean command too, so an extra axiom fails replay.
+export function auditV5(cwd,source) {
+  const names=[...source.matchAll(/^#print axioms ([A-Za-z0-9_.]+)$/gm)].map(m=>m[1]);
+  requireThat(names.length===66);
+  const code=[
+    "import Lean.Util.CollectAxioms",
+    "import LeanLaunch",
+    "open Lean LeanLaunch LeanLaunch.Proofs FairPresale",
+    "run_cmd do",
+    "  let names : Array Name := #["+names.map(n=>"``"+n).join(", ")+"]",
+    "  for n in names do",
+    "    for ax in ← collectAxioms n do",
+    "      unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do",
+    '        throwError "Unexpected axiom {ax} in {n}"',
+    '  logInfo m!"Checked {names.size} v5 references with standard axioms only."',
+    ""
+  ].join("\n");
+  const result=spawnSync("scripts/run.sh",["lake","--no-cache","env","lean","--stdin"],
+    {cwd,env:buildEnv(),input:code,stdio:["pipe",2,2]});
+  requireThat(result.status===0 && !result.signal && !result.error);
+}
+export function make(cwd,targets) {
+  const result=spawnSync("make",["-j1",...targets],{cwd,env:buildEnv(),stdio:["ignore",2,2]});
+  requireThat(result.status===0 && !result.signal && !result.error);
+  if(targets.includes("proofs"))auditV5(cwd,readFileSync(join(cwd,"scripts/Axioms.lean"),"utf8"));
+}
+
+export function compareBuild(dir,release,bytes) {
+  const entries=readFileSync(join(dir,release.manifest),"utf8").trim().split(/\r?\n/);
+  requireThat(entries.some(line=>line.trim().split(/\s+/).join(" ")===release.sha256+" "+release.file));
+  const local=readFileSync(join(dir,release.file));
+  requireThat(local.length===release.size && sha(local)===release.sha256 && local.equals(bytes));
+}
+
+export async function replay(address,{checkOnly=false,program,mint}={},read=inspect,run=make) {
+  const {release:r,bytes,observation:before}=await read(address);
+  requireThat((!program || program===r.program) && (!mint || mint===before.mint));
+  const report={family:r.family,revision:r.revision,release_file:r.file,initial:before,
+    rebuild:"not_run",source_proofs:r.proofs.length?"not_run":"not_applicable",
+    scope:"Release-specific source results under assumptions. Review the separate token, custody and settlement risks again before signing."};
+  if(checkOnly) return report;
+  const dir=mkdtempSync(join(tmpdir(),"lean-replay-"));
+  try {
+    git(root,"clone","--local","--no-checkout",root,dir);
+    git(dir,"checkout","--detach",r.revision);
+    requireThat(git(dir,"rev-parse","HEAD")===r.revision && !git(dir,"status","--porcelain"));
+    if(r.family==="scheduled") symlinkSync(join(root,"web/node_modules"),join(dir,"web/node_modules"),"dir");
+    run(dir,[r.build]);
+    compareBuild(dir,r,bytes);
+    report.rebuild="matched";
+    if(r.proofs.length) {
+      run(dir,r.proofs);
+      report.source_proofs="completed";
+      report.targets=r.proofs;
+    }
+    const after=await read(address);
+    requireThat(after.observation.slot>=before.slot && after.release.program===r.program &&
+      after.observation.mint===before.mint && after.bytes.equals(bytes));
+    return {...report,latest:after.observation,sale_account_changed:after.observation.sale_sha256!==before.sale_sha256};
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+}
+
+if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  try {
+    const args=process.argv.slice(2);
+    const checkOnly=args[0]==="--check-only";
+    if(checkOnly) args.shift();
+    requireThat((args.length===1 || args.length===3) && args.every(canonical));
+    const [address,program,mint]=args;
+    console.log(JSON.stringify(await replay(address,{checkOnly,program,mint}),null,2));
+  } catch {
+    console.error("Replay incomplete. Check the mainnet sale address, expected program and mint, finalized RPC, pinned source checkout and toolchain. Do not rely on an incomplete run.");
+    process.exitCode=1;
+  }
+}

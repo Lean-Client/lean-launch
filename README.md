@@ -53,6 +53,8 @@ gets one tenth of the presale tokens and 2 SOL back, subject to rounding.
 
 ## What to check
 
+For one mainnet sale, ask Lean MCP to run `review_fair_launch`. [Reproduce the build and the applicable Lean proofs locally](REVIEW.md) using only public addresses.
+
 Check the launch address, mint and venue against the [program IDs](web/INTERFACE.md#1-programs-and-builds).
 Read the allocation table, pool share and liquidity destination before contributing.
 

@@ -1,0 +1,165 @@
+{
+  "v5": {
+    "revision": "5728a7aa479b0895e82adfc83d286be288858d75",
+    "manifest": "build/SHA256SUMS",
+    "build": "check-built",
+    "proofs": [
+      "proofs"
+    ],
+    "programs": {
+      "FgaGBnR2mw3Yjqifmb78JXBpDXHH2FkxbCxutHBdx44N": {
+        "venue": 1,
+        "capped": false,
+        "size": 61504,
+        "sha256": "9b2d5ff0a40747543fd9380296e3cb45cded508f801785404eb10b2d1b8d17c0",
+        "file": "build/lean_launch_amm.so"
+      },
+      "Hg6wmthzWZcsZAK2iq4kRSxYxVKLpyCgQGsfhbd3XLgd": {
+        "venue": 2,
+        "capped": false,
+        "size": 66944,
+        "sha256": "be58b16362b15034f0a4074f912dc78ea515f6b10da5941ce5bcb5a7f761f4cd",
+        "file": "build/lean_launch_cpmm.so"
+      },
+      "C6ajA8V37cYSuDwxaiegExSAZ5CZNghs2ToXQwDLYFsj": {
+        "venue": 3,
+        "capped": false,
+        "size": 64224,
+        "sha256": "e3b35b3a75470bad4724b370adc174881e33608768071b57c24c6e1085ef3028",
+        "file": "build/lean_launch_damm.so"
+      }
+    }
+  },
+  "wallet_caps": {
+    "revision": "3c52029cf1d559b90bc4f4bd186dff4fc678d1c4",
+    "manifest": "build/CAPPED-SHA256SUMS",
+    "build": "check-capped-built",
+    "proofs": [
+      "capped-proofs"
+    ],
+    "programs": {
+      "3dpY9YvXzBcJSJyd5WVVZTuGb62JAx8jrzeEXh5gjzsx": {
+        "venue": 1,
+        "capped": true,
+        "size": 60400,
+        "sha256": "4500ff8db0573a0e400fae2961ec4a8f567feaf654e575e2c5ec48ee94200f8d",
+        "file": "build/lean_launch_amm_capped.so"
+      },
+      "8tuBuzJUJmZJoio3ABmb72hK3BqtiVwoVkZbaADjWQZk": {
+        "venue": 2,
+        "capped": true,
+        "size": 65832,
+        "sha256": "64651b932f30a23f2447896231bee2390c4799eb3d0ba567e6789e09cbae1ce7",
+        "file": "build/lean_launch_cpmm_capped.so"
+      },
+      "DgQE5a31dfH57LTQhQQqRSfbTtoeCdmGPw3cWPXBiQL7": {
+        "venue": 3,
+        "capped": true,
+        "size": 63120,
+        "sha256": "16b0e03636eb113a8cf503b1703a6be7e1db602994b1401fef5f64ba158bfe38",
+        "file": "build/lean_launch_damm_capped.so"
+      }
+    }
+  },
+  "scheduled": {
+    "revision": "6f8f0a182a1b03d8c583072de223c29ae28e1874",
+    "manifest": "build/SCHEDULED-SHA256SUMS",
+    "build": "check-scheduled",
+    "proofs": [
+      "scheduled-proofs"
+    ],
+    "programs": {
+      "AAkKydMUJ2yYQ2dp2Tog4rjFzFVUokvDeZCBgZC2XHBM": {
+        "venue": 1,
+        "capped": false,
+        "size": 68184,
+        "sha256": "6a4b47d2820abeea3ad229e418f13f42ee68df11d352df5f53a3d73c788869a1",
+        "file": "build/lean_launch_amm_scheduled.so"
+      },
+      "Dux8qZcmKKnuwZ2Jkvo9Q11Qzm9HLVopgmUzUiqDGX87": {
+        "venue": 2,
+        "capped": false,
+        "size": 73888,
+        "sha256": "0e456244dccd0d51b3e2b385d8ebb920374b8a0e597d46ec4db1678fed324869",
+        "file": "build/lean_launch_cpmm_scheduled.so"
+      },
+      "72djvBXHUyKVocCWVBXY1FXheruWignF3tUD9NDVyWcV": {
+        "venue": 3,
+        "capped": false,
+        "size": 70904,
+        "sha256": "d65ff14b37ccc002ac1ed3fb8e376147219cf84aaf64ea97c4b9cfcb15099886",
+        "file": "build/lean_launch_damm_scheduled.so"
+      },
+      "H8dEFBTsKrrSBcxUwi41XUKaMnm4DYvmTsinxtRX6xZe": {
+        "venue": 1,
+        "capped": true,
+        "size": 64920,
+        "sha256": "aad54598bc4e766a93839184bb20fd17e164a8265afa4aaf3075a9177886006f",
+        "file": "build/lean_launch_amm_scheduled_capped.so"
+      },
+      "8KDmVqCoA5XdPvr47KvAuLNkKk5mBjAQ7PCrYRj5aas9": {
+        "venue": 2,
+        "capped": true,
+        "size": 70608,
+        "sha256": "0fd66b9bcf3ed6696673fe08049dc58bee0ef71ab86020d2655fdf32acf98c72",
+        "file": "build/lean_launch_cpmm_scheduled_capped.so"
+      },
+      "2VVacvTkd2up2KryCvdzcv4PVgnVgqnF3ZFvYukR94Y7": {
+        "venue": 3,
+        "capped": true,
+        "size": 67640,
+        "sha256": "3da2c7c3598d4760effdd5653644944b4a3f4c7977033a0c2e9accf43d9696cd",
+        "file": "build/lean_launch_damm_scheduled_capped.so"
+      }
+    }
+  },
+  "amm-v2": {
+    "revision": "f861cc04a1f964f4ea0cededbb5a560f5305b136",
+    "manifest": "build/AMM-V2-SHA256SUMS",
+    "build": "check-amm-v2-built",
+    "proofs": [
+      "scheduled-proofs",
+      "amm-v2-proofs"
+    ],
+    "programs": {
+      "GCck9xGUuG2ywejB7KAcP6uxtosDe5rnJKw6vJyS8JaF": {
+        "venue": 4,
+        "capped": false,
+        "size": 72304,
+        "sha256": "1f11983aca1dd5f5f9d6f37895419a503fbc12471bc2a3bd6c1ad9d36f618de8",
+        "file": "build/lean_launch_amm_v2.so"
+      },
+      "5yWdcV6zERowB67UScWYwjSuv5UxXunZKccfEgHHuLi9": {
+        "venue": 4,
+        "capped": true,
+        "size": 69040,
+        "sha256": "d06101af759c6aac282c214008d7aee7d1f8f2d49d662a50d6a8ed6b22412a5b",
+        "file": "build/lean_launch_amm_v2_capped.so"
+      }
+    }
+  },
+  "creator": {
+    "revision": "d7ed451cd299c338b4d07352cdd3ea0e52c588ae",
+    "manifest": "build/CREATOR-SHA256SUMS",
+    "build": "check-creator-built",
+    "proofs": [
+      "creator-proofs"
+    ],
+    "programs": {
+      "9B4bhHEJaPpV1YQNfuR7SrXN3TweugAso1t95wR8TXKH": {
+        "venue": 4,
+        "capped": false,
+        "size": 71192,
+        "sha256": "51942d54e228dd26d8830c1903dcfc020640e790e160e7f380a2d62233c2ea61",
+        "file": "build/lean_launch_creator.so"
+      },
+      "CcTZirMgNUhuwqC8Z8MjUB1LiW6v7cgrUNym9mGvLuyP": {
+        "venue": 4,
+        "capped": true,
+        "size": 73112,
+        "sha256": "33ab5cf42363ced85e0eb4e3f955463edf531f8361429c9340b8fc8c1f636319",
+        "file": "build/lean_launch_creator_capped.so"
+      }
+    }
+  }
+}

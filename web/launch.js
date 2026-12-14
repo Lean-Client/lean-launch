@@ -175,11 +175,13 @@ export function decodeLaunch(data, k = null) {
   const table = [];
   for (let i = 0; i < 6; i++) { const kind = d[352 + 16 * i]; if (kind) table.push({ kind, amount: rd(d, 360 + 16 * i) }); }
   const hasProto = !zero(d, 472);
-  const walletCapBps = d[10] === 4 ? Number(rd(d,14,2)) : 0;
+  const walletCapBps = [4,5].includes(d[10]) ? Number(rd(d,14,2)) : 0;
   const storedCap = rd(d,356,4) | (rd(d,372,4) << 32n);
   const soft = rd(d,208), raised = rd(d,256);
   if (walletCapBps && (walletCapBps > 10000 || !storedCap || storedCap !== openingCap(soft,walletCapBps))) return null;
-  const terms = decodeTerms(d.slice(600, 708));
+  const terms = decodeTerms(d.slice(600, 708), d[10] === 5 ? 5 : undefined);
+  if (d[10] === 5 && (!validDlmmTerms(terms) || terms.lpLock > 1 || !terms.lpDest ||
+      d.slice(610,644).some(Boolean) || !zero(d,676))) return null;
   if (d[10] === 4) {
     // The last Announce slice becomes the USDC position after settlement.
     // Persistent curve terms use spare allocation table and seed padding.
@@ -198,7 +200,7 @@ export function decodeLaunch(data, k = null) {
     mint: key(d, 16), vault: key(d, 48), quoteVault: d[9] ? key(d, 80) : null, launcher: key(d, 112), team: key(d, 144),
     announced: rd(d, 176), start: rd(d, 184), end: rd(d, 192), deadline: rd(d, 200), soft: rd(d, 208), hard: rd(d, 216),
     walletCap: walletCapBps ? openingCap(raised > soft ? raised : soft,walletCapBps) : storedCap,
-    ...(d[10] === 4 ? {walletCapBps} : {}), projectRef: hasProto ? null : profileOf(d),
+    ...([4,5].includes(d[10]) ? {walletCapBps} : {}), projectRef: hasProto ? null : profileOf(d),
     tPresale: rd(d, 224), tPool: rd(d, 232), tTeam: rd(d, 240), vest: rd(d, 248), raised: rd(d, 256), open: rd(d, 264),
     used: rd(d, 272), opened: rd(d, 280), paidBack: rd(d, 288), claimed: rd(d, 296), teamClaimed: rd(d, 304), base: rd(d, 312),
     pool: zero(d, 320) ? null : key(d, 320), table, poolBps: rd(d, 448), tProtocol: rd(d, 456),
@@ -213,6 +215,8 @@ export function decodeLaunch(data, k = null) {
 /** The pool and LP terms (Announce's data 196–304, the record's 600–708). */
 export function decodeTerms(t, venue) {
   const d = Uint8Array.from(t);
+  if (venue === 5) return {fill:d[0], lpLock:d[1], lpDest:zero(d,44) ? null : key(d,44),
+    binStep:Number(rd(d,2,2)), baseFeeBps:Number(rd(d,4,2)), activeId:Number(rd(d,6,4))|0};
   if (venue === 4) {
     if (d.length !== 108) throw new Error('Expected 108 bytes of pool terms.');
     const bytes = concat(d.slice(2,44),d.slice(76));
@@ -252,6 +256,8 @@ const dammFields = ['collect','dynamicFee','periods','cliff','period','reduction
 const nativeFields = new Set(['fill','lpLock','lpDest','config','ammV2Fees',...dammFields]);
 /** Announce's rules on the pool and LP terms for a venue (null when they pass, else 22), as `poolTerms`. */
 export function checkPoolTerms(venue, t = {}) {
+  if (venue === 5 && (!validDlmmTerms(t) || ![0,1].includes(t.fill ?? 0) || ![0,1].includes(t.lpLock ?? 0))) return 22;
+  if (venue !== 5 && (t.binStep != null || t.baseFeeBps != null)) return 22;
   if (Object.hasOwn(t,'ammV2Fees')) {
     if (venue !== 4) return 22;
     try { validateV2Fees(t.ammV2Fees); } catch { return 22; }
@@ -393,6 +399,7 @@ export const computeBudget = (units = 1400000, heap = 262144) => [ix(COMPUTE_BUD
  * Announce checks it). The vault and the USDC quote vault default to the authority's associated accounts. A launch
  * with no team share may name the launcher as `team`. */
 export function announce(a) {
+  if (a.terms?.binStep != null || a.terms?.baseFeeBps != null) throw new Error('Use announceDlmm for DLMM settings.');
   if (a.venue != null && !Object.values(VENUE).includes(a.venue)) throw new Error('Use a supported venue or announceV2.');
   if (Object.hasOwn(a.terms ?? {},'ammV2Fees') || a.customToken || a.walletCapBps || a.mintMode === 2 || a.protocol?.mintMode === 2)
     throw new Error('Custom pool and token terms require a verified announceV2 release.');
@@ -528,14 +535,19 @@ export function lockLp({ program, net, L, payer, nftMint, unused }) {
  * accounts). On CPMM, `lockLp` follows in the same transaction. `quoteSource`: SOL, the
  * fresh wSOL account of the authority; USDC, omitted (the quote vault). */
 export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quoteSource, venue, protocol, liquidity, sqrtPrice }) {
-  if (!Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
+  if (L.venue !== 5 && !Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
   const auth = authOf(L, program), q = L.quote ? P(net.usdc) : NATIVE_MINT;
   const mm = L.protocol?.mintMode === 1;
-  const vprog = L.venue === 1 ? net.amm : L.venue === 2 ? net.cpmm : net.damm;
+  const vprog = L.venue === 5 ? DLMM_PROGRAM : L.venue === 1 ? net.amm : L.venue === 2 ? net.cpmm : net.damm;
   const keys = [[L.key, 0, 1], [finalizer, 1, 1], [auth, 0, 1], [L.vault, 0, 1], [L.mint, 0, mm], [tokenProgram, 0, 0], [L.quote ? L.quoteVault : quoteSource, 0, 1],
     [q, 0, 0], [TOKEN, 0, 0], [SYSTEM, 0, 0], [L.quote ? net.treasuryUsdc : net.treasury, 0, 1], [L.quote ? net.buybackUsdc : net.buyback, 0, 1], [vprog, 0, 0], ...venue.keys];
   if (L.protocol) keys.push([L.protocol.program, 0, 0], [protocol.programData, 0, 0], [L.protocol.destination, 0, 1], [protocol.token, 0, 1], [protocol.quote, 0, 1]);
   let data = concat(u8(4), u8(venue.quoteFirst ? 1 : 0));
+  if (L.venue === 5) {
+    const active = dlmmBin(L.terms.binStep,L.tPool,poolQuote(L));
+    if (active !== venue.active) throw new Error('Unexpected DLMM opening bin.');
+    data = concat(u8(4),uN(active >>> 0,4));
+  }
   if (L.venue === 3) {
     if (liquidity === undefined) ({ liquidity, sqrtPrice } = dammLiquidity(L.tPool, poolQuote(L)));
     data = concat(data, uN(liquidity, 16), uN(sqrtPrice, 16));
@@ -544,10 +556,13 @@ export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quo
 }
 /** What a SOL Finalize sends before it: the authority's empty wSOL account (`wsol`, a new keypair), and on CPMM and
  * DAMM v2 the lent lamports. `rent165`: the rent-exempt minimum of 165 bytes. */
-export function finalizePrelude({ program, L, finalizer, wsol, rent165, lend = LEND }) {
-  if (!Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
+export function finalizePrelude({ program, L, finalizer, wsol, rent165, lend = LEND, associated = false }) {
+  if (L.venue !== 5 && !Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
   const auth = authOf(L, program), out = [];
-  if (L.quote === 0) out.push(createAccount({ from: finalizer, account: wsol, space: 165, program: TOKEN, lamports: rent165 }),
+  if (associated && L.venue === 5 && L.quote === 0) {
+    if (!P(wsol).equals(ata(auth,NATIVE_MINT,TOKEN))) throw Error('Wrong wrapped SOL account.');
+    out.push(ix(ATA,[[finalizer,1,1],[wsol,0,1],[auth,0,0],[NATIVE_MINT,0,0],[SYSTEM,0,0],[TOKEN,0,0]],u8(1)));
+  } else if (L.quote === 0) out.push(createAccount({ from: finalizer, account: wsol, space: 165, program: TOKEN, lamports: rent165 }),
     ix(TOKEN, [[wsol, 0, 1], [NATIVE_MINT, 0, 0]], u8(18), auth.toBytes()));
   if (L.venue !== 1) out.push(ix(SYSTEM, [[finalizer, 1, 1], [auth, 0, 1]], uN(2, 4), u64(lend)));
   return out;
@@ -656,4 +671,78 @@ export function dammLiquidity(xa, xb) {
   if (l >= TWO128) l = TWO128 - 1n;
   while (amountA(l, lo) > a || amountB(l, lo) > b) l -= 1n + l / 1000000000000000n;
   return { liquidity: l, sqrtPrice: lo };
+}
+
+// Meteora DLMM. A separate release with one customizable pair per mint pair.
+export const DLMM_PROGRAM = P('LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo');
+export const DLMM_DATA = P('HZcJwcJ2njPDxZtpPoKnF8v2w9QAx2rS7TdJPSRkbEhu');
+const DLMM_BASE = P('MFGQxwAmB91SwuYX36okv2Qmdc9aMuHTwWGUrp4AtB1');
+export const DLMM_STEPS = Object.freeze([25, 50, 100, 200]);
+export function validDlmmTerms({binStep, baseFeeBps} = {}) {
+  return DLMM_STEPS.includes(binStep) && Number.isInteger(baseFeeBps) && baseFeeBps >= 1 &&
+    baseFeeBps <= 1000;
+}
+const Q64 = 1n << 64n, MAX128 = Q64 * Q64 - 1n;
+// DLMM fixed-point exponentiation. Round at each multiplication, including
+// the inversion of the bin step. Avoid Number rounding at exact bin edges.
+export function dlmmPrice(step, id) {
+  if (!DLMM_STEPS.includes(step) || !Number.isInteger(id) || Math.abs(id)>35840)
+    throw new RangeError('Unsupported DLMM step or bin.');
+  let base = MAX128 / (Q64 + BigInt(step) * Q64 / 10000n), value = Q64;
+  for (let n = Math.abs(id); n; n >>>= 1) {
+    if (n & 1) value = value * base >> 64n;
+    base = base * base >> 64n;
+  }
+  if (!value) throw new RangeError('Price outside the DLMM range.');
+  return id > 0 ? MAX128 / value : value;
+}
+export function dlmmBin(step, tokens, quote) {
+  const x = BigInt(tokens), y = BigInt(quote);
+  if (!DLMM_STEPS.includes(step) || x < 1000000n || y < 900000n || x >= Q64 || y >= Q64)
+    throw new RangeError('DLMM requires 1,000,000 token units and 900,000 quote units or more.');
+  const fits = id => dlmmPrice(step, id) * x <= y * Q64;
+  let id = Math.floor(Math.log(Number(y)/Number(x))/Math.log1p(step/10000));
+  while (!fits(id)) id--;
+  while (fits(id+1)) id++;
+  if (id-9 < -35840 || id+9 >= 35840) throw new RangeError('DLMM bitmap extension required.');
+  return id;
+}
+export function dlmmVenue({ L, quoteMint, program }) {
+  if (L.venue !== 5 || !validDlmmTerms(L.terms)) throw new Error('Expected DLMM terms.');
+  const x = P(L.mint), y = P(quoteMint);
+  const [lo, hi] = cmp(x.toBytes(), y.toBytes()) < 0 ? [x,y] : [y,x];
+  const pool = pda([DLMM_BASE,lo,hi],DLMM_PROGRAM);
+  const active = L.state === FINALIZED ? L.terms.activeId : dlmmBin(L.terms.binStep,L.tPool,poolQuote(L));
+  const pos = PublicKey.findProgramAddressSync([enc.encode('position'),pool.toBytes(),authOf(L,program).toBytes(),
+    uN((active-9)>>>0,4),uN(19,4)],DLMM_PROGRAM)[0];
+  const array = id => PublicKey.findProgramAddressSync([enc.encode('bin_array'),pool.toBytes(),
+    uN(BigInt.asUintN(64,BigInt(Math.floor(id/70))),8)],DLMM_PROGRAM)[0];
+  const rx = pda([pool,x],DLMM_PROGRAM), ry = pda([pool,y],DLMM_PROGRAM);
+  const event = pda(['__event_authority'],DLMM_PROGRAM), lower = array(active-9), upper = array(active+9);
+  return { pool, position:pos, active, rx, ry, event, lower, upper,
+    keys:[[pool,0,1],[rx,0,1],[ry,0,1],[pda(['oracle',pool],DLMM_PROGRAM),0,1],[event,0,0],[pos,0,1],[lower,0,1],[upper,0,1],[RENT_SYSVAR,0,0],[DLMM_DATA,0,0]] };
+}
+export function dlmmManage({program, L, quoteMint, tokenProgram=TOKEN, owner, remove=false}) {
+  if (L.venue !== 5 || L.state !== FINALIZED || !L.lpKey || !P(owner).equals(P(L.terms.lpDest)) ||
+      (remove && L.terms.lpLock !== 1)) throw new Error('DLMM position action unavailable.');
+  const v = dlmmVenue({L,quoteMint,program});
+  if (!v.pool.equals(P(L.pool)) || !v.position.equals(P(L.lpKey))) throw new Error('Wrong DLMM pool.');
+  return ix(program, [[L.key,0,1],[authOf(L,program),0,0],[owner,1,0],[v.pool,0,1],[v.position,0,1],
+    [v.rx,0,1],[v.ry,0,1],[ata(owner,L.mint,tokenProgram),0,1],[ata(owner,quoteMint,TOKEN),0,1],
+    [L.mint,0,0],[quoteMint,0,0],[tokenProgram,0,0],[TOKEN,0,0],['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',0,0],
+    [v.event,0,0],[DLMM_PROGRAM,0,0],[v.lower,0,1],[v.upper,0,1]],u8(remove ? 13 : 12));
+}
+export function announceDlmm(sale) {
+  const {terms, walletCapBps=0} = sale;
+  if (sale.venue !== 5 || checkPoolTerms(5, terms) || !Number.isInteger(walletCapBps) ||
+      walletCapBps<0 || walletCapBps>10000 || (walletCapBps && (B(sale.walletCap ?? 0) || !openingCap(sale.soft,walletCapBps))))
+    throw new Error('Invalid DLMM launch terms or wallet limit.');
+  const tokens = sale.table.filter(([k])=>k===2).reduce((n,[,v])=>n+B(v),0n);
+  dlmmBin(terms.binStep, tokens, B(sale.soft)*B(sale.poolBps ?? 9500)/10000n);
+  const {binStep, baseFeeBps, ...common} = terms;
+  const inst = announce({...sale, venue:undefined, terms:common, walletCapBps:0});
+  inst.keys.splice(sale.quote ? 10 : 8,0,{pubkey:DLMM_DATA,isSigner:false,isWritable:false});
+  inst.data = Buffer.from(concat(inst.data, walletCapBps ? concat(u64(0),uN(walletCapBps,2)) : new Uint8Array(),
+    uN(binStep,2),uN(baseFeeBps,2)));
+  return inst;
 }

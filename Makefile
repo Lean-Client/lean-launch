@@ -248,3 +248,26 @@ tests/fixtures/test_hook.so: LeanLaunch/TestHook.lean lakefile.toml lean-toolcha
 	mkdir -p tests/fixtures
 	$(RUN) $(LAKE) build LeanLaunch.TestHook
 	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.TestHook LeanLaunch.TestHook.entrypoint -o $@ > /dev/null
+
+# Isolated Fair Launch DLMM build. DLMM_ELF is the independently obtained
+# mainnet ProgramData payload, excluding the 45-byte loader header.
+.PHONY: dlmm check-dlmm-built dlmm-proofs dlmm-test
+dlmm: build/lean_launch_dlmm.so
+build/lean_launch_dlmm.so: LeanLaunch/Dlmm.lean LeanLaunch/CreatorCap.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Dlmm
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Dlmm LeanLaunch.Dlmm.entrypoint -o $@ > /dev/null
+
+check-dlmm-built: dlmm
+	sha256sum -c build/DLMM-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Dlmm
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Dlmm LeanLaunch.Dlmm.entrypoint -o "$$tmp/dlmm.so" >/dev/null; \
+	cmp build/lean_launch_dlmm.so "$$tmp/dlmm.so"
+
+dlmm-proofs:
+	sh scripts/check-dlmm-proofs.sh
+
+dlmm-test: check-dlmm-built dlmm-proofs
+	node --test web/test/dlmm.mjs
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml dlmm_ -- --ignored --test-threads=1

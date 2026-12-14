@@ -161,5 +161,22 @@
         "file": "build/lean_launch_creator_capped.so"
       }
     }
+  },
+  "dlmm": {
+    "revision": "751e9230c81adf9f8b72f05765c2d04fd34be96e",
+    "manifest": "build/DLMM-SHA256SUMS",
+    "build": "check-dlmm-built",
+    "proofs": [
+      "dlmm-proofs"
+    ],
+    "programs": {
+      "67zSVtU5rhNDFMgDqFxuUeLHsdKMmLW5hbTZoPVi9jwt": {
+        "venue": 5,
+        "capped": null,
+        "size": 101144,
+        "sha256": "6d3cb26869fc27d7d7daca7e596ea0df5aca7175260b3eb3ec2511aa37f3608e",
+        "file": "build/lean_launch_dlmm.so"
+      }
+    }
   }
 }

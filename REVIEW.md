@@ -25,3 +25,11 @@ Set `SALE` to the Fair Launch account, `PROGRAM` to the Fair Launch program and 
 4. Compare the program, mint, revision, executable hash and sale-account digest against a fresh MCP review. Deposits can legitimately change the sale digest. Recheck the full terms after any change. Permissions, vault balances and dependencies can change independently of the sale digest.
 
 `--check-only` never rebuilds or replays proofs. A full run with `source_proofs: completed` checked the release's source results under their stated assumptions. The uncapped creator release reports `not_applicable` because the wallet-limit theorems do not apply. The [capped creator proofs](CREATOR.md) concern allowance arithmetic. Earlier [native v2](AMM-V2.md), [scheduled](SCHEDULED.md), [wallet-cap](CAPPED.md) and [v5](README.md#replay-v5) results have different scopes. A successful replay does not establish compiler correctness, safety of an external program, liquidity permanence after an upgrade, token value or the ability to exit. Do not authorize a contribution from a review alone.
+
+## DLMM
+
+For venue 5 the runner checks the Fair Launch program and the external DLMM
+deployment in the same finalized snapshot. A changed DLMM deployment stops
+this replay. A single release handles all three wallet-limit modes.
+[DLMM.md](DLMM.md) describes the five source checks, liquidity range,
+position permissions and upgrade assumptions.

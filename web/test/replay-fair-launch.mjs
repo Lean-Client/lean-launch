@@ -28,7 +28,7 @@ test("all pinned mainnet hashes, lengths and manifests belong to the specified r
     assert(show(p.manifest).toString().trim().split(/\r?\n/).some(row=>row.split(/\s+/).join(" ")===p.sha256+" "+p.file));
     assert.equal(p.proofs.length===0,family==="creator"&&!p.capped);
   }
-  assert.equal(distinct.size,16);
+  assert.equal(distinct.size,17);
   assert.throws(()=>releaseFor(address));
   assert.throws(()=>compareBuild(root,release,Buffer.alloc(bytes.length)));
 });

@@ -49,6 +49,7 @@ export async function inspect(address,query=rpc) {
   requireThat(genesisHash===V2_GENESIS.mainnet && Number.isSafeInteger(first.context.slot));
   const program=first.value.owner, release=releaseFor(program), amm=V2_AMM.mainnet;
   const keys=[clock,address,program,String(L.programData(program))];
+  if(release.venue===5) keys.push(String(L.DLMM_PROGRAM),String(L.DLMM_DATA));
   if(release.venue===4) keys.push(amm,String(L.programData(amm)));
   const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot:first.context.slot}]);
   const slot=context.slot;
@@ -61,7 +62,7 @@ export async function inspect(address,query=rpc) {
     Number(ck.data.readBigUInt64LE(0))===slot && Math.abs(Number(ck.data.readBigInt64LE(32))-Date.now()/1000)<100);
   requireThat(!sale.executable && sale.owner===program);
   const l=L.decodeLaunch(sale.data,address);
-  requireThat(l && l.venue===release.venue && !!l.walletCap===release.capped);
+  requireThat(l && l.venue===release.venue && (release.family==="dlmm" || !!l.walletCap===release.capped));
   if(l.venue===4) L.checkV2Sale(l,release.family==="creator");
   const p=executable.data,d=programData.data;
   requireThat(executable.executable && !programData.executable && executable.owner===String(L.LOADER_UPG) &&
@@ -71,6 +72,17 @@ export async function inspect(address,query=rpc) {
   const bytes=d.subarray(45,45+release.size);
   requireThat(bytes.length===release.size && sha(bytes)===release.sha256 && !d.subarray(45+release.size).some(Boolean));
   let settlement=null;
+  if (l.venue===5) {
+    requireThat(venueExe.executable && !venueData.executable &&
+      venueExe.owner===String(L.LOADER_UPG) && venueData.owner===String(L.LOADER_UPG) &&
+      venueExe.data.readUInt32LE()===2 && venueExe.data.subarray(4).equals(L.DLMM_DATA.toBuffer()) &&
+      venueData.data.readUInt32LE()===3 && !L.checkPoolTerms(5,l.terms));
+    const hash=sha(venueData.data.subarray(45));
+    settlement={program:String(L.DLMM_PROGRAM),frozen:venueData.data[12]===0,sha256:hash,
+      pinned_build:venueData.data.readBigUInt64LE(4)===423977638n &&
+        hash==="d296c6771cec945601027613ca637c1be6721044c5859009d41c453477844c1f"};
+    requireThat(settlement.pinned_build);
+  }
   if(l.venue===4){
     const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
       configurableFees:release.family==="creator",launch:{program,executable,programData},

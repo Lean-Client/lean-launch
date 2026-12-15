@@ -292,5 +292,22 @@
         "file": "build/lean_launch_quote_dlmm.so"
       }
     }
+  },
+  "extended-quote": {
+    "revision": "9c9ddc1cf6844ccb4cf77236b940d1f73337b1c3",
+    "manifest": "build/EXTENDED-QUOTE-SHA256SUMS",
+    "build": "check-extended-quote-built",
+    "proofs": [
+      "extended-quote-proofs"
+    ],
+    "programs": {
+      "3c9LT6hB32ddjXBZTsYM5rRKK2A3s7YCTCz8VtDYYtKU": {
+        "venue": 4,
+        "capped": false,
+        "size": 79960,
+        "sha256": "d0c0f8e2a937703f5e1c68cf9cdc689ad15446193b297606da568227333aa70f",
+        "file": "build/lean_launch_extended_quote_creator.so"
+      }
+    }
   }
 }

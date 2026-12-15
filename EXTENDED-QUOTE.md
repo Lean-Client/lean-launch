@@ -16,6 +16,10 @@ The deposit instruction includes a minimum spendable credit. If a first-come con
 
 A refund must deliver a positive amount. A claim with no excess skips the quote transfer entirely. If the issuer fee would consume all of a positive excess, the receipt stays open unless the owner signs an explicit opt-in and receives spendable sale tokens. That choice closes the receipt and forfeits the excess to the issuer fee.
 
+## Mainnet deployment
+
+[`3c9LT6hB32ddjXBZTsYM5rRKK2A3s7YCTCz8VtDYYtKU`](https://explorer.solana.com/address/3c9LT6hB32ddjXBZTsYM5rRKK2A3s7YCTCz8VtDYYtKU) was deployed at slot 481907736. Its executable matched the [release build](https://github.com/Lean-Client/lean-launch/blob/9c9ddc1cf6844ccb4cf77236b940d1f73337b1c3/build/EXTENDED-QUOTE-SHA256SUMS) and its upgrade authority was revoked. The separate AMM, issuer and hook authorities require their own checks. For an existing launch use [replay by sale address](REVIEW.md).
+
 ## Reproduction and coverage
 
 Use the [Lean toolchain](lean-toolchain), locked dependencies and [AMM fixture](AMM-V2.md) to rebuild the [79,960-byte executable](build/lean_launch_extended_quote_creator.so) and compare it with the [manifest](build/EXTENDED-QUOTE-SHA256SUMS).

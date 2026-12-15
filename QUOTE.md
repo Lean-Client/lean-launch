@@ -6,6 +6,17 @@ All four venues accept USDC and other initialized mints owned by the original SP
 
 The Token-2022 raise path excludes transfer fees, hooks, permanent delegates, close authorities and every other extension outside the metadata allowlist. Token accounts may have only the immutable-owner extension or no extensions. These limits apply to the currency being raised. The **sale token** keeps its own [creator settings](CREATOR.md).
 
+## Mainnet programs
+
+Each program below matched the [published builds](https://github.com/Lean-Client/lean-launch/blob/cdabef47cbdeb01df5766393008ba62d34962fe2/build/QUOTE-SHA256SUMS) after deployment. The upgrade authority on each of these four Fair Launch programs was revoked. The pool programs are separate dependencies.
+
+| Pool | Fair Launch program | Deployment slot | Bytes |
+| --- | --- | ---: | ---: |
+| Lean AMM v2 | [`CFwz4jvPshhhRHYw2ZjcKHyis9k3kwtypdqUAWhuBgES`](https://explorer.solana.com/address/CFwz4jvPshhhRHYw2ZjcKHyis9k3kwtypdqUAWhuBgES) | 481901575 | 94,744 |
+| Raydium CPMM | [`5XiJXq8mK4BEfEwg5RwFi2TgbA1XSAMbFntVpTxMHmAo`](https://explorer.solana.com/address/5XiJXq8mK4BEfEwg5RwFi2TgbA1XSAMbFntVpTxMHmAo) | 481901785 | 72,432 |
+| Meteora DAMM v2 | [`88gNoDFRZaEYUuif8oXqbeAF8gxtNgQBqwyMSZvwNZFn`](https://explorer.solana.com/address/88gNoDFRZaEYUuif8oXqbeAF8gxtNgQBqwyMSZvwNZFn) | 481901832 | 68,400 |
+| Meteora DLMM | [`4YKAW6raRYzvARoMnQJYatactzJza19CfQadfmgijKTp`](https://explorer.solana.com/address/4YKAW6raRYzvARoMnQJYatactzJza19CfQadfmgijKTp) | 481902046 | 86,864 |
+
 ## Before contributing
 
 1. Verify the sale account owner and executable against the [release registry](scripts/fair-launch-releases.json). These are separate programs. Earlier USDC-only token instructions retain their mint check.

@@ -254,5 +254,43 @@
         "file": "build/lean_launch_instant_dlmm.so"
       }
     }
+  },
+  "quote": {
+    "revision": "cdabef47cbdeb01df5766393008ba62d34962fe2",
+    "manifest": "build/QUOTE-SHA256SUMS",
+    "build": "check-quote-built",
+    "proofs": [
+      "quote-proofs"
+    ],
+    "programs": {
+      "CFwz4jvPshhhRHYw2ZjcKHyis9k3kwtypdqUAWhuBgES": {
+        "venue": 4,
+        "capped": false,
+        "size": 94744,
+        "sha256": "54a5628930b59959b21204234c38114f6fc9aea1d5cf5afbd30b6efe5aa8fb2d",
+        "file": "build/lean_launch_quote_creator.so"
+      },
+      "5XiJXq8mK4BEfEwg5RwFi2TgbA1XSAMbFntVpTxMHmAo": {
+        "venue": 2,
+        "capped": false,
+        "size": 72432,
+        "sha256": "ded626580f07ea3eff74798aeee2f20738b9bb144d2b054b00fd46de4dcadbad",
+        "file": "build/lean_launch_quote_cpmm.so"
+      },
+      "88gNoDFRZaEYUuif8oXqbeAF8gxtNgQBqwyMSZvwNZFn": {
+        "venue": 3,
+        "capped": false,
+        "size": 68400,
+        "sha256": "527fc7e5faf35244b9c3a8a64fb73ab2b04bdc1d24c4b83697aac880c56d1e46",
+        "file": "build/lean_launch_quote_damm.so"
+      },
+      "4YKAW6raRYzvARoMnQJYatactzJza19CfQadfmgijKTp": {
+        "venue": 5,
+        "capped": false,
+        "size": 86864,
+        "sha256": "1033d87626b58e1769748b05db63de5a0e5e0ab6bc1aa15319721d7bba8ff17a",
+        "file": "build/lean_launch_quote_dlmm.so"
+      }
+    }
   }
 }

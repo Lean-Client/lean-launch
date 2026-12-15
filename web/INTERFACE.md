@@ -1,6 +1,6 @@
 # Fair Launch interface
 
-Select the program by verified sale account owner and executable hash using the [release registry](../scripts/fair-launch-releases.json). The [instant](../INSTANT.md) and [split](../SPLIT.md) families both accept contributor and pool token amounts independent of the quote share. Only instant accepts a zero start. Earlier programs keep their original price and timing constraints.
+Select the program by verified sale account owner and executable hash using the [release registry](../scripts/fair-launch-releases.json). The [instant](../INSTANT.md) and [split](../SPLIT.md) families both accept contributor and pool token amounts independent of the quote share. The [quote family](../QUOTE.md) adds a selectable SPL raise mint to instant terms. Both instant and quote accept a zero start. Earlier programs keep their original price and timing constraints.
 
 For new Lean AMM v2 sales use [venue 4](#native-lean-amm-v2). Venue 1 is the original Lean AMM integration. Existing sales settle through the program that owns their record.
 
@@ -19,6 +19,110 @@ Use `launchFilters()` with `getProgramAccounts` and `decodeLaunch(data, address)
 Use `receiptFilters(launch, contributor)` and `decodeReceipt` for receipts, then `phase(L, now)` and
 `shares(L, amount)` for display. Pass amounts as `bigint` to preserve precision. The
 [fixture checks](test/launch.mjs) show how to build each instruction and compare the resulting records.
+
+## SPL raise mints
+
+The [quote programs](../QUOTE.md) accept a legacy SPL mint on venues 2–5. Venue 4 also
+accepts plain and metadata-only Token-2022 raise mints. Select this mode from
+a trusted program ID, network and [pinned executable](quoteBuilds.js). An earlier release with
+`quote === 1` still expects USDC. A quote program accepts only token payments. Tags 0, 2, 5
+and 7 for SOL are disabled. The [timing](#instant-openings), split rules, wallet policy,
+instruction sizes and signer requirements follow the instant release.
+
+### Read and validate the currency
+
+1. Check the sale account owner and program bytes. Decode the 744-byte record with
+   `decodeLaunch(data, address)`. Confirm the venue, quote flag 1 and stored decimal count at
+   byte 13. The public key at byte 80 is the **vault**.
+2. Read that vault by its recorded address. Call `bindQuote(sale, vaultAccount, program)`.
+   Its result holds `customQuote: true`, `quoteTokenProgram` and the mint key read at vault
+   offset 0. Verify the initialized token account, the launch PDA at vault offset 32 and absence of
+   native reserve, delegate and close authority. The program derives the PDA using
+   `["auth", launch, bump]` with the recorded bump. The SDK creates the canonical PDA.
+3. Read the mint account at the resulting key. Check that `quoteMintDecimals(quoteMint, account)`
+   equals `sale.quoteDecimals`. This mint must be initialized and owned by the same token
+   program as the vault. Exclude both wrapped SOL mints and the token being sold.
+   Validate all three accounts in a consistent finalized snapshot before quoting a sale.
+   Resolve the mint by address even if its name or six decimals suggest USDC.
+
+A legacy SPL mint is 82 bytes and its token accounts are 165 bytes. For Token-2022
+accept either an 82-byte plain mint or a mint with zero padding through byte 164 and
+account type 1 at 165. From byte 166 read one or two TLV entries with u16 type and
+u16 length. Only metadata pointer (18, length 64) and token metadata (19, length
+at least 80, embedded mint at value offset 32) are accepted, in either order without
+duplicates. The only allowed trailing padding is two zeros after byte 354 to avoid
+the 355-byte multisig layout. Use token accounts of 165 bytes or 170 bytes with
+account type 2 and ImmutableOwner alone (type 7, length zero). Derive all quote
+associated addresses under the verified quote token program.
+
+For native v2, pass the verified release descriptor with `customQuote: true` to
+`reviewVenue4`. It reads the quote accounts with the launch and both program pins.
+The low-level `decodeLaunchV2(pin, key, account, quoteVaultAccount)` also needs the vault
+account in this mode. Separately verify the mint's decimals whenever using that low-level path.
+
+### Build an announcement
+
+This example uses an independently verified launch program address and a complete native
+sale with creator fee terms. Supply all monetary amounts as `bigint` in the selected
+mint's raw units. Prepare the sale accounts and vaults separately.
+
+```js
+import * as L from './launch.js'
+import { verifyVenue4Release } from './venue4Client.js'
+import { announceV2 } from './ammV2.js'
+
+const pin = await verifyVenue4Release(connection, {
+  cluster: 'mainnet', program: quoteProgram, walletCaps: false,
+  configurableFees: true, customSplit: true, instant: true, customQuote: true
+})
+const account = await connection.getAccountInfo(quoteMint, 'finalized')
+const quoteDecimals = L.quoteMintDecimals(quoteMint, account)
+const launch = {
+  ...sale, venue: 4, quote: 1, customQuote: true, quoteMint, quoteDecimals,
+  quoteTokenProgram: account.owner, start: 0n, end: 86_400n
+}
+if (launch.soft < L.quoteSoftMinimum(launch)) throw new Error('Soft cap too low')
+const setup = L.quoteFeeAtas({ payer, L: launch })
+const announcement = announceV2(pin, launch)
+```
+
+Use `announce` on CPMM and DAMM v2 or `announceDlmm` on DLMM. Include the same currency
+fields. Pass the correct verified program and venue-specific terms. Simulate, check size
+and confirm account rent before sending. The two idempotent fee account creations can
+run separately before settlement. A new mint and its fee accounts may be absent from
+the frozen lookup table. Check that each transaction fits the chosen wallet and network.
+
+### Account slots
+
+Use the [instruction layouts](#4-instructions) below with the selected mint in the USDC
+slots. Indices start at zero. The quote vault must be empty at announcement and remain
+under launch PDA custody. Keep the quote vault for excess claims after Finalize.
+
+| Action | Tag | Quote slots |
+|---|---:|---|
+| Announce | 1 | Vault 8, mint 9 |
+| Contribute | 3 | Contributor account 3, vault 4, mint 5, quote program 6 |
+| Finalize | 4 | Vault 6, mint 7, SPL Token 8, treasury token account 10, buyback token account 11 |
+| Claim | 6 | Contributor account 8, vault 9, mint 10, quote program 11 |
+| Refund | 8 | Contributor account 3, vault 4, mint 5, authority 6, quote program 7 |
+
+For a **Token-2022 quote on venue 4**, Finalize keeps legacy SPL Token at 8 for the
+position NFT. Insert Token-2022 at slot 24 immediately after Clock. This entry may
+repeat the sold token program at 5. The optional protocol accounts then start at 25
+and hook extras follow them. Claim slot 11 can repeat slot 7 when both tokens use
+the same program. For legacy SPL quotes, omit the extra Finalize slot.
+
+Use the bound sale as `L` for `contribute`, `claim` and `refund`. The optional `contributorQuote`
+defaults to the contributor's associated account for the mint. Claim still needs this account
+when the quote refund is zero. Pass the selected mint through protocol and venue account
+derivation as well. `quoteAccounts(L)` returns the mint and both associated fee accounts.
+The program enforces their token owner fields against the fixed treasury and buyback addresses.
+Both accounts must be initialized, belong to the selected mint and have no delegate or separate
+close authority. Mainnet USDC additionally pins both associated addresses.
+
+Use `quoteMinimum(L)` for the ordinary request minimum. Use `quoteSoftMinimum(L)` for the
+[venue-specific floor](../QUOTE.md#amounts-fees-and-limits). A contribution in raw units can
+round to zero sale tokens. Show the estimated allocation and any excess refund before signing.
 
 ## Instant openings
 
@@ -47,7 +151,7 @@ const pin = await verifyVenue4Release(connection, {
 const ix = announceV2(pin, { ...sale, venue: 4, start: 0n, end: 86_400n })
 ```
 
-For the split and instant families `walletCaps: false` selects the shared build. Read the actual
+For the split, instant and quote families `walletCaps: false` selects the shared build. Read the actual
 policy from the sale. An uncapped launch uses 304 bytes. Append a u64 fixed limit for 312 bytes.
 On venues 4 and 5, a zero u64 followed by a u16 basis-point limit gives 314 bytes. DLMM appends
 four more bytes after those fields. A nonzero allowance requires the [seeded receipt](../CAPPED.md).
@@ -57,7 +161,7 @@ The program stores the announcement at 176, opening at 184, close at 192 and exc
 at 200. For immediate sales `start === announced`. The requested duration begins at execution,
 so wallet delays do not shorten the window. Cancellation requires `now < start`.
 
-For an instant record, validate `validInstantWindow(announced, start, end)` and
+For an instant or quote record, validate `validInstantWindow(announced, start, end)` and
 `deadline === end + 172_800n`. Pass `now: announced`, `instant: true` and `customSplit: true`
 to `checkTerms` with the absolute dates, supply and allocation pairs. Derive
 `scheduled: true` from the verified release before calling `phase`. Even an immediate first-come
@@ -99,8 +203,8 @@ of existing positions. Refunds after a missed deadline use the launch program in
 The original native release uses the frozen v5 lookup table. Finalize sends `[4, poolAuthorityBump]`. Slots 0–12
 follow the common layout below. Slots 13–23 are pool (S, W), AMM authority, token vault (W), quote
 vault (W), position (S, W), NFT mint (W), launch authority NFT account (W), recipient, recipient NFT
-account (W), AMM ProgramData and Clock. A pinned protocol adds slots 24–28 as below. The record stores
-the pool at 320 and NFT mint at 712. On SOL the position starts at 80. USDC retains the sale quote
+account (W), AMM ProgramData and Clock. A pinned protocol adds slots 24–28, or 25–29 on a [Token-2022 raise](#account-slots). The record stores
+the pool at 320 and NFT mint at 712. On SOL the position starts at 80. A token raise retains the sale quote
 vault at 80 for claims and uses 676 for the position. `decodeLaunchV2` checks the owner against the
 pin and sets the scheduled flag. See the [offline client tests](test/ammV2.mjs) for both quote modes.
 
@@ -233,15 +337,15 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 |---|---|---|---|
 | 0 | 8 | magic | ASCII `LLAUNCH1` (u64 0x3148434e55414c4c), zero before Announce |
 | 8 | 1 | bump | the authority's bump |
-| 9 | 1 | quote | 0 SOL, 1 USDC |
+| 9 | 1 | quote | 0 SOL, 1 token (USDC on earlier builds, selected SPL mint on quote builds) |
 | 10 | 1 | venue | 1 original Lean AMM, 2 CPMM, 3 DAMM v2, 4 native Lean AMM v2, 5 DLMM |
 | 11 | 1 | state | 1 ANNOUNCED, 2 FINALIZED, 3 RECLAIMED |
 | 12 | 1 | token decimals | |
-| 13 | 1 | quote decimals | 9 (SOL) or the USDC mint's (6) |
+| 13 | 1 | quote decimals | 9 for SOL or the actual quote mint decimals (6 for USDC) |
 | 14 | 2 | walletCapBps | Percentage limit for venues 4 and 5 when enabled, zero otherwise |
 | 16 | 32 | mint | the launched token |
 | 48 | 32 | vault | the authority's token account holding the supply |
-| 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Position address on finalized venue 4 SOL launches. Zero on other SOL launches |
+| 80 | 32 | quote vault | The authority's token account for an SPL raise. Position address on finalized venue 4 SOL launches. Zero on other SOL launches |
 | 112 | 32 | launcher | |
 | 144 | 32 | team recipient | the team's tokens go to a token account it owns |
 | 176 | 8 | announced | time of Announce |
@@ -261,7 +365,7 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 288 | 8 | paidBack | quote paid back (refunds and the excess of claims) |
 | 296 | 8 | claimed | contributors' tokens paid |
 | 304 | 8 | teamClaimed | team tokens paid |
-| 312 | 8 | base | Initial lamports at Announce for SOL, zero for USDC |
+| 312 | 8 | base | Initial lamports at Announce for SOL, zero for token raises |
 | 320 | 32 | pool | the venue's pool (Finalize) |
 | 352 | 6 × 16 | allocation table | Entry i starts at 352 + 16i with kind u8 at +0 (0 empty, 1 presale, 2 pool, 3 team, 4 protocol) and amount u64 at +8 |
 | 356 and 372 | 2 × 4 | wallet allowance | Low and high u32 words in table padding. Zero when disabled, opening allowance in percentage mode |
@@ -281,7 +385,7 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 712 | 32 | lpKey | Lean AMM v2 or DAMM v2 position NFT mint, DLMM position, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
 
 Announce writes the fixed terms in `[8, 256)` except the state byte, and `[352, 708)`.
-Venue 4 reuses the unused 32 bytes at 80 on SOL or 676 on USDC for the position at Finalize.
+Venue 4 reuses the unused 32 bytes at 80 on SOL or 676 on token raises for the position at Finalize.
 Venue 5 records its bin step at 602, base fee at 604 and signed opening bin at 606.
 Finalize records the pool at 320 and, on Lean AMM and DAMM v2, the mint at 712. On CPMM, LockLp
 records the mint. Filter launches by size 744 and magic `LLAUNCH1` at offset zero.
@@ -324,10 +428,11 @@ Finalize the protocol destination may also repeat the LP destination.
 
 Anyone can submit Claim, Refund and TeamClaim. Payment goes to the receipt's contributor or the recorded
 team recipient. Token accounts must belong to that recipient and match the mint. The token program must
-own the mint and be SPL Token or Token-2022. The SPL slot always names SPL Token. Vaults held by the
+own the mint and be SPL Token or Token-2022. For [Token-2022 raises](#account-slots), use the quote program in the relevant payment slots and legacy SPL Token for the position NFT. Vaults held by the
 launch authority must have no delegate or close authority.
 
 A new uncapped 80-byte receipt signs its first Contribute. Wallet limits use seeded receipts.
+On a [quote program](#spl-raise-mints), the minimum is one raw unit for any mint other than USDC.
 The usual minimum **request** is 0.01 SOL (10,000,000 lamports)
 or 1 USDC (1,000,000 base units). When `fill = 1`, the final transfer can be smaller if less room remains.
 
@@ -338,7 +443,7 @@ when the verified release supports them.
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | tag (0 SOL, 1 USDC) |
+| 0 | 1 | tag (0 SOL, 1 token) |
 | 1 | 1 | the authority's bump |
 | 2 | 8 | start (≥ now + notice, ≤ now + 30 days). For instant releases use zero or an absolute start from now through 30 days ahead |
 | 10 | 8 | end (> start, ≤ start + 30 days). For instant releases use a 24-hour to 30-day duration when start is zero, otherwise an absolute close within those bounds |
@@ -379,7 +484,7 @@ Use `encodeTerms` and `decodeTerms` for the same 108 bytes in those records. Val
 | 232 | 636 | 4 | maxVolatility | Maximum volatility accumulator |
 | 236 | 640 | 4 | variableFeeControl | Variable fee control |
 | 240 | 644 | 32 | lpDest | Destination for LP tokens, fee rights or position NFT. Zero only for burns |
-| 272 | 676 | 32 | config | CPMM AmmConfig. Zero at Announce on other venues. Position on finalized venue 4 USDC sales |
+| 272 | 676 | 32 | config | CPMM AmmConfig. Zero at Announce on other venues. Position on finalized venue 4 token raises |
 
 Original Lean AMM allows `lpLock` 1 or 2. Native Lean AMM v2, CPMM and DAMM v2 allow 0 or 1. The LP destination is independent
 of the protocol. On CPMM, pass the recorded config account at Announce and Finalize. Both instructions
@@ -398,7 +503,7 @@ These rules cover standard tokens. For creator sales with custom controls apply 
 [custom token rules](#creator-settings-for-venue-4) above and use net deposits as allocation supply.
 
 The table must sum to the whole supply. The minima are 10⁶ base units for buyers and 10⁴ for the pool.
-Team tokens are capped at `⌊supply / 10⌋`. Split and instant programs take the pool token amount from the allocation table. Earlier programs require `⌊t_presale × poolBps / 10000⌋` tokens.
+Team tokens are capped at `⌊supply / 10⌋`. Split, instant and quote programs take the pool token amount from the allocation table. Earlier programs require `⌊t_presale × poolBps / 10000⌋` tokens.
 DLMM additionally requires at least 1,000,000 pool token units and 900,000 pool quote units at the soft cap.
 Without a protocol, `poolBps = 9500`, `t_protocol = 0` and `mintMode = 0`. With one, the program verifies
 the upgradeable loader, absence of upgrade authority and SHA-256 of at most 1 MiB of program data after
@@ -430,11 +535,11 @@ All venues start with these 13 accounts.
 | 3 | vault | W |
 | 4 | mint | W if mintMode = 1, else read-only |
 | 5 | token program (of the mint) | |
-| 6 | quote source, a fresh empty 165-byte wSOL account of the authority on SOL launches or the quote vault on USDC launches | W |
-| 7 | quote mint (native mint or USDC) | |
+| 6 | quote source, a fresh empty 165-byte wSOL account of the authority on SOL launches or the quote vault on token raises | W |
+| 7 | quote mint (native mint, USDC or selected SPL mint) | |
 | 8 | SPL Token (*dup ok* with #5) | |
 | 9 | System program | |
-| 10 | treasury address for SOL or treasury token account for USDC | W |
+| 10 | treasury address for SOL or treasury token account for token raises | W |
 | 11 | buyback (same) | W |
 | 12 | venue program | |
 
@@ -459,7 +564,7 @@ Append the venue accounts in order. The totals below include the common accounts
   account program. The position NFT goes to that destination whether locked or unlocked.
 
 For a pinned protocol, append five more accounts in order. They are the protocol program, program-data
-account, destination (W), destination's token account (W) and destination's USDC account (W). Use a distinct
+account, destination (W), destination's token account (W) and destination's quote token account (W). Use a distinct
 unused account in the last slot for SOL. The program-data address occupies `[4, 36)` in the protocol account.
 
 #### Transaction sequence for venues 1–3

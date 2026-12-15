@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { AddressLookupTableProgram, AddressLookupTableAccount, PublicKey, TransactionMessage, VersionedTransaction, SYSVAR_CLOCK_PUBKEY } from '@solana/web3.js';
 import * as L from '../launch.js';
 import { hookKeys } from "../creatorHook.js";
+import { inspectV1 } from '../launchWire.js';
 import { CREATOR_TABLE, creatorAddresses, preflightSettlementV2, settlementAccountsV2, announceV2, decodeLaunchV2, settlementV2, V2_AMM, verifyV2 } from '../ammV2.js';
 
 const k = n => new PublicKey(Buffer.alloc(32, n));
@@ -190,12 +191,17 @@ function mintInfo(tp, supply, decimals, authority) {
   if(d.length>82){d[165]=1;d[166]=18;d[168]=64;}
   return a;
 }
-function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,creator=false,fill=false}={}) {
+function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,creator=false,fill=false,customQuote=false,qtp=L.TOKEN}={}) {
+  if (customQuote) { usdc=true;creator=true; }
   const fixture=fixtures(cluster,capped,fixedProgram), program=fixture.launch.program, net=L.NETS[cluster];
   const release={cluster,program,walletCaps:capped};
   if (creator) {
     release.configurableFees=true;
     fixture.launch=loaderSnapshot(program,'build/lean_launch_creator'+(capped?'_capped':'')+'.so',true);
+  }
+  if (customQuote) {
+    Object.assign(release,{customQuote:true,customSplit:true,instant:true});
+    fixture.launch=loaderSnapshot(program,'build/lean_launch_quote_creator.so',true);
   }
   const {args:saleArgs,settle:args}=sale(release);
   const [payer,pool,position,nft,wsol]=addresses;
@@ -205,7 +211,7 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
   const vault=L.ata(auth,mint,tp);
   const lpDest=saleArgs.terms.lpDest;
   account.executable=false;
-  const quoteMint=new PublicKey(net.usdc), quoteVault=L.ata(auth,quoteMint);
+  const quoteMint=customQuote?k(55):new PublicKey(net.usdc), quoteVault=L.ata(auth,quoteMint,qtp);
   account.lamports=(usdc?0:Number(raised))+rent(744);
   data[12]=6;data[13]=usdc?6:9;data[600]=Number(fill);data[601]=lpLock;
   if (usdc) {
@@ -217,6 +223,12 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
     [224,10_000_000],[232,9_500_000],[248,L.VEST],[256,raised],[264,capped?11:2],[312,usdc?0:rent(744)],[448,9500]])
     data.writeBigUInt64LE(BigInt(value),off);
   data[352]=1;data[368]=2;data.writeBigUInt64LE(10_000_000n,360);data.writeBigUInt64LE(9_500_000n,376);
+  if (customQuote) {
+    data[13]=8;
+    for(const offset of [176,184])data.writeBigUInt64LE(BigInt(end)-86400n,offset);
+    data.writeBigUInt64LE(106n,208);
+    data.writeUInt32LE(1,356);
+  }
   const accounts=new Map();
   const put=(key,value)=>accounts.set(String(key),value), get=key=>accounts.get(String(key));
   for(const prog of [fixture.launch,fixture.venue]) {
@@ -237,14 +249,17 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
   }
   const clock=raw(sysvar,40);clock.data.writeBigUInt64LE(1000n);clock.data.writeBigInt64LE(BigInt(end),32);
   const refs=creator?creatorAddresses():L.altAddresses(net), alt=raw(AddressLookupTableProgram.programId,56+refs.length*32);
+  if (customQuote) args.table=new AddressLookupTableAccount({key:new PublicKey(CREATOR_TABLE),
+    state:{addresses:refs,deactivationSlot:2n**64n-1n}});
   alt.data.writeUInt32LE(1);alt.data.writeBigUInt64LE(2n**64n-1n,4);alt.data.writeBigUInt64LE(22n,12);
   refs.forEach((key,i)=>alt.data.set(key.toBytes(),56+32*i));
   put(SYSVAR_CLOCK_PUBKEY,clock);put(creator?CREATOR_TABLE:L.ALTS[cluster],alt);put(launch,account);
   if(usdc) {
-    put(quoteMint,mintInfo(L.TOKEN,2_000_000_000n,6,k(101)));
-    put(quoteVault,token(L.TOKEN,quoteMint,auth,raised));
+    put(quoteMint,mintInfo(qtp,2_000_000_000n,data[13],k(101)));
+    put(quoteVault,token(qtp,quoteMint,auth,raised));
+    if (customQuote) args.quoteVaultAccount=get(quoteVault);
     for(const owner of [net.treasury,net.buyback])
-      put(L.ata(owner,quoteMint),token(L.TOKEN,quoteMint,new PublicKey(owner),123n));
+      put(L.ata(owner,quoteMint,qtp),token(qtp,quoteMint,new PublicKey(owner),123n));
   } else {
     put(net.treasury,raw(L.SYSTEM,0));put(net.buyback,raw(L.SYSTEM,0));
   }
@@ -267,8 +282,18 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
   const simulations=[];
   const simulate=async(tx, opts)=>{
     assert.deepEqual(opts,{commitment:'finalized',minContextSlot:snapshot.slot,sigVerify:false,replaceRecentBlockhash:false});
-    assert(tx.signatures.every(sig=>!sig.some(Boolean)));
-    simulations.push(tx.serialize());
+    if (tx instanceof Uint8Array) {
+      const v1=inspectV1(tx);
+      assert(v1.signatures.every(sig=>!sig.some(Boolean)));
+      assert.equal(v1.heapSize,262144);
+      assert.equal(v1.computeUnitLimit,1400000);
+      assert.equal(v1.loadedAccountsDataSizeLimit,64*1024*1024);
+      assert.equal(v1.blockhash,snapshot.blockhash);
+      simulations.push(Uint8Array.from(tx));
+    } else {
+      assert(tx.signatures.every(sig=>!sig.some(Boolean)));
+      simulations.push(tx.serialize());
+    }
     return {context:{slot:snapshot.slot},value:{err:null}};
   };
   const input={release,args,snapshot,recovery:null,simulate,now:end};
@@ -287,7 +312,7 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
       const dst=L.decodeLaunch(data).protocol.destination;
       put(L.ata(ammAuth,mint,tp),token(tp,mint,ammAuth,0n));
       put(L.ata(dst,mint,tp),token(tp,mint,dst,0n));
-      put(L.ata(dst,quoteMint),token(L.TOKEN,quoteMint,dst,10n));
+      put(L.ata(dst,quoteMint,qtp),token(qtp,quoteMint,dst,10n));
     }
     put(L.ata(auth,nft),token(L.TOKEN,nft,auth,0n));put(L.ata(lpDest,nft),token(L.TOKEN,nft,lpDest,0n));
     advance();
@@ -538,8 +563,9 @@ test('lost prepared accounts, changed commitments and an absent journal never si
 
 import { DEVNET_V4, prepareVenue4Step, reviewVenue4, settlementFigures, verifyVenue4Release } from '../venue4Client.js';
 
-function connected(capped=false,mainnet=false,usdc=false) {
+function connected(capped=false,mainnet=false,usdc=false,options={}) {
   const f=finalized({ cluster:mainnet?'mainnet':'devnet', capped, usdc,
+    ...options,
     fixedProgram:mainnet?k(14):new PublicKey(capped?DEVNET_V4.capped:DEVNET_V4.regular) });
   const {snapshot:s,args,simulate}=f.input;
   const ctx=()=>({slot:s.slot});
@@ -710,25 +736,30 @@ test('mainnet wallet verifies the release before Announce and pins both stages t
   }
 });
 
+function attachHook(f) {
+  const {input,data,mint,put,get}=f;
+  const [hook,list]=hookKeys(k(190),mint);
+  data[465]=1;
+  const mintAcc=get(mint), mintData=Buffer.alloc(234);
+  mintData.set(mintAcc.data.subarray(0,82));
+  mintData[165]=1;
+  mintData.set([14,0,64,0],166);
+  mintData.set(hook.toBytes(),202);
+  mintAcc.data=mintData;
+  input.args.hookHint=hook;
+  const manifest=raw(hook,51);
+  manifest.data.set([105,37,101,197,75,251,102,26,39,0,0,0,1]);
+  manifest.data.set(k(191).toBytes(),17);
+  manifest.data[50]=1;
+  put(list,manifest);
+  put(hook,{...raw(L.LOADER_UPG,36),executable:true});
+}
+
 test('creator settlement uses its pinned table for both transfers, cap modes and quotes', async()=>{
   for(const capped of [false,true]) for(const usdc of [false,true]) for(const protocol of [false,true]){
     const f=finalized({capped,usdc,protocol,tp:L.TOKEN_2022,creator:true});
-    const { input, data, mint, put, get }=f;
-    const [hook,list]=hookKeys(k(190),mint);
-    data[465]=1;
-    const mintAcc=get(mint), mintData=Buffer.alloc(234);
-    mintData.set(mintAcc.data.subarray(0,82));
-    mintData[165]=1;
-    mintData.set([14,0,64,0],166);
-    mintData.set(hook.toBytes(),202);
-    mintAcc.data=mintData;
-    input.args.hookHint=hook;
-    const manifest=raw(hook,51);
-    manifest.data.set([105,37,101,197,75,251,102,26,39,0,0,0,1]);
-    manifest.data.set(k(191).toBytes(),17);
-    manifest.data[50]=1;
-    put(list,manifest);
-    put(hook,{...raw(L.LOADER_UPG,36),executable:true});
+    attachHook(f);
+    const {input}=f;
     const first=await preflightSettlementV2(input);
     assert.equal(first.stage,'prepare');
     assert.equal(first.quote.ammV2Fees.cliff,3_000_000n);
@@ -742,4 +773,114 @@ test('creator settlement uses its pinned table for both transfers, cap modes and
     assert.equal(instruction.data[2],3);
     assert.equal(instruction.accountKeyIndexes.length,protocol?35:27);
   }
+});
+
+const quoteBuild={skip:!existsSync(new URL('../../build/lean_launch_quote_creator.so',import.meta.url))};
+test('SPL creator announcements bind the verified token release, not the older USDC release',quoteBuild,async()=>{
+  const f=finalized({customQuote:true}), base={...f.fixture,...f.input.release};
+  const pin=await verifyV2(base);
+  assert(pin.customQuote && pin.customSplit && pin.instant);
+  for (const bad of [{instant:false},{customQuote:false},{walletCaps:true},{customSplit:false}])
+    await assert.rejects(verifyV2({...base,...bad}));
+  const {args}=sale(pin);
+  const x={...args,quote:1,quoteMint:f.quoteMint,customQuote:true,quoteDecimals:8,soft:106n,
+    start:0,end:86400,walletCap:1n,terms:{...args.terms,ammV2Fees:L.decodeLaunch(f.data).terms.ammV2Fees}};
+  const ix=announceV2(pin,x);
+  assert(ix.keys[8].pubkey.equals(f.quoteVault) && ix.keys[9].pubkey.equals(f.quoteMint));
+  assert.equal(ix.data.readBigUInt64LE(304),1n);
+  const t22=announceV2(pin,{...x,quoteTokenProgram:L.TOKEN_2022});
+  assert(t22.keys[8].pubkey.equals(L.ata(f.auth,f.quoteMint,L.TOKEN_2022)));
+  assert.deepEqual(t22.data,ix.data);
+  assert.equal(t22.keys.length,ix.keys.length);
+  for(const bad of [{quote:0},{customQuote:false},{quoteMint:x.mint},{quoteMint:L.NATIVE_MINT},{soft:105n},
+    {quoteDecimals:256},{quoteMint:L.NETS.mainnet.usdc,quoteDecimals:6}])
+    assert.throws(()=>announceV2(pin,{...x,...bad}));
+  assert.throws(()=>decodeLaunchV2(pin,x.launch,f.input.args.account));
+  const legacy=await verifyV2(fixtures());
+  assert.throws(()=>announceV2(legacy,{...x,terms:args.terms}));
+});
+
+test('SPL settlement keeps small transactions on v0, preserves v1 budget and simulates exact bytes',quoteBuild,async()=>{
+  for(const protocol of [false,true]) for(const tp of [L.TOKEN,L.TOKEN_2022]) for(const qtp of [L.TOKEN,L.TOKEN_2022]) {
+    const f=finalized({customQuote:true,protocol,tp,qtp});
+    if (tp===L.TOKEN_2022) attachHook(f);
+    const {input}=f;
+    const start=await preflightSettlementV2(input);
+    assert.equal(start.stage,'prepare');
+    assert.equal(start.quote.currency,'SPL');
+    assert.equal(start.quote.quoteMint,String(f.quoteMint));
+    assert.equal(start.quote.quoteTokenProgram,String(qtp));
+    assert.equal(start.slot,input.snapshot.slot);
+    if (!start.v1) assert(start.transaction.message.getAccountKeys({addressLookupTableAccounts:[start.table]}).length);
+    assert.equal(start.quote.decimals,8);
+    input.recovery=start.recovery;
+    f.land();
+    const finish=await preflightSettlementV2(input);
+    const step=settlementV2(finish.pin,{...input.args,mintAccount:f.get(f.mint),hookRead:f.get}).finalize.at(-1);
+    assert(step.keys[6].pubkey.equals(f.quoteVault) && step.keys[7].pubkey.equals(f.quoteMint));
+    assert(step.keys[8].pubkey.equals(L.TOKEN));
+    assert(step.keys[10].pubkey.equals(L.ata(f.net.treasury,f.quoteMint,qtp)));
+    assert(step.keys[11].pubkey.equals(L.ata(f.net.buyback,f.quoteMint,qtp)));
+    assert(step.keys[16].pubkey.equals(L.ata(f.ammAuth,f.quoteMint,qtp)));
+    const shift=Number(qtp===L.TOKEN_2022);
+    if(shift) assert(step.keys[24].pubkey.equals(L.TOKEN_2022));
+    assert.equal(finish.stage,'finalize');
+    assert.equal(!!finish.v1,!!start.finalizeRequiresV1);
+    if(protocol) assert(step.keys[28+shift].pubkey.equals(L.ata(step.keys[26+shift].pubkey,f.quoteMint,qtp)));
+    if(protocol && tp===L.TOKEN_2022) {
+      assert(finish.v1 && !finish.transaction && finish.bytes.length<=4096);
+      assert.deepEqual(finish.bytes,f.simulations.at(-1));
+      assert.deepEqual(finish.signers,inspectV1(finish.bytes).signerKeys.map(String));
+      await assert.rejects(preflightSettlementV2({...input,simulate:async(bytes,opts)=>{
+        const result=await input.simulate(bytes,opts);
+        bytes[8]^=1;
+        return result;
+      }}),/changed/);
+    } else {
+      assert(!finish.v1 && finish.transaction.serialize().length<=1232);
+      assert(finish.transaction.message.getAccountKeys({addressLookupTableAccounts:[finish.table]}).length);
+    }
+  }
+});
+
+test('SPL settlement verifies finalized custody and budgets for missing fee accounts',quoteBuild,async()=>{
+  for (const change of [
+    f=>{f.get(f.quoteVault).data[0]++;},f=>{f.get(f.quoteVault).owner=L.TOKEN_2022;},
+    f=>{f.get(f.quoteMint).data[44]++;},f=>{f.get(f.quoteVault).data[108]=2;},
+    f=>{f.get(L.ata(f.net.treasury,f.quoteMint)).data[32]++;},f=>{f.get(f.quoteMint).data[45]=0;},
+    f=>{f.data[13]=6;},f=>{f.data[80]++;},f=>{f.get(f.quoteVault).data[129]=1;},
+    f=>{f.get(f.quoteVault).data.writeBigUInt64LE(10n,64);}
+  ]) await refused(finalized({customQuote:true}),change);
+  const f=finalized({customQuote:true}), before=await preflightSettlementV2(f.input);
+  f.put(L.ata(f.net.treasury,f.quoteMint),null);
+  f.put(L.ata(f.net.buyback,f.quoteMint),null);
+  const after=await preflightSettlementV2(f.input);
+  assert.equal(after.quote.prepareRent-before.quote.prepareRent,2n*BigInt(rent(165)));
+  await assert.rejects(preflightSettlementV2({...f.input,args:{...f.input.args,
+    maxRentLamports:before.quote.prepareRent+before.quote.finalizeRent}}),/budget/);
+  const t22=finalized({customQuote:true,qtp:L.TOKEN_2022});
+  const checked=await preflightSettlementV2(t22.input);
+  assert.equal(checked.quote.finalizeRent-before.quote.finalizeRent,BigInt(rent(170)-rent(165)));
+  t22.get(t22.quoteMint).data[166]=14;
+  await assert.rejects(preflightSettlementV2(t22.input));
+  t22.get(t22.quoteMint).data[166]=18;
+  t22.put(t22.quoteMint,mintInfo(L.TOKEN,2_000_000_000n,8,k(101)));
+  await assert.rejects(preflightSettlementV2(t22.input));
+});
+
+test('public client reads arbitrary quote identity and routes v1 simulation without signatures',quoteBuild,async t=>{
+  const {f,args,journal,connection}=connected(false,true,false,{customQuote:true,protocol:true,tp:L.TOKEN_2022,qtp:L.TOKEN_2022});
+  attachHook(f);
+  const saved=Date.now;t.after(()=>{Date.now=saved;});Date.now=()=>f.input.now*1000;
+  const release=f.input.release;
+  const r=await reviewVenue4(connection,args.launch,undefined,release);
+  assert.equal(r.figures.quoteMint,String(f.quoteMint));
+  assert.equal(r.figures.decimals,8);
+  const setup=await prepareVenue4Step(connection,{...args,simulateV1:f.input.simulate},journal,release);
+  assert(setup.finalizeRequiresV1);
+  f.land();
+  const finish=await prepareVenue4Step(connection,{...args,simulateV1:f.input.simulate},journal,release);
+  assert.equal(finish.stage,'finalize');
+  assert(finish.v1 && finish.bytes.length);
+  assert.equal(f.simulations.length,2);
 });

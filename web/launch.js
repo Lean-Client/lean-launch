@@ -12,6 +12,7 @@ export const TOKEN_2022 = P('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb');
 export const SYSTEM = P('11111111111111111111111111111111');
 export const ATA = P('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 export const NATIVE_MINT = P('So11111111111111111111111111111111111111112');
+export const NATIVE_MINT_2022 = P('9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP');
 export const RENT_SYSVAR = P('SysvarRent111111111111111111111111111111111');
 export const COMPUTE_BUDGET = P('ComputeBudget111111111111111111111111111111');
 export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
@@ -85,8 +86,8 @@ export const ERRORS = {
   1: 'an account is not this launch\'s', 2: 'the receipt is another contributor\'s, or not open',
   3: 'the terms are out of the rules', 4: 'the mint has a mint or freeze authority, or an extension other than metadata',
   5: 'a token account the launch must hold is not plain, empty or its own, or (after the calls) a vault has a delegate or close authority', 6: 'the launch\'s authority signed',
-  7: 'not open at this time or in this state', 8: 'under the minimum contribution (0.01 SOL, 1 USDC)',
-  9: 'the other quote currency, or a USDC launch on a build that takes none (mainnet)', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
+  7: 'not open at this time or in this state', 8: 'under the minimum contribution for this launch',
+  9: 'incorrect or unsupported quote currency', 10: 'the token account is not the payee\'s', 11: 'a venue account or fee destination is not the build\'s, or the pool is not fresh',
   12: 'the venue took less than offered (SOL: beyond 16 lamports)', 13: 'the LP, its fee key or the position NFT is not where the launch recorded, or not locked as recorded', 14: 'the vault does not hold the whole supply',
   15: 'a call did not move exactly what was asked', 16: 'the allocation table is not the whole supply, the team gets over 10%, or the contributors get under 10^6 base units or the pool under 10^4',
   17: 'the protocol program is not the upgradeable loader\'s, can still be upgraded, is over 1 MiB, or is not the pinned one', 18: 'the protocol program\'s bytes are not the pinned ones',
@@ -113,16 +114,148 @@ const ix = (programId, keys, ...data) => new TransactionInstruction({ programId:
 
 /** The launch's authority ["auth", launch] and its bump. */
 export const authority = (launch, program) => PublicKey.findProgramAddressSync([enc.encode('auth'), P(launch).toBytes()], P(program));
+/** Read the authority actually selected at Announce. Other clients may
+ * legitimately have used a different valid PDA bump. */
+export function authOf(sale,program) {
+  if (!Number.isInteger(sale.bump) || sale.bump<0 || sale.bump>255) throw new Error('Invalid Launch authority bump.');
+  return PublicKey.createProgramAddressSync([enc.encode('auth'),P(sale.key).toBytes(),Uint8Array.of(sale.bump)],P(program));
+}
 /** The associated token account of `owner` for `mint` under `tokenProgram`. */
 export const ata = (owner, mint, tokenProgram = TOKEN) => PublicKey.findProgramAddressSync([P(owner).toBytes(), P(tokenProgram).toBytes(), P(mint).toBytes()], ATA)[0];
 /** Scheduled programs keep the same venues and use the treasury and buyback
  * recipients' canonical USDC accounts. Use the legacy net for the existing
  * frozen lookup table and this one for scheduled instructions only. */
-export function scheduledNet() {
-  const net = NETS.mainnet;
-  return { ...net, usdcLaunches:true,
-    treasuryUsdc:ata(net.treasury, net.usdc).toBase58(),
-    buybackUsdc:ata(net.buyback, net.usdc).toBase58() };
+export function scheduledNet(quoteMint = NETS.mainnet.usdc,tokenProgram = TOKEN) {
+  const net = NETS.mainnet, usdc = P(quoteMint).toBase58();
+  return { ...net, usdc, usdcLaunches:true,
+    treasuryUsdc:ata(net.treasury, usdc,tokenProgram).toBase58(),
+    buybackUsdc:ata(net.buyback, usdc,tokenProgram).toBase58() };
+}
+
+// A custom quote release has the existing SPL account layout. The trusted
+// release, never an untrusted ticker or the number of decimals, selects it.
+const mainUsdc = P(NETS.mainnet.usdc);
+function customMint(sale) {
+  if (sale.quote !== 1 || sale.customQuote !== true || !sale.quoteMint)
+    throw new Error('A verified SPL quote mint is required.');
+  const mint = P(sale.quoteMint);
+  if (mint.equals(SYSTEM) || mint.equals(NATIVE_MINT) || mint.equals(NATIVE_MINT_2022) || (sale.mint && mint.equals(P(sale.mint))) ||
+      (sale.usdc && !mint.equals(P(sale.usdc))))
+    throw new Error('Wrong SPL quote mint. Use a separate mint or a native SOL launch.');
+  return mint;
+}
+function validDecimals(mint, decimals) {
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= 255 && (!mint.equals(mainUsdc) || decimals === 6);
+}
+/** Only venue 4's custom release accepts a Token-2022 raise mint. */
+export function quoteTokenProgram(sale) {
+  const program = P(sale.quoteTokenProgram ?? TOKEN);
+  if (!program.equals(TOKEN) && !(program.equals(TOKEN_2022) && sale.venue === 4 &&
+      sale.customQuote === true && !customMint(sale).equals(mainUsdc)))
+    throw new Error('Unsupported quote token program for this venue.');
+  return program;
+}
+function metadataOnly(mint,d) {
+  if (d.length<170 || d.length===355 || d[165]!==1 || d.subarray(82,165).some(Boolean)) return false;
+  const seen = new Set();
+  for (let i=166;i<d.length;) {
+    // Token-2022 pads a mint that would otherwise have the multisig size.
+    if (i===355 && d.length===357 && !rd(d,i,2)) return true;
+    if (i+4>d.length) return false;
+    const type=Number(rd(d,i,2)), size=Number(rd(d,i+2,2));
+    i+=4;
+    if (seen.has(type) || i+size>d.length ||
+        !(type===18 && size===64 || type===19 && size>=80 && key(d,i+32).equals(mint))) return false;
+    seen.add(type);
+    i+=size;
+  }
+  return true;
+}
+/** Read at the selected mint. Mint and freeze authorities are permitted.
+ * For Token-2022 reject any extension beyond pointer and token metadata. */
+export function quoteMintDecimals(quoteMint, account) {
+  const mint = customMint({quote:1,customQuote:true,quoteMint}), d = account?.data;
+  const tp=account?.owner && P(account.owner);
+  if (!tp || account.executable || !(d instanceof Uint8Array) ||
+      !(tp.equals(TOKEN) && d.length===82 || tp.equals(TOKEN_2022) && !mint.equals(mainUsdc) &&
+        (d.length===82 || metadataOnly(mint,d))) || d[45] !== 1 ||
+      !validDecimals(mint,d[44]) || rd(d,0,4)>1n || rd(d,46,4)>1n)
+    throw new Error('Expected an initialized SPL mint with no extensions beyond metadata.');
+  return d[44];
+}
+/** Transfer account layout only. Callers also check its mint, owner and
+ * any stricter custody requirements for vaults and fee destinations. */
+export function validQuoteAccount(account,tokenProgram=TOKEN) {
+  const tp=P(tokenProgram), d=account?.data;
+  return !!account?.owner && P(account.owner).equals(tp) && !account.executable &&
+    (tp.equals(TOKEN) || tp.equals(TOKEN_2022)) && d instanceof Uint8Array &&
+    (d.length===165 || tp.equals(TOKEN_2022) && d.length===170 && d[165]===2 && rd(d,166,4)===7n) &&
+    d[108]===1 && !rd(d,109,4);
+}
+/** On the custom quote release only, read vaultAccount at sale.quoteVault.
+ * The 744-byte record stores this immutable vault address and its decimals.
+ * Verify SPL custody under the recorded Launch PDA before using its mint. */
+export function bindQuote(sale, vaultAccount, program) {
+  const d = vaultAccount?.data;
+  if (!sale?.key || !sale.quoteVault || !sale.mint || ![2,3,4,5].includes(sale.venue) ||
+      !vaultAccount?.owner || !validQuoteAccount(vaultAccount,vaultAccount.owner) || rd(d,72,4) ||
+      rd(d,129,4) || (vaultAccount.pubkey && !P(vaultAccount.pubkey).equals(P(sale.quoteVault))))
+    throw new Error('Invalid SPL quote vault.');
+  const auth = authOf(sale,program);
+  const quoteMint = key(d,0);
+  if (!key(d,32).equals(auth) || !validDecimals(quoteMint,sale.quoteDecimals) ||
+      (sale.quoteMint && !P(sale.quoteMint).equals(quoteMint)) ||
+      (sale.quoteTokenProgram && !P(sale.quoteTokenProgram).equals(P(vaultAccount.owner))))
+    throw new Error('Wrong SPL quote mint, decimals or vault authority.');
+  const result = {...sale, customQuote:true, quoteMint,quoteTokenProgram:P(vaultAccount.owner)};
+  customMint(result);
+  quoteTokenProgram(result);
+  return result;
+}
+/** Minimum contribution, in quote base units, before dynamic wallet limits. */
+export function quoteMinimum(sale) {
+  if (sale.customQuote === true) return customMint(sale).equals(mainUsdc) ? MIN_USDC : 1n;
+  return sale.quote ? MIN_USDC : MIN_SOL;
+}
+/** On the custom release, retain enough quote base units for the pool at
+ * the soft cap, rounded down even if the protocol share is zero. */
+export function quoteSoftMinimum(sale) {
+  const minimum = quoteMinimum(sale);
+  if (!sale.customQuote) return minimum;
+  const bps = BigInt(sale.poolBps ?? 9500);
+  if (bps < 1n || bps > 9500n) throw new RangeError('Invalid pool share.');
+  const floor = ((sale.venue === 5 ? 900000n : 100n)*10000n + bps - 1n)/bps;
+  return sale.venue === 4 && minimum > floor ? minimum : floor;
+}
+/** Never substitute an arbitrary mint on a legacy USDC release. */
+export function quoteAccounts(sale, net = NETS.mainnet) {
+  const tokenProgram=quoteTokenProgram(sale);
+  if (sale.customQuote === true) {
+    const mint = customMint(sale);
+    return {mint,tokenProgram,treasury:ata(NETS.mainnet.treasury,mint,tokenProgram),buyback:ata(NETS.mainnet.buyback,mint,tokenProgram)};
+  }
+  if (!sale.quote) return {mint:NATIVE_MINT,tokenProgram, treasury:P(net.treasury),buyback:P(net.buyback)};
+  if (![NETS.mainnet.usdc,NETS.devnet.usdc].includes(String(net.usdc)) ||
+      (sale.quoteMint && !P(sale.quoteMint).equals(P(net.usdc))))
+    throw new Error('Expected the legacy USDC mint.');
+  const fees = net === NETS.mainnet ? scheduledNet() : net;
+  return {mint:P(net.usdc),tokenProgram,treasury:P(fees.treasuryUsdc),buyback:P(fees.buybackUsdc)};
+}
+/** Create both canonical SPL fee accounts idempotently, usually at Announce. */
+export function quoteFeeAtas({payer,L}) {
+  if (!L.customQuote) return [];
+  const mint = customMint(L),tp=quoteTokenProgram(L);
+  return [NETS.mainnet.treasury,NETS.mainnet.buyback].map(owner =>
+    ix(ATA,[[payer,1,1],[ata(owner,mint,tp),0,1],[owner,0,0],[mint,0,0],[SYSTEM,0,0],[tp,0,0]],u8(1)));
+}
+/** Currency metadata for public settlement reports. Only mainnet USDC may
+ * use that ticker on the custom quote family. */
+export function quoteCurrency(sale) {
+  const decimals = sale.quoteDecimals;
+  if (!sale.customQuote) return {currency:sale.quote?'USDC':'SOL',decimals};
+  const mint = customMint(sale);
+  if (!validDecimals(mint,decimals)) throw new Error('Invalid quote decimals.');
+  return {currency:mint.equals(mainUsdc)?'USDC':'SPL', quoteMint:String(mint),quoteTokenProgram:String(quoteTokenProgram(sale)),decimals};
 }
 /** A protocol's destination: [seed, [bump]] under the protocol program (null if those seeds give a point on the curve,
  * which the program does not test; read it from the record then). */
@@ -338,6 +471,14 @@ export function phase(L, now) {
 }
 /** The contributors' price, in quote base units per token base unit, as [numerator, denominator]; and the pool's. */
 export const price = (L, used = usedOf(L)) => ({ presale: [B(used), L.tPresale], pool: [poolQuote(L, used), L.tPool] });
+/** Convert a base-unit ratio to quote tokens per whole sale token. Keep
+ * integer numerator and denominator so even large decimal gaps remain exact. */
+export function wholePrice(sale, [quoteUnits, tokenUnits]) {
+  if (![sale.decimals,sale.quoteDecimals].every(d=>Number.isInteger(d) && d>=0 && d<=255) || B(tokenUnits)<=0n)
+    throw new RangeError('Invalid token decimals or price denominator.');
+  const shift = sale.decimals - sale.quoteDecimals;
+  return [B(quoteUnits)*10n**BigInt(Math.max(shift,0)),B(tokenUnits)*10n**BigInt(Math.max(-shift,0))];
+}
 /** A proportional limit uses gross deposits before the current contribution,
  * with the soft cap as a floor. Its opening value also bounds the minimum. */
 export function openingCap(soft, bps) {
@@ -347,7 +488,7 @@ export function openingCap(soft, bps) {
   return base * BigInt(bps) / 10000n;
 }
 export function effectiveMinimum(l) {
-  const minimum = l.quote ? MIN_USDC : MIN_SOL;
+  const minimum = quoteMinimum(l);
   return l.walletCapBps ? min(minimum,openingCap(l.soft,l.walletCapBps)) : minimum;
 }
 export function walletCapAt(l, raised = l.raised) {
@@ -418,7 +559,7 @@ export const computeBudget = (units = 1400000, heap = 262144) => [ix(COMPUTE_BUD
 
 /** Announce. `table`: up to six [kind, amount]; `terms`: the pool and LP terms (`encodeTerms`); `protocol`: { program,
  * hash (32 bytes), seed (≤ 32 bytes), bump, mintMode, programData? } or null (the program must be the upgradeable loader's, frozen, of those bytes:
- * Announce checks it). The vault and the USDC quote vault default to the authority's associated accounts. A launch
+ * Announce checks it). The vault and the SPL quote vault default to the authority's associated accounts. A launch
  * with no team share may name the launcher as `team`. */
 export function announce(a) {
   if (a.terms?.binStep != null || a.terms?.baseFeeBps != null) throw new Error('Use announceDlmm for DLMM settings.');
@@ -426,10 +567,16 @@ export function announce(a) {
   if (Object.hasOwn(a.terms ?? {},'ammV2Fees') || a.customToken || a.walletCapBps || a.mintMode === 2 || a.protocol?.mintMode === 2)
     throw new Error('Custom pool and token terms require a verified announceV2 release.');
   const cap = B(a.walletCap ?? 0n);
-  if (cap && (cap < (a.quote ? MIN_USDC : MIN_SOL) || cap > B(a.hard))) throw new RangeError('Wallet limit outside the sale bounds.');
+  if (cap && (cap < quoteMinimum(a) || cap > B(a.hard))) throw new RangeError('Wallet limit outside the sale bounds.');
+  if (a.customQuote) {
+    if (a.venue === 1 || !validDecimals(customMint(a),a.quoteDecimals) ||
+        B(a.soft) < quoteSoftMinimum(a) || B(a.soft) > B(a.hard))
+      throw new RangeError('Invalid SPL quote decimals, venue or soft cap.');
+  }
   if (a.protocol && a.projectRef != null) throw new Error('A protocol launch uses its token metadata.');
   const profile = encodeProfile(a.projectRef);
-  const [auth, bump] = authority(a.launch, a.program);
+  const bump = a.bump ?? authority(a.launch, a.program)[1];
+  const auth = authOf({key:a.launch,bump},a.program);
   const tp = P(a.tokenProgram ?? TOKEN), x = a.protocol;
   const vault = a.vault ?? ata(auth, a.mint, tp);
   const table = [...a.table]; while (table.length < 6) table.push([0, 0]);
@@ -440,7 +587,11 @@ export function announce(a) {
     ...table.map(([k, n]) => concat(u8(k), u64(n))), x ? P(x.program).toBytes() : new Uint8Array(32), x ? Uint8Array.from(x.hash) : profile.slice(0, 32), seed,
     encodeTerms(a.terms), cap ? u64(cap) : new Uint8Array());
   const keys = [[a.launch, 1, 1], [a.launcher, 1, 0], [a.launcherToken, 0, 1], [vault, 0, 1], [a.mint, 0, 0], [auth, 0, 0], [tp, 0, 0], [a.team, 0, 0]];
-  if (a.quote) keys.push([a.quoteVault ?? ata(auth, a.usdc), 0, 1], [a.usdc, 0, 0]);
+  if (a.quote) {
+    const mint = resolveQuoteMint(a,a.quoteMint ?? a.usdc);
+    const qtp=quoteTokenProgram(a);
+    keys.push([a.quoteVault ?? ata(auth,mint,qtp),0,1],[mint,0,0]);
+  }
   // CPMM: the fee tier the terms name (only CPMM's terms name one), which Announce checks
   if (a.terms?.config) keys.push([a.terms.config, 0, 0]);
   if (x) keys.push([x.program, 0, 0], [x.programData ?? programData(x.program), 0, 0]);
@@ -475,21 +626,44 @@ export function checkV2Sale(sale, configurableFees) {
 }
 /** The program-data account of an upgradeable program. */
 export const programData = (program) => pda([program], LOADER_UPG);
-const authOf = (L, program) => PublicKey.createProgramAddressSync([enc.encode('auth'), L.key.toBytes(), Uint8Array.of(L.bump)], P(program));
-/** Contribute `amount` (SOL: lamports; USDC: base units from `contributorUsdc`). A fresh v5 receipt signs. A seeded receipt has no extra signer. */
-export const contribute = ({ program, L, receipt, contributor, amount, newReceipt = false, contributorUsdc, usdc }) =>
-  L.quote === 0 ? ix(program, [[L.key, 0, 1], [receipt, newReceipt, 1], [contributor, 1, 1], [SYSTEM, 0, 0]], u8(2), u64(amount))
-    : ix(program, [[L.key, 0, 1], [receipt, newReceipt, 1], [contributor, 1, 0], [contributorUsdc, 0, 1], [L.quoteVault, 0, 1], [usdc, 0, 0], [TOKEN, 0, 0]], u8(3), u64(amount));
+function resolveQuoteMint(sale, explicit) {
+  quoteTokenProgram(sale);
+  const mint = sale.customQuote ? customMint(sale) : sale.quote === 0 ? NATIVE_MINT :
+    P(sale.quoteMint ?? explicit ?? NETS.mainnet.usdc);
+  if ((explicit != null && !mint.equals(P(explicit))) || (sale.quote && sale.usdc && !mint.equals(P(sale.usdc))) ||
+      (sale.quote && !sale.customQuote &&
+      ![NETS.mainnet.usdc,NETS.devnet.usdc].includes(String(mint))))
+    throw new Error('Quote mint does not match the selected release or launch.');
+  return mint;
+}
+function receiptQuote(sale, contributor, {quoteMint, contributorQuote, usdc, contributorUsdc}) {
+  const mint = resolveQuoteMint(sale,quoteMint ?? usdc);
+  if ((usdc && !mint.equals(P(usdc))) ||
+      (contributorQuote && contributorUsdc && !P(contributorQuote).equals(P(contributorUsdc))))
+    throw new Error('Conflicting quote accounts.');
+  const account = contributorQuote ?? contributorUsdc ?? ata(contributor,mint,quoteTokenProgram(sale));
+  return [[account,0,1],[sale.quoteVault,0,1],[mint,0,0]];
+}
+/** Contribute in lamports or SPL base units. Legacy usdc and contributorUsdc
+ * aliases still work. The default SPL account is the contributor's ATA. */
+export function contribute({program,L,receipt,contributor,amount,newReceipt=false,...quote}) {
+  const keys = [[L.key,0,1],[receipt,newReceipt,1],[contributor,1,!L.quote]];
+  if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[quoteTokenProgram(L),0,0]);
+  else keys.push([SYSTEM,0,0]);
+  return ix(program,keys,u8(L.quote ? 3 : 2),u64(amount));
+}
 /** Claim a receipt's tokens (to `tokenAccount`, the contributor's) and the quote above the hard cap. */
-export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, contributorUsdc, usdc }) {
+export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, ...quote }) {
   const keys = [[L.key, 0, 1], [receipt, 0, 1], [contributor, 0, 1], [tokenAccount, 0, 1], [L.vault, 0, 1], [L.mint, 0, 0], [authOf(L, program), 0, 0], [tokenProgram, 0, 0]];
-  if (L.quote) keys.push([contributorUsdc, 0, 1], [L.quoteVault, 0, 1], [usdc, 0, 0], [TOKEN, 0, 0]);
+  if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[quoteTokenProgram(L),0,0]);
   return ix(program, keys, u8(L.quote ? 6 : 5));
 }
 /** Refund a receipt in full (refundable launches). */
-export const refund = ({ program, L, receipt, contributor, contributorUsdc, usdc }) =>
-  L.quote === 0 ? ix(program, [[L.key, 0, 1], [receipt, 0, 1], [contributor, 0, 1]], u8(7))
-    : ix(program, [[L.key, 0, 1], [receipt, 0, 1], [contributor, 0, 1], [contributorUsdc, 0, 1], [L.quoteVault, 0, 1], [usdc, 0, 0], [authOf(L, program), 0, 0], [TOKEN, 0, 0]], u8(8));
+export function refund({program,L,receipt,contributor,...quote}) {
+  const keys = [[L.key,0,1],[receipt,0,1],[contributor,0,1]];
+  if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[authOf(L,program),0,0],[quoteTokenProgram(L),0,0]);
+  return ix(program,keys,u8(L.quote ? 8 : 7));
+}
 /** The launcher takes the supply back (before the window, or when refundable). */
 export const reclaim = ({ program, L, launcherToken, tokenProgram = TOKEN }) =>
   ix(program, [[L.key, 0, 1], [L.launcher, 1, 0], [launcherToken, 0, 1], [L.vault, 0, 1], [L.mint, 0, 0], [authOf(L, program), 0, 0], [tokenProgram, 0, 0]], u8(9));
@@ -504,7 +678,7 @@ export const ammVenue = ({ pool, ammAuthority, vaultA, vaultB, lpMint, lpAccount
   ({ quoteFirst, lpMint, keys: [[pool, 0, 1], [ammAuthority, 0, 0], [vaultA, 0, 1], [vaultB, 0, 1], [lpMint, 0, 1], [lpAccount, 0, 1], [lpDest, 0, 1], [lpOut, 0, 1]] });
 /** Raydium CPMM's eleven accounts, all derived. */
 export function cpmmVenue({ net, L, program, quoteMint }) {
-  const prog = P(net.cpmm), q = P(quoteMint), auth = authOf(L, program);
+  const prog = P(net.cpmm), q = resolveQuoteMint(L,quoteMint ?? quoteAccounts(L,net).mint), auth = authOf(L, program);
   const quoteFirst = cmp(q.toBytes(), L.mint.toBytes()) < 0;
   const [m0, m1] = quoteFirst ? [q, L.mint] : [L.mint, q];
   const config = L.terms?.config ?? P(net.cpmmConfig);
@@ -515,7 +689,7 @@ export function cpmmVenue({ net, L, program, quoteMint }) {
 /** Meteora DAMM v2's nine accounts for a fresh position NFT mint (a keypair that signs); A = the token, B = the quote;
  * then the LP's three: the destination, its associated account of the NFT (Token-2022) and the ATA program. */
 export function dammVenue({ net, L, quoteMint, nftMint, lpDest }) {
-  const prog = P(net.damm), q = P(quoteMint), nft = P(nftMint), dest = P(lpDest ?? L.terms.lpDest);
+  const prog = P(net.damm), q = resolveQuoteMint(L,quoteMint ?? quoteAccounts(L,net).mint), nft = P(nftMint), dest = P(lpDest ?? L.terms.lpDest);
   const [hi, lo] = cmp(L.mint.toBytes(), q.toBytes()) > 0 ? [L.mint, q] : [q, L.mint];
   const pool = pda(['cpool', hi, lo], prog), position = pda(['position', nft], prog);
   return { quoteFirst: false, pool, position, nftOut: ata(dest, nft, TOKEN_2022), keys: [[nft, 1, 1], [pda(['position_nft_account', nft], prog), 0, 1], [net.dammAuth, 0, 0], [pool, 0, 1],
@@ -528,7 +702,7 @@ export function dammVenue({ net, L, quoteMint, nftMint, lpDest }) {
  * the instructions and the signers' public keys beyond the payer. */
 export function lockLp({ program, net, L, payer, nftMint, unused }) {
   if (L.venue === 4) throw new Error('AMM v2 locks the position inside settlementV2.');
-  const v = cpmmVenue({ net, L, program, quoteMint: L.quote ? P(net.usdc) : NATIVE_MINT });
+  const v = cpmmVenue({ net, L, program });
   const prog = P(net.cpmm), dest = L.terms.lpDest, auth = authOf(L, program), locked = L.terms.lpLock === 0;
   const nft = locked ? P(nftMint) : P(nftMint ?? unused?.[0] ?? Keypair.generate().publicKey);
   const lockAuth = P(net.lockAuth), lock = P(net.lock);
@@ -555,14 +729,14 @@ export function lockLp({ program, net, L, payer, nftMint, unused }) {
 /** Finalize: the common accounts, the venue's (`venue` from ammVenue / cpmmVenue / dammVenue, the LP's accounts
  * included), and with a protocol its five (`protocol`: { programData, token, quote }; unused ones any distinct
  * accounts). On CPMM, `lockLp` follows in the same transaction. `quoteSource`: SOL, the
- * fresh wSOL account of the authority; USDC, omitted (the quote vault). */
+ * fresh wSOL account of the authority; SPL, omitted (the quote vault). */
 export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quoteSource, venue, protocol, liquidity, sqrtPrice }) {
   if (L.venue !== 5 && !Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
-  const auth = authOf(L, program), q = L.quote ? P(net.usdc) : NATIVE_MINT;
+  const auth = authOf(L, program), {mint:q,treasury,buyback} = quoteAccounts(L,net);
   const mm = L.protocol?.mintMode === 1;
   const vprog = L.venue === 5 ? DLMM_PROGRAM : L.venue === 1 ? net.amm : L.venue === 2 ? net.cpmm : net.damm;
   const keys = [[L.key, 0, 1], [finalizer, 1, 1], [auth, 0, 1], [L.vault, 0, 1], [L.mint, 0, mm], [tokenProgram, 0, 0], [L.quote ? L.quoteVault : quoteSource, 0, 1],
-    [q, 0, 0], [TOKEN, 0, 0], [SYSTEM, 0, 0], [L.quote ? net.treasuryUsdc : net.treasury, 0, 1], [L.quote ? net.buybackUsdc : net.buyback, 0, 1], [vprog, 0, 0], ...venue.keys];
+    [q, 0, 0], [TOKEN, 0, 0], [SYSTEM, 0, 0], [treasury,0,1], [buyback,0,1], [vprog, 0, 0], ...venue.keys];
   if (L.protocol) keys.push([L.protocol.program, 0, 0], [protocol.programData, 0, 0], [L.protocol.destination, 0, 1], [protocol.token, 0, 1], [protocol.quote, 0, 1]);
   let data = concat(u8(4), u8(venue.quoteFirst ? 1 : 0));
   if (L.venue === 5) {
@@ -600,7 +774,7 @@ const disc = (name) => { // Anchor's instruction discriminators the two venues' 
  * locking program, into its associated accounts of the two mints (made first, idempotently). `feeKey`: the fee key's
  * mint (the locked-liquidity record's, `cpmmFeeKey`). */
 export function cpmmCollectFees({ net, L, program, owner, feeKey, tokenProgram = TOKEN }) {
-  const v = cpmmVenue({ net, L, program, quoteMint: L.quote ? P(net.usdc) : NATIVE_MINT }), prog = P(net.cpmm), lock = P(net.lock), lockAuth = P(net.lockAuth);
+  const v = cpmmVenue({ net, L, program }), prog = P(net.cpmm), lock = P(net.lock), lockAuth = P(net.lockAuth);
   const tp = (m) => (P(m).equals(L.mint) ? P(tokenProgram) : TOKEN);
   const r0 = ata(owner, v.m0, tp(v.m0)), r1 = ata(owner, v.m1, tp(v.m1));
   const ataIx = (acct, mint) => ix(ATA, [[owner, 1, 1], [acct, 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp(mint), 0, 0]], u8(1));
@@ -614,7 +788,7 @@ export const cpmmLockedFilters = (pool) => [{ memcmp: { offset: 64, bytes: P(poo
 /** DAMM v2: the position NFT's holder (`owner`, who signs) claims the position's fees into its associated accounts of
  * the two mints (made first). `nftMint`: the position's NFT (`dammPositionFilters`). */
 export function dammClaimFees({ net, L, owner, nftMint, tokenProgram = TOKEN }) {
-  const prog = P(net.damm), q = L.quote ? P(net.usdc) : NATIVE_MINT, nft = P(nftMint), pool = L.pool;
+  const prog = P(net.damm), q = quoteAccounts(L,net).mint, nft = P(nftMint), pool = L.pool;
   const ra = ata(owner, L.mint, tokenProgram), rb = ata(owner, q, TOKEN);
   const ataIx = (acct, mint, tp) => ix(ATA, [[owner, 1, 1], [acct, 0, 1], [owner, 0, 0], [mint, 0, 0], [SYSTEM, 0, 0], [tp, 0, 0]], u8(1));
   return [ataIx(ra, L.mint, tokenProgram), ataIx(rb, q, TOKEN), ix(prog, [[net.dammAuth, 0, 0], [pool, 0, 0], [pda(['position', nft], prog), 0, 1], [ra, 0, 1], [rb, 0, 1],
@@ -731,7 +905,7 @@ export function dlmmBin(step, tokens, quote) {
 }
 export function dlmmVenue({ L, quoteMint, program }) {
   if (L.venue !== 5 || !validDlmmTerms(L.terms)) throw new Error('Expected DLMM terms.');
-  const x = P(L.mint), y = P(quoteMint);
+  const x = P(L.mint), y = resolveQuoteMint(L,quoteMint);
   const [lo, hi] = cmp(x.toBytes(), y.toBytes()) < 0 ? [x,y] : [y,x];
   const pool = pda([DLMM_BASE,lo,hi],DLMM_PROGRAM);
   const active = L.state === FINALIZED ? L.terms.activeId : dlmmBin(L.terms.binStep,L.tPool,poolQuote(L));
@@ -747,6 +921,7 @@ export function dlmmVenue({ L, quoteMint, program }) {
 export function dlmmManage({program, L, quoteMint, tokenProgram=TOKEN, owner, remove=false}) {
   if (L.venue !== 5 || L.state !== FINALIZED || !L.lpKey || !P(owner).equals(P(L.terms.lpDest)) ||
       (remove && L.terms.lpLock !== 1)) throw new Error('DLMM position action unavailable.');
+  quoteMint = resolveQuoteMint(L,quoteMint);
   const v = dlmmVenue({L,quoteMint,program});
   if (!v.pool.equals(P(L.pool)) || !v.position.equals(P(L.lpKey))) throw new Error('Wrong DLMM pool.');
   return ix(program, [[L.key,0,1],[authOf(L,program),0,0],[owner,1,0],[v.pool,0,1],[v.position,0,1],

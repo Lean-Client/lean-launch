@@ -66,7 +66,8 @@ Resolve relative dates against the chain clock using checked additions. -/
 /-- Common record and custody checks. The native release measures the spendable
 deposit before allocating. Other venues still require the entire mint supply. -/
 @[inline] def begin (native instant : Bool) (a : AnnounceAccs) (quoteVault quoteMint pprog pdata cfg : AccountView)
-    (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix extra count : Ptr) : SolanaM Unit := do
+    (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix extra count : Ptr)
+    (checked2022 : Bool := false) : SolanaM Unit := do
   requireSigner a.launch
   requireWritable a.launch
   requireOwner a.launch progId Err.illegalOwner
@@ -93,7 +94,9 @@ deposit before allocating. Other venues still require the entire mint supply. -/
   else
     checkHeld a.vault a.auth a.tokProg.keyPtr a.mint.keyPtr
   if quote != 0 then
-    SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 1) E.wrongQuote
+    -- Only Quote2022.nativeInstant opts into the metadata-only mint policy.
+    if checked2022 then SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 2) E.wrongQuote
+    else SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 1) E.wrongQuote
     checkHeld quoteVault a.auth quoteMint.ownerPtr quoteMint.keyPtr
   if !(← keyIs (ix + 100) (0, 0, 0, 0)) then
     requireKey pprog (ix + 100) E.notFrozen

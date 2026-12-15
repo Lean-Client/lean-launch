@@ -1,4 +1,5 @@
 //! Offline tests using the real Meteora DLMM ELF. No wallet or network.
+use super::wallet_cap::Release;
 use super::wallet_cap::{deposit, fee_balances, sale_ix, unit};
 use super::*;
 use sha2::{Digest, Sha256};
@@ -31,7 +32,7 @@ pub(super) fn chain_for(name: &str) -> Chain {
     c
 }
 fn round(q: u8, step: u16, fee: u16, locked: bool, cap: u64, kind: Tok) {
-    round_allocation(q, step, fee, locked, cap, kind, None, false)
+    round_allocation(q, step, fee, locked, cap, kind, None, Release::Scheduled)
 }
 fn round_allocation(
     q: u8,
@@ -41,16 +42,19 @@ fn round_allocation(
     cap: u64,
     kind: Tok,
     pool: Option<u64>,
-    immediate: bool,
+    release: Release,
 ) {
-    let mut c = if immediate {
+    let immediate = release != Release::Scheduled;
+    let mut c = if matches!(release, Release::Quote(_)) {
+        chain_for("quote_dlmm")
+    } else if immediate {
         chain_for("instant_dlmm")
     } else if pool.is_some() {
         chain_for("split_dlmm")
     } else {
         chain()
     };
-    let u = unit(q);
+    let u = release.configure(&mut c, q);
     let protocol = fee == 77;
     let odd = if fee == 99 { 7u64 } else { 0 };
     let mut p = params(
@@ -142,7 +146,7 @@ fn round_allocation(
         let pq = if q == 0 {
             address!("SysvarC1ock11111111111111111111111111111111")
         } else {
-            c.ata(&USDC, &pr.dest)
+            c.ata(&l.qmint(), &pr.dest)
         };
         ext = vec![
             ro(pr.prog),
@@ -164,6 +168,7 @@ fn round_allocation(
             &19i32.to_le_bytes(),
         ])
     };
+    let (treasury, buyback) = c.fee_accounts(q);
     let fin = |i: i32| Instruction {
         program_id: c.prog,
         accounts: [
@@ -178,8 +183,8 @@ fn round_allocation(
                 ro(y),
                 ro(TOKEN),
                 ro(SYSTEM),
-                w(if q == 0 { c.treasury } else { TREASURY_USDC }),
-                w(if q == 0 { c.buyback } else { BUYBACK_USDC }),
+                w(treasury),
+                w(buyback),
                 ro(DLMM),
                 w(pool),
                 w(rx),
@@ -209,6 +214,9 @@ fn round_allocation(
         assert!(err.contains(&custom(NOT_NOW)), "{err}");
     }
     c.set_time(l.p.end);
+    if q == 1 && l.qmint() != USDC {
+        wallet_cap::reject_quote_changes(&mut c, &l, &good, &[]);
+    }
     let before = fee_balances(&c, q);
     let snapshot = c.data(&l.key).to_vec();
     let current = c.account(&PD);
@@ -237,6 +245,7 @@ fn round_allocation(
     }
     assert_eq!(c.balance(&rx), p.tpool - p.tpool % 10);
     assert_eq!(c.balance(&ry), offered - offered % 10);
+    assert_eq!(&c.data(&ry)[..32], l.qmint().as_ref());
     assert_eq!(
         fee_balances(&c, q),
         (
@@ -327,7 +336,7 @@ fn split_bin_settlement() {
             0,
             Tok::Spl,
             Some(100_000_000_000_000),
-            false,
+            Release::Scheduled,
         );
         round_allocation(
             q,
@@ -337,7 +346,7 @@ fn split_bin_settlement() {
             10 * unit(q),
             Tok::T22Meta,
             Some(1_600_000_000_000_007),
-            false,
+            Release::Scheduled,
         );
         round_allocation(
             q,
@@ -347,7 +356,7 @@ fn split_bin_settlement() {
             10 * unit(q),
             Tok::Spl,
             Some(5 * unit(q)),
-            false,
+            Release::Scheduled,
         );
     }
 }
@@ -357,7 +366,7 @@ fn split_bin_settlement() {
 #[ignore = "requires the pinned offline DLMM program"]
 fn instant_bin_settlement() {
     for q in [0, 1] {
-        round_allocation(q, 50, 35, false, 0, Tok::Spl, None, true);
+        round_allocation(q, 50, 35, false, 0, Tok::Spl, None, Release::Instant);
         round_allocation(
             q,
             100,
@@ -366,7 +375,7 @@ fn instant_bin_settlement() {
             10 * unit(q),
             Tok::T22Meta,
             Some(1_600_000_000_000_007),
-            true,
+            Release::Instant,
         );
         round_allocation(
             q,
@@ -376,7 +385,7 @@ fn instant_bin_settlement() {
             10 * unit(q),
             Tok::Spl,
             Some(5 * unit(q)),
-            true,
+            Release::Instant,
         );
     }
 }
@@ -422,5 +431,28 @@ fn dlmm_refunds_and_dynamic_cap() {
             assert!(qbal(&c, &l, &alice) >= before + u / 5);
             assert!(c.send(&[ix], &[]).is_err());
         }
+    }
+}
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires the pinned offline DLMM program"]
+fn quote_mint_bin_settlement() {
+    for (release, u) in [
+        (Release::Quote(None), unit(1)),
+        (Release::Quote(Some(8)), 100_000_000),
+    ] {
+        round_allocation(1, 50, 35, false, 0, Tok::Spl, None, release);
+        round_allocation(
+            1,
+            100,
+            77,
+            true,
+            10 * u,
+            Tok::T22Meta,
+            Some(1_600_000_000_000_007),
+            release,
+        );
+        round_allocation(1, 50, 30, true, 10 * u, Tok::Spl, Some(5 * u), release);
     }
 }

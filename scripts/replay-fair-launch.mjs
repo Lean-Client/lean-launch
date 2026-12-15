@@ -13,6 +13,7 @@ import * as L from "../web/launch.js";
 import {decodeLaunchV2, verifyV2, V2_AMM, V2_GENESIS} from "../web/ammV2.js";
 import {splitBuilds} from "../web/splitBuilds.js";
 import {instantBuilds} from "../web/instantBuilds.js";
+import {quoteBuilds} from "../web/quoteBuilds.js";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const pins=JSON.parse(readFileSync(new URL("fair-launch-releases.json",import.meta.url),"utf8"));
@@ -26,9 +27,9 @@ export function releaseFor(program) {
     if(Object.hasOwn(p.programs,program)) {
       const {programs,...terms}=p;
       const r={family,program,...terms,...programs[program]};
-      if(family==="split" || family==="instant") {
+      if(family==="split" || family==="instant" || family==="quote") {
         // One pinned executable per venue. Optional limits live in each sale.
-        const expected=(family==="instant" ? instantBuilds : splitBuilds)[r.venue];
+        const expected=({instant:instantBuilds,split:splitBuilds,quote:quoteBuilds})[family][r.venue];
         requireThat(expected && r.capped===false && r.size===expected[0] && r.sha256===expected[1] &&
           r.manifest==="build/"+family.toUpperCase()+"-SHA256SUMS" && r.build==="check-"+family+"-built" &&
           r.proofs.length===1 && r.proofs[0]===family+"-proofs");
@@ -43,7 +44,7 @@ export function releaseFor(program) {
 // These amounts are the recorded partition. Replay does not prove the original
 // mint supply, transfer tax or the number of tokens any one wallet will receive.
 function splitEvidence(l,raw,instant) {
-  const minimum=l.quote ? L.MIN_USDC : L.MIN_SOL;
+  const minimum=L.quoteMinimum(l);
   const {notice,window}=L.NETS.mainnet;
   requireThat(l.quote<=1 && l.deadline===l.end+window && !L.checkPoolTerms(l.venue,l.terms) &&
     (l.venue>=4 || raw.readUInt16LE(14)===0) &&
@@ -78,7 +79,24 @@ async function rpc(method,params) {
   return body.result;
 }
 
-// Discover the program, then bind the sale and executable to one finalized bank.
+const accountInfo=a=>{
+  requireThat(a?.data?.[1]==="base64" && typeof a.data[0]==="string");
+  return {...a,data:Buffer.from(a.data[0],"base64")};
+};
+function quoteEvidence(l,account,vault) {
+  const {mint,tokenProgram,treasury,buyback}=L.quoteAccounts(l);
+  const decimals=L.quoteMintDecimals(mint,account);
+  requireThat(String(account.owner)===String(tokenProgram) && decimals===l.quoteDecimals && l.soft>=L.quoteSoftMinimum(l));
+  const authorityAt=offset=>account.data.readUInt32LE(offset) ?
+    String(new PublicKey(account.data.subarray(offset+4,offset+36))) : null;
+  return {mint:String(mint),token_program:String(tokenProgram),decimals,vault:String(l.quoteVault),
+    vault_units:String(vault.data.readBigUInt64LE(64)),minimum_deposit_units:String(L.effectiveMinimum(l)),
+    mint_authority:authorityAt(0),freeze_authority:authorityAt(46),
+    treasury_ata:String(treasury),buyback_ata:String(buyback)};
+}
+
+// Discover the program and, on token-quote releases, the mint through the
+// immutable vault. Re-read all identities together in one finalized bank.
 export async function inspect(address,query=rpc) {
   requireThat(canonical(address));
   const opts={commitment:"finalized",encoding:"base64"};
@@ -88,20 +106,34 @@ export async function inspect(address,query=rpc) {
   const keys=[clock,address,program,String(L.programData(program))];
   if(release.venue===5) keys.push(String(L.DLMM_PROGRAM),String(L.DLMM_DATA));
   if(release.venue===4) keys.push(amm,String(L.programData(amm)));
-  const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot:first.context.slot}]);
+  const customQuote=release.family==="quote";
+  let minContextSlot=first.context.slot;
+  if(customQuote) {
+    const hint=L.decodeLaunch(accountInfo(first.value).data,address);
+    requireThat(hint?.quote===1 && hint.venue===release.venue);
+    const vault=await query("getAccountInfo",[String(hint.quoteVault),{...opts,minContextSlot}]);
+    requireThat(Number.isSafeInteger(vault.context.slot) && vault.context.slot>=minContextSlot);
+    minContextSlot=vault.context.slot;
+    const bound=L.bindQuote(hint,accountInfo(vault.value),program);
+    keys.push(String(bound.quoteVault),String(bound.quoteMint));
+  }
+  const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot}]);
   const slot=context.slot;
-  requireThat(Number.isSafeInteger(slot) && slot>=first.context.slot && keys.length===value.length);
-  const [ck,sale,executable,programData,venueExe,venueData]=value.map(a=>{
-    requireThat(a.data[1]==="base64");
-    return {...a,data:Buffer.from(a.data[0],"base64")};
-  });
+  requireThat(Number.isSafeInteger(slot) && slot>=minContextSlot && keys.length===value.length);
+  const rows=value.map(accountInfo);
+  const [ck,sale,executable,programData,venueExe,venueData]=rows;
   requireThat(ck.owner==="Sysvar1111111111111111111111111111111111111" && ck.data.length===40 &&
     Number(ck.data.readBigUInt64LE(0))===slot && Math.abs(Number(ck.data.readBigInt64LE(32))-Date.now()/1000)<100);
   requireThat(!sale.executable && sale.owner===program);
-  const l=L.decodeLaunch(sale.data,address);
-  const instant=release.family==="instant", customSplit=instant || release.family==="split";
+  let l=L.decodeLaunch(sale.data,address);
+  const instant=customQuote || release.family==="instant", customSplit=instant || release.family==="split";
   requireThat(l && l.venue===release.venue && (customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
+  if(customQuote) {
+    l=L.bindQuote(l,rows.at(-2),program);
+    requireThat(String(l.quoteVault)===keys.at(-2) && String(l.quoteMint)===keys.at(-1));
+  }
   const evidence=customSplit ? splitEvidence(l,sale.data,instant) : {};
+  if(customQuote) evidence.quote=quoteEvidence(l,rows.at(-1),rows.at(-2));
   if(l.venue===4 && !customSplit) L.checkV2Sale(l,release.family==="creator");
   const p=executable.data,d=programData.data;
   requireThat(executable.executable && !programData.executable && executable.owner===String(L.LOADER_UPG) &&
@@ -124,9 +156,9 @@ export async function inspect(address,query=rpc) {
   }
   if(l.venue===4){
     const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
-      configurableFees:customSplit || release.family==="creator",customSplit,instant,launch:{program,executable,programData},
+      configurableFees:customSplit || release.family==="creator",customSplit,instant,customQuote,launch:{program,executable,programData},
       venue:{program:amm,executable:venueExe,programData:venueData}});
-    if(customSplit) decodeLaunchV2(pin,address,sale);
+    if(customSplit) decodeLaunchV2(pin,address,sale,customQuote ? rows.at(-2) : undefined);
     settlement={program:amm,frozen:pin.venueFrozen,pinned_build:true};
   }
   return {release,bytes,observation:{address,mint:String(l.mint),program,slot,sale_sha256:sha(sale.data),
@@ -178,12 +210,15 @@ export function compareBuild(dir,release,bytes) {
   requireThat(local.length===release.size && sha(local)===release.sha256 && local.equals(bytes));
 }
 
-export async function replay(address,{checkOnly=false,program,mint}={},read=inspect,run=make) {
+export async function replay(address,{checkOnly=false,program,mint,quoteMint}={},read=inspect,run=make) {
   const {release:r,bytes,observation:before}=await read(address);
-  requireThat((!program || program===r.program) && (!mint || mint===before.mint));
+  requireThat((!program || program===r.program) && (!mint || mint===before.mint) &&
+    (!quoteMint || quoteMint===before.quote?.mint));
   const report={family:r.family,revision:r.revision,release_file:r.file,initial:before,
     rebuild:"not_run",source_proofs:r.proofs.length?"not_run":"not_applicable",
-    scope:r.family==="instant"
+    scope:r.family==="quote"
+      ? "Source checks for SPL mint, custody, fee owners and liquidity bounds. These do not freeze the issuer's authorities or prove executable equivalence or full settlement."
+      : r.family==="instant"
       ? "Split.instantDates source timing and allocation checks under stated assumptions. This excludes the full announcement, executable equivalence and settlement."
       : r.family==="split"
       ? "Split.terms source checks and client allocation arithmetic under stated assumptions. This excludes the full announcement, executable equivalence and settlement."
@@ -205,7 +240,8 @@ export async function replay(address,{checkOnly=false,program,mint}={},read=insp
     }
     const after=await read(address);
     requireThat(after.observation.slot>=before.slot && after.release.program===r.program &&
-      after.observation.mint===before.mint && after.bytes.equals(bytes));
+      after.observation.mint===before.mint && after.bytes.equals(bytes) &&
+      ["mint","vault","decimals","token_program"].every(k=>after.observation.quote?.[k]===before.quote?.[k]));
     return {...report,latest:after.observation,sale_account_changed:after.observation.sale_sha256!==before.sale_sha256};
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
@@ -215,9 +251,9 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     const args=process.argv.slice(2);
     const checkOnly=args[0]==="--check-only";
     if(checkOnly) args.shift();
-    requireThat((args.length===1 || args.length===3) && args.every(canonical));
-    const [address,program,mint]=args;
-    console.log(JSON.stringify(await replay(address,{checkOnly,program,mint}),null,2));
+    requireThat([1,3,4].includes(args.length) && args.every(canonical));
+    const [address,program,mint,quoteMint]=args;
+    console.log(JSON.stringify(await replay(address,{checkOnly,program,mint,quoteMint}),null,2));
   } catch {
     console.error("Replay incomplete. Check the mainnet sale address, expected program and mint, finalized RPC, pinned source checkout and toolchain. Do not rely on an incomplete run.");
     process.exitCode=1;

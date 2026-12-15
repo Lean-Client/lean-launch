@@ -2,8 +2,8 @@
 //! wSOL account, the authority's lent lamports), the instruction, and reading the pool back.
 use super::*;
 
-#[derive(Clone, Copy, PartialEq, Default)]
-pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, AmmFee, AmmUsed, DammShort, Dest, DammDust, PlpOther, PlpFake, PlpNone, PlpGrief, WsolExtra }
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Bad { #[default] None, Treasury, Buyback, Program, Vault, Wsol, QuoteMint, QuoteVault, AmmFee, AmmUsed, DammShort, Dest, DammDust, PlpOther, PlpFake, PlpNone, PlpGrief, WsolExtra }
 
 #[derive(Default)]
 pub struct FinOpts { pub finalizer: Option<Keypair>, pub bad: Bad, pub skip_lock: bool }
@@ -20,12 +20,17 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     let fin = match &o.finalizer { Some(k) => k.insecure_clone(), None => c.payer.insecure_clone() };
     let f = fin.pubkey();
     let qmint = if o.bad == Bad::QuoteMint { USDC } else { l.qmint() };
-    let usdc_fees = l.quote == 1 || o.bad == Bad::QuoteMint;
-    let quote_src = if l.quote == 0 { c.token_account_of(&TOKEN, &NATIVE_MINT, &l.auth) } else { l.qvault };
+    let quote_src = if l.quote == 0 { c.token_account_of(&TOKEN, &NATIVE_MINT, &l.auth) }
+        else if o.bad == Bad::QuoteVault {
+            let other = c.token_account(&l.qmint(), &l.auth);
+            c.mint_to(&l.qmint(), &other, c.balance(&l.qvault));
+            other
+        } else { l.qvault };
     if o.bad == Bad::Wsol { c.set_u64(&quote_src, 64, 1); }
     if o.bad == Bad::WsolExtra { let mut a = c.account(&quote_src); a.lamports += 1_000; c.svm.set_account(quote_src, a).unwrap(); }
-    let treasury = match (o.bad, usdc_fees) { (Bad::Treasury, _) => Address::new_unique(), (_, false) => c.treasury, (_, true) => TREASURY_USDC };
-    let buyback = match (o.bad, usdc_fees) { (Bad::Buyback, _) => c.wallet().pubkey(), (_, false) => c.buyback, (_, true) => BUYBACK_USDC };
+    let (mut treasury, mut buyback) = if o.bad == Bad::QuoteMint { (TREASURY_USDC, BUYBACK_USDC) } else { c.fee_accounts(l.quote) };
+    if o.bad == Bad::Treasury { treasury = if c.quote_mint == USDC { Address::new_unique() } else { c.token_account(&qmint, &f) }; }
+    if o.bad == Bad::Buyback { buyback = if c.quote_mint == USDC { c.wallet().pubkey() } else { c.token_account(&qmint, &f) }; }
     let vault = if o.bad == Bad::Vault { l.launcher_tok } else { l.vault };
     let venue_prog = match (o.bad, c.venue) { (Bad::Program, _) => Address::new_unique(), (_, Venue::Amm) => c.amm, (_, Venue::Cpmm) => CPMM, (_, Venue::Damm) => DAMM };
     // the mint is writable when the launch hands its mint authority over (SetAuthority writes it)
@@ -137,7 +142,7 @@ pub fn finalize(c: &mut Chain, l: &Launch, o: &FinOpts) -> Result<(), String> {
     // a launch with a protocol: its program, data account, destination, and the destination's token accounts
     if let Some(x) = &l.proto {
         let ptok = c.token_account(&l.mint, &x.dest);
-        let pquote = if l.quote == 1 { c.token_account(&USDC, &x.dest) } else { Address::new_unique() };
+        let pquote = if l.quote == 1 { c.token_account(&l.qmint(), &x.dest) } else { Address::new_unique() };
         let pdest = if o.bad == Bad::Dest { Address::new_unique() } else { x.dest };
         accounts.extend([ro(x.prog), ro(x.pdata), w(pdest), w(ptok), w(pquote)]);
     }

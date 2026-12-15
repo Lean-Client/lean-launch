@@ -136,6 +136,7 @@ pub struct Launch {
     pub auth: Address,
     pub bump: u8,
     pub quote: u8,
+    pub quote_asset: Address,
     pub mint: Address,
     pub tprog: Address,
     pub vault: Address,
@@ -149,7 +150,7 @@ pub struct Launch {
 }
 impl Launch {
     pub fn supply(&self) -> u64 { self.p.tp + self.p.tpool + self.p.tteam + self.proto.as_ref().map_or(0, |x| x.tokens) }
-    pub fn qmint(&self) -> Address { if self.quote == 0 { NATIVE_MINT } else { USDC } }
+    pub fn qmint(&self) -> Address { if self.quote == 0 { NATIVE_MINT } else { self.quote_asset } }
 }
 
 /// A mint of `kind` with the whole `supply` in the launcher's account and (but for `MintAuth`, `Freeze`, `T22Hook`) no
@@ -198,7 +199,7 @@ pub fn make_token_to(c: &mut Chain, kind: Tok, dec: u8, supply: u64, to: Option<
 }
 
 /// A launch ready to announce: its account (744 zero bytes of the program), its authority, the vault (an
-/// associated token account of the authority) and, for USDC, the quote vault.
+/// associated token account of the authority) and, for SPL raises, the quote vault.
 pub fn prepare(c: &mut Chain, quote: u8, kind: Tok, p: Params) -> Launch { prepare_with(c, quote, kind, p, None) }
 pub fn prepare_with(c: &mut Chain, quote: u8, kind: Tok, p: Params, proto: Option<Proto>) -> Launch {
     let kp = Keypair::new();
@@ -210,10 +211,11 @@ pub fn prepare_with(c: &mut Chain, quote: u8, kind: Tok, p: Params, proto: Optio
     c.send(&[ix], &[&launcher, &kp]).expect("the launch account is not made");
     let (auth, bump) = Address::find_program_address(&[b"auth", key.as_ref()], &c.prog);
     let vault = c.ata(&mint, &auth);
-    let qvault = if quote == 1 { c.ata(&USDC, &auth) } else { Address::default() };
+    let quote_asset = c.quote_mint;
+    let qvault = if quote == 1 { c.ata(&quote_asset, &auth) } else { Address::default() };
     let team = c.wallet();
     let t = Terms::usual(c.venue, launcher.pubkey(), proto.as_ref());
-    Launch { kp, key, auth, bump, quote, mint, tprog, vault, qvault, launcher, launcher_tok, team, p, proto, t }
+    Launch { kp, key, auth, bump, quote, quote_asset, mint, tprog, vault, qvault, launcher, launcher_tok, team, p, proto, t }
 }
 
 pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
@@ -234,7 +236,7 @@ pub fn announce_ix(c: &Chain, l: &Launch) -> Instruction {
     d.extend_from_slice(&seeds);
     d.extend(l.t.bytes());
     let mut a = vec![ws(l.key), rs(l.launcher.pubkey()), w(l.launcher_tok), w(l.vault), ro(l.mint), ro(l.auth), ro(l.tprog), ro(l.team.pubkey())];
-    if l.quote == 1 { a.push(w(l.qvault)); a.push(ro(USDC)); }
+    if l.quote == 1 { a.push(w(l.qvault)); a.push(ro(l.qmint())); }
     // CPMM: the fee tier the terms name (Announce checks it is one Finalize will take)
     if l.t.config != Address::default() { a.push(ro(l.t.config)); }
     // with a protocol, its program and program-data accounts (Announce checks it is frozen and of the pinned bytes)
@@ -257,7 +259,7 @@ pub fn launch(c: &mut Chain, quote: u8, p: Params) -> Launch {
 pub struct Contrib { pub kp: Keypair, pub receipt: Keypair, pub usdc: Address, pub tok: Address, pub opened: bool }
 pub fn contributor(c: &mut Chain, l: &Launch) -> Contrib {
     let kp = c.wallet();
-    let usdc = if l.quote == 1 { let a = c.token_account(&USDC, &kp.pubkey()); c.mint_to(&USDC, &a, 1_000_000_000_000); a } else { Address::default() };
+    let usdc = if l.quote == 1 { let a = c.token_account(&l.qmint(), &kp.pubkey()); c.mint_to(&l.qmint(), &a, 1_000_000_000_000); a } else { Address::default() };
     let tok = if l.tprog == TOKEN_2022 && c.data(&l.mint).len() >= 278 {
         c.ata(&l.mint, &kp.pubkey())
     } else { c.token_account(&l.mint, &kp.pubkey()) };
@@ -268,7 +270,7 @@ pub fn contribute_ix(c: &Chain, l: &Launch, u: &Contrib, amount: u64) -> Instruc
     let mut d = vec![if l.quote == 0 { 2 } else { 3 }];
     d.extend_from_slice(&amount.to_le_bytes());
     let a = if l.quote == 0 { vec![w(l.key), r, ws(u.kp.pubkey()), ro(SYSTEM)] }
-        else { vec![w(l.key), r, rs(u.kp.pubkey()), w(u.usdc), w(l.qvault), ro(USDC), ro(TOKEN)] };
+        else { vec![w(l.key), r, rs(u.kp.pubkey()), w(u.usdc), w(l.qvault), ro(l.qmint()), ro(c.prog_of(&l.qmint()))] };
     Instruction { program_id: c.prog, accounts: a, data: d }
 }
 /// A contribution; the first one makes the receipt account (paid by the contributor) in the same transaction.
@@ -283,13 +285,13 @@ pub fn contribute(c: &mut Chain, l: &Launch, u: &mut Contrib, amount: u64) -> Re
 }
 pub fn claim_ix(c: &Chain, l: &Launch, u: &Contrib) -> Instruction {
     let mut a = vec![w(l.key), w(u.receipt.pubkey()), w(u.kp.pubkey()), w(u.tok), w(l.vault), ro(l.mint), ro(l.auth), ro(l.tprog)];
-    if l.quote == 1 { a.extend([w(u.usdc), w(l.qvault), ro(USDC), ro(TOKEN)]); }
+    if l.quote == 1 { a.extend([w(u.usdc), w(l.qvault), ro(l.qmint()), ro(c.prog_of(&l.qmint()))]); }
     Instruction { program_id: c.prog, accounts: a, data: vec![if l.quote == 0 { 5 } else { 6 }] }
 }
 pub fn claim(c: &mut Chain, l: &Launch, u: &Contrib) -> Result<(), String> { let ix = claim_ix(c, l, u); c.send(&[ix], &[]) }
 pub fn refund_ix(c: &Chain, l: &Launch, u: &Contrib, qdest: Address) -> Instruction {
     let a = if l.quote == 0 { vec![w(l.key), w(u.receipt.pubkey()), w(u.kp.pubkey())] }
-        else { vec![w(l.key), w(u.receipt.pubkey()), w(u.kp.pubkey()), w(qdest), w(l.qvault), ro(USDC), ro(l.auth), ro(TOKEN)] };
+        else { vec![w(l.key), w(u.receipt.pubkey()), w(u.kp.pubkey()), w(qdest), w(l.qvault), ro(l.qmint()), ro(l.auth), ro(c.prog_of(&l.qmint()))] };
     Instruction { program_id: c.prog, accounts: a, data: vec![if l.quote == 0 { 7 } else { 8 }] }
 }
 pub fn refund(c: &mut Chain, l: &Launch, u: &Contrib) -> Result<(), String> { let ix = refund_ix(c, l, u, u.usdc); c.send(&[ix], &[]) }
@@ -322,7 +324,7 @@ pub fn vested(tteam: u64, opened: u64, now: u64) -> u64 {
 }
 pub fn st(c: &Chain, l: &Launch) -> u8 { c.data(&l.key).get(11).copied().unwrap_or(0) }
 
-/// The quote a contributor holds: SOL lamports, or USDC in their account.
+/// The quote a contributor holds: SOL lamports, or SPL tokens in their account.
 pub fn qbal(c: &Chain, l: &Launch, u: &Contrib) -> u64 { if l.quote == 0 { c.lamports(&u.kp.pubkey()) } else { c.balance(&u.usdc) } }
 /// The quote a launch holds for its receipts: the launch account's lamports above its rent, or the quote vault.
 pub fn purse(c: &Chain, l: &Launch) -> u64 { if l.quote == 0 { c.lamports(&l.key) - rent(LAUNCH_SIZE) } else { c.balance(&l.qvault) } }
@@ -1112,7 +1114,7 @@ fn protocol_tests(r: &mut Report, c: &mut Chain, q: u8) {
 }
 
 /// What the destination's quote token account holds (USDC launches).
-fn proto_q_balance(c: &Chain, l: &Launch) -> u64 { find_owned(c, &USDC, &l.proto.as_ref().unwrap().dest) }
+fn proto_q_balance(c: &Chain, l: &Launch) -> u64 { find_owned(c, &l.qmint(), &l.proto.as_ref().unwrap().dest) }
 fn proto_tok_balance(c: &Chain, l: &Launch) -> u64 { find_owned(c, &l.mint, &l.proto.as_ref().unwrap().dest) }
 /// The sum held by the token accounts of `mint` owned by `owner`.
 fn find_owned(c: &Chain, mint: &Address, owner: &Address) -> u64 {

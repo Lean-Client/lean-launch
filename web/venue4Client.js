@@ -27,6 +27,7 @@ const slotOf = (result, min=1) => {
 async function checkNetwork(connection, expected) {
   const release = expected === undefined ? null : {
     cluster:expected?.cluster, program:String(publicKey(expected?.program)), walletCaps:expected?.walletCaps,
+    ...(expected?.customQuote === true ? {customQuote:true} : {}),
     ...(expected?.instant === true ? {instant:true} : {}),
     ...(expected?.customSplit === true ? {customSplit:true} : {}),
     ...(expected?.configurableFees === undefined ? {} : {configurableFees:expected.configurableFees}),
@@ -68,7 +69,7 @@ async function readSet(connection, addresses, minContextSlot) {
 // All numbers are decimal strings of base units. Distinguish proceeds already
 // settled from refundable deposits and amounts projected while the sale is open.
 export function settlementFigures(sale, now) {
-  check(sale.venue === 4 && [0,1].includes(sale.quote) && sale.soft >= (sale.quote ? L.MIN_USDC : L.MIN_SOL) &&
+  check(sale.venue === 4 && [0,1].includes(sale.quote) && sale.soft >= L.quoteSoftMinimum(sale) &&
     sale.hard >= sale.soft && sale.tPool > 0n && sale.tPresale > 0n &&
     [L.ANNOUNCED,L.FINALIZED,L.RECLAIMED].includes(sale.state), 'Invalid native sale terms.');
   const phase=L.phase(sale,now), settled=sale.state===L.FINALIZED;
@@ -84,7 +85,7 @@ export function settlementFigures(sale, now) {
   check(due===null || due>=sale.paidBack, 'Inconsistent refunds.');
   return {phase,mode,raised:String(gross),accepted:String(used),fee:String(L.fee(used)),
     treasury:String(L.treasuryCut(used)),buyback:String(L.buybackCut(used)),
-    currency:sale.quote?'USDC':'SOL',decimals:sale.quoteDecimals,
+    ...L.quoteCurrency(sale),
     poolQuote:String(pool),protocolQuote:String(protocol),poolTokens:String(used?sale.tPool:0n),
     ...sale.quote?{}:{poolLamports:String(pool),protocolLamports:String(protocol)},
     paidBack:String(sale.paidBack),remainingRefunds:due===null?null:String(due-sale.paidBack),
@@ -108,12 +109,22 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
   check(hint && hint.venue===4 && [0,1].includes(hint.quote),'Wrong launch layout.');
   const program=release.program, amm=V2_AMM[release.cluster];
   const base=[launch,program,L.programData(program),amm,L.programData(amm),SYSVAR_CLOCK_PUBKEY,hint.mint];
+  let floor=min;
+  if (release.customQuote) {
+    const initialVault = await readSet(connection,[hint.quoteVault],min);
+    const bound = L.bindQuote(hint,initialVault.accounts.get(String(hint.quoteVault)),program);
+    floor=initialVault.slot;
+    base.push(bound.quoteVault,bound.quoteMint);
+  }
   const read = async (keys, floor) => {
     const {slot,accounts}=await readSet(connection,keys,floor);
     const get=k=>accounts.get(String(k));
     const loader=k=>({program:k,executable:get(k),programData:get(L.programData(k))});
     const pin=await verifyV2({...release,genesisHash:genesis,slot,launch:loader(program),venue:loader(amm)});
-    const sale=decodeLaunchV2(pin,launch,get(launch));
+    const sale=decodeLaunchV2(pin,launch,get(launch),get(hint.quoteVault));
+    if (pin.customQuote) check(sale.quoteVault.equals(hint.quoteVault) &&
+      String(get(sale.quoteMint)?.owner)===String(sale.quoteTokenProgram) &&
+      L.quoteMintDecimals(sale.quoteMint,get(sale.quoteMint))===sale.quoteDecimals, 'SPL quote changed.');
     const tp=get(sale.mint)?.owner;
     check(sale.mint.equals(hint.mint) && (L.TOKEN.equals(tp) || L.TOKEN_2022.equals(tp)), 'Unknown mint owner.');
     const clock=get(SYSVAR_CLOCK_PUBKEY);
@@ -123,7 +134,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
       'The finalized read is too old.');
     return {pin,sale,tp,accounts,unix};
   };
-  let snapshot=await read(base,min);
+  let snapshot=await read(base,floor);
   let position=null;
   if(snapshot.sale.state===L.FINALIZED) {
     const {pin,sale,tp}=snapshot;
@@ -152,6 +163,10 @@ export async function prepareVenue4Step(connection, inputs, journal, expected) {
   const recovery=await journal.load(key);
   check(recovery===null || (recovery && typeof recovery.checksum==='string'),'Invalid recovery storage.');
   const saleHint = L.decodeLaunch(account.data,launch);
+  if (release.customQuote) {
+    const initialVault = await readSet(connection,[saleHint.quoteVault],min);
+    args.quoteVaultAccount=initialVault.accounts.get(String(saleHint.quoteVault));
+  }
   if (saleHint?.customToken) {
     const initialMint=await readSet(connection,[saleHint.mint],min);
     args.hookHint=inspectCreatorMint(initialMint.accounts.get(String(saleHint.mint))?.data).transferHook;
@@ -178,7 +193,14 @@ export async function prepareVenue4Step(connection, inputs, journal, expected) {
   const result=await preflightSettlementV2({release,args:{...args,rent:n=>rents.get(n)},recovery,
     snapshot:{commitment,genesisHash:genesis,accounts,slot,blockHeight,
       blockhash:tip.value.blockhash,lastValidBlockHeight:tip.value.lastValidBlockHeight},
-    simulate:(tx,opts)=>connection.simulateTransaction(tx,opts)});
+    simulate:async(tx,opts)=>{
+      if (!(tx instanceof Uint8Array)) return connection.simulateTransaction(tx,opts);
+      if (typeof inputs.simulateV1==='function') return inputs.simulateV1(tx,opts);
+      const reply=await connection._rpcRequest('simulateTransaction',[
+        Buffer.from(tx).toString('base64'),{...opts,encoding:'base64'}]);
+      check(!reply.error && reply.result,'V1 simulation unavailable.');
+      return reply.result;
+    }});
   check(await journal.compareAndSet(key,recovery?.checksum??null,result.recovery)===true,
     'Another settlement attempt is pending. Recheck the recovery record.');
   check((await journal.load(key))?.checksum===result.recovery.checksum,'Recovery record did not persist.');

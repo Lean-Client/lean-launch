@@ -8,6 +8,9 @@ const VENUES: [&str; 4] = ["creator", "cpmm", "damm", "dlmm"];
 #[path = "instant.rs"]
 mod instant;
 
+#[path = "quote_mint.rs"]
+mod quote_mint;
+
 fn load(venue: &str, legacy: bool, limited: bool) -> Chain {
     let name = if legacy {
         let release = if matches!(venue, "creator" | "dlmm") {

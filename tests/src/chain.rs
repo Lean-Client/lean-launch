@@ -90,7 +90,9 @@ pub struct Chain {
     pub payer: Keypair,
     pub prog: Address,
     pub venue: Venue,
-    /// The USDC mint's freeze authority (the test USDC has one, as the real one does).
+    /// A token-denominated raise defaults to USDC. Quote tests can install a different mint.
+    pub quote_mint: Address,
+    /// The quote issuer's freeze authority, where present.
     pub freezer: Keypair,
     /// What a test remembers of a launch beyond its record (DAMM v2: the position Finalize made).
     pub extra: std::collections::HashMap<Address, Address>,
@@ -136,7 +138,7 @@ impl Chain {
         }
         svm.set_account(payer.pubkey(), Account { lamports: 1_000_000 * SOL, owner: SYSTEM, ..Default::default() }).unwrap();
         assert_eq!(svm.minimum_balance_for_rent_exemption(165), rent(165), "the runtime's rent changed");
-        let mut c = Chain { svm, payer, prog, venue, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, creator_table: None, amm, treasury, buyback };
+        let mut c = Chain { svm, payer, prog, venue, quote_mint: USDC, freezer: Keypair::new(), extra: Default::default(), pending: None, last_cu: 0, last_size: 0, creator_table: None, amm, treasury, buyback };
         c.put_alt();
         c.set_time(1_000_000);
         // the fee destinations: (mainnet) the owner's two addresses, funded with 0.001 SOL each (DEPLOY.md), (devnet) a
@@ -335,10 +337,25 @@ impl Chain {
         let pk = self.payer.pubkey();
         self.send(&[Instruction { program_id: prog, accounts: vec![w(*mint), w(*to), rs(pk)], data: d }], &[]).expect("mint_to");
     }
-    /// Freeze or thaw a USDC account (the issuer's power).
+    /// Install a classic SPL quote mint. Fee ATAs are funded separately and
+    /// must count as static keys when absent from the original frozen table.
+    #[cfg(test)]
+    pub fn custom_quote(&mut self, decimals: u8, freeze: bool) {
+        let mint = Address::new_unique();
+        let freezer = self.freezer.pubkey();
+        self.put_mint(&mint, &TOKEN, decimals, Some(&self.payer.pubkey()), freeze.then_some(&freezer), 0);
+        self.quote_mint = mint;
+        for owner in [self.treasury, self.buyback] { self.ata(&mint, &owner); }
+    }
+    pub fn fee_accounts(&self, quote: u8) -> (Address, Address) {
+        if quote == 0 { (self.treasury, self.buyback) }
+        else if self.quote_mint == USDC { (TREASURY_USDC, BUYBACK_USDC) }
+        else { (self.ata_addr(&self.quote_mint, &self.treasury), self.ata_addr(&self.quote_mint, &self.buyback)) }
+    }
+    /// Freeze or thaw a quote account (the issuer's power).
     pub fn freeze(&mut self, acct: &Address, freeze: bool) -> Result<(), String> {
         let fz = self.freezer.insecure_clone();
-        let ix = Instruction { program_id: TOKEN, accounts: vec![w(*acct), ro(USDC), rs(fz.pubkey())], data: vec![if freeze { 10 } else { 11 }] };
+        let ix = Instruction { program_id: TOKEN, accounts: vec![w(*acct), ro(self.quote_mint), rs(fz.pubkey())], data: vec![if freeze { 10 } else { 11 }] };
         self.send(&[ix], &[&fz])
     }
     /// A wallet holding `amount` USDC in a token account of its own.

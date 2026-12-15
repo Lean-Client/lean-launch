@@ -337,3 +337,36 @@ instant-test: check-instant-built instant-proofs tests/fixtures/test_hook.so
 .PHONY: instant-proofs
 instant-proofs:
 	sh scripts/check-instant-proofs.sh
+
+# Legacy SPL raise mints, with the instant terms and the same four venues.
+QUOTE = $(addprefix build/lean_launch_quote_,$(addsuffix .so,creator cpmm damm dlmm))
+entry_quote_creator = entrypointCreator
+entry_quote_cpmm = entrypointCpmm
+entry_quote_damm = entrypointDamm
+entry_quote_dlmm = entrypointDlmm
+
+.PHONY: quote check-quote-built quote-test
+quote: $(QUOTE)
+$(QUOTE): build/lean_launch_%.so: LeanLaunch/Quote.lean LeanLaunch/Quote2022.lean LeanLaunch/Instant.lean LeanLaunch/Split.lean LeanLaunch/Dlmm.lean LeanLaunch/Creator.lean LeanLaunch/CreatorCap.lean LeanLaunch/CreatorToken.lean LeanLaunch/CreatorPool.lean LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Quote
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Quote LeanLaunch.Quote.$(entry_$*) -o $@ > /dev/null
+
+check-quote-built: $(QUOTE)
+	sha256sum $(QUOTE) | cmp - build/QUOTE-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Quote
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(QUOTE); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$v"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Quote LeanLaunch.Quote.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+# Offline, with the venue fixtures and DLMM_ELF available.
+quote-test: check-quote-built quote-proofs tests/fixtures/test_hook.so
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test -j1 --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml quote_mint_ -- --ignored --test-threads=1
+
+.PHONY: quote-proofs
+quote-proofs:
+	sh scripts/check-quote-proofs.sh

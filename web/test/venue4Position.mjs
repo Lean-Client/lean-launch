@@ -1,7 +1,7 @@
 // Offline only. Fixture keys are deterministic public addresses.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { PublicKey } from '@solana/web3.js';
 import * as L from '../launch.js';
 import { V2_AMM, verifyV2, decodeLaunchV2 } from '../ammV2.js';
@@ -26,16 +26,16 @@ async function release(walletCaps) {
     venue:loader(V2_AMM.mainnet, 'tests/fixtures/lean_amm_v2.so',true) });
 }
 const normal = await release(false), capped = await release(true);
-function fixture(pin = normal, token = L.TOKEN, locked = true, protocol = false, usdc=false) {
+function fixture(pin = normal, token = L.TOKEN, locked = true, protocol = false, usdc=false,qtp=L.TOKEN) {
   const launch = id(1), mint = id(2), pool = id(3), position = id(4), nft = id(5), recipient = id(6);
   const [creator, sb] = L.authority(launch, pin.program), [auth, bump] = L.authority(pool, pin.amm);
-  const quote=usdc?new PublicKey(L.NETS.mainnet.usdc):L.NATIVE_MINT;
-  const a = L.ata(auth, mint, token), b = L.ata(auth, quote), ata = L.ata(recipient, nft);
+  const quote=pin.customQuote?id(77):usdc?new PublicKey(L.NETS.mainnet.usdc):L.NATIVE_MINT;
+  const a = L.ata(auth, mint, token), b = L.ata(auth, quote,qtp), ata = L.ata(recipient, nft);
   const saleData = Buffer.alloc(744), p = Buffer.alloc(1024), q = Buffer.alloc(320), n = Buffer.alloc(82);
   saleData.write('LLAUNCH1');
   saleData.set([sb, Number(usdc), 4, L.FINALIZED, 6, usdc?6:9], 8);
   put(saleData,16,mint); put(saleData,48,L.ata(creator,mint,token));
-  put(saleData,80,usdc?L.ata(creator,quote):position);
+  put(saleData,80,usdc?L.ata(creator,quote,qtp):position);
   const bps = protocol ? 6000n : 9500n;
   for (const [offset, value] of [[208,20000000n],[216,40000000n],[224,100000000n],[232,bps*10000n],
     [256,50000000n],[272,40000000n],[448,bps]]) saleData.writeBigUInt64LE(value,offset);
@@ -45,8 +45,15 @@ function fixture(pin = normal, token = L.TOKEN, locked = true, protocol = false,
   saleData.set(L.encodeTerms({lpLock:locked ? 0 : 1,lpDest:recipient}),600);
   if(usdc)put(saleData,676,position);
   put(saleData,712,nft);
-  const launchAccount = raw(pin.program,saleData), sale = decodeLaunchV2(pin,launch,launchAccount);
-  p.write('LEANAMM2'); p.set([bump,6,usdc?6:9],8);
+  const quoteVaultAccount=holding(qtp,quote,creator,10000000n);
+  if (pin.customQuote) {
+    saleData[13]=8;
+    saleData.writeUInt32LE(10000000,606);
+    saleData.writeBigUInt64LE(1n,176);saleData.writeBigUInt64LE(1n,184);
+    saleData.writeBigUInt64LE(86401n,192);saleData.writeBigUInt64LE(259201n,200);
+  }
+  const launchAccount = raw(pin.program,saleData), sale = decodeLaunchV2(pin,launch,launchAccount,quoteVaultAccount);
+  p.write('LEANAMM2'); p.set([bump,6,saleData[13]],8);
   put(p,16,mint); put(p,48,quote); put(p,80,a); put(p,112,b); put(p,144,auth); put(p,392,creator);
   // Current reserves and LP state have moved since settlement.
   for (const [offset,value] of [[176,60000000n],[184,64567890n],[208,70000000n],[216,locked?61000000n:0n],
@@ -61,10 +68,16 @@ function fixture(pin = normal, token = L.TOKEN, locked = true, protocol = false,
     if (native) { d.writeUInt32LE(1,109); d.writeBigUInt64LE(2039280n,113); }
     return raw(tp, d, native ? Number(amount)+2039280 : 1);
   }
-  const va = holding(token,mint,auth,60001000n), vb = holding(L.TOKEN,quote,auth,64569395n,!usdc);
+  const va = holding(token,mint,auth,60001000n), vb = holding(qtp,quote,auth,64569395n,!usdc);
   const receiver = holding(L.TOKEN,nft,recipient,1n);
   const accounts = new Map([[launch,launchAccount],[pool,raw(pin.amm,p)],[position,raw(pin.amm,q)],
     [a,va],[b,vb],[nft,raw(L.TOKEN,n)],[ata,receiver]].map(([k,v])=>[String(k),v]));
+  if(pin.customQuote) {
+    const mintData=Buffer.alloc(82);
+    mintData[44]=8;mintData[45]=1;
+    accounts.set(String(quote),raw(qtp,mintData));
+    accounts.set(String(sale.quoteVault),quoteVaultAccount);
+  }
   return {pin,sale,token,accounts,p,q,n,va,vb,ata,receiver,saleData,
     inspect:()=>inspectPositionV2(pin,sale,token,accounts)};
 }
@@ -161,4 +174,29 @@ test('USDC keeps the refund vault and position separate and uses quote units thr
     f.saleData[676]++;
     assert.throws(f.inspect,/links changed/);
   }
+});
+
+test('post-settlement quote vault and LP inspection independently bind the SPL mint and decimals',
+  {skip:!existsSync(new URL('../../build/lean_launch_quote_creator.so',import.meta.url))},async()=>{
+  const pin=await verifyV2({cluster:'mainnet',genesisHash:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+    slot:99,walletCaps:false,configurableFees:true,customSplit:true,instant:true,customQuote:true,
+    launch:loader(id(20),'build/lean_launch_quote_creator.so'),venue:loader(V2_AMM.mainnet,'tests/fixtures/lean_amm_v2.so',true)});
+  const f=fixture(pin,L.TOKEN_2022,true,false,true);
+  assert.deepEqual(new Set(positionAccountsV2(pin,f.sale,f.token).map(String)),new Set(f.accounts.keys()));
+  const result=f.inspect();
+  assert.equal(result.original.currency,'SPL');
+  assert.equal(result.original.quoteMint,String(id(77)));
+  assert.equal(result.original.decimals,8);
+  assert.equal(result.vaultB.mint,result.original.quoteMint);
+  assert.equal(result.vaultB.decimals,8);
+  for(const [d,i] of [[f.accounts.get(String(id(77))).data,44],[f.accounts.get(String(f.sale.quoteVault)).data,0],
+      [f.p,48],[f.p,10],[f.vb.data,0]]) {
+    d[i]^=1;assert.throws(f.inspect);d[i]^=1;
+  }
+  const t22=fixture(pin,L.TOKEN,true,false,true,L.TOKEN_2022);
+  const check=t22.inspect();
+  assert.equal(check.vaultB.tokenProgram,String(L.TOKEN_2022));
+  assert.equal(check.original.quoteTokenProgram,String(L.TOKEN_2022));
+  t22.accounts.get(String(id(77))).owner=L.TOKEN;
+  assert.throws(t22.inspect);
 });

@@ -14,3 +14,4 @@ web/node_modules
 !build/DLMM-SHA256SUMS
 !build/SPLIT-SHA256SUMS
 !build/INSTANT-SHA256SUMS
+!build/QUOTE-SHA256SUMS

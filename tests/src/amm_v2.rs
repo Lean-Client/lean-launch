@@ -1,5 +1,6 @@
 //! Offline only. The venue is the actual released AMM v2 program with the
 //! exact mainnet ProgramData allocation. Nothing here uses a network client.
+use super::wallet_cap::Release;
 use super::wallet_cap::FULL;
 use super::wallet_cap::{credit, deposit, fee_balances, first, sale_ix, sale_receipt, unit};
 use super::*;
@@ -157,7 +158,16 @@ fn run_sale(
     profile: Option<u8>,
 ) {
     run_allocation(
-        capped, locked, kind, protocol, dev, q, strict, profile, None, false,
+        capped,
+        locked,
+        kind,
+        protocol,
+        dev,
+        q,
+        strict,
+        profile,
+        None,
+        Release::Scheduled,
     )
 }
 
@@ -171,11 +181,13 @@ fn run_allocation(
     strict: bool,
     profile: Option<u8>,
     pool: Option<u64>,
-    immediate: bool,
+    release: Release,
 ) {
-    let u = unit(q);
+    let immediate = release != Release::Scheduled;
     let (amm_id, pd) = ids(dev);
-    let mut c = if immediate {
+    let mut c = if matches!(release, Release::Quote(_) | Release::Quote2022(_)) {
+        load_program("quote_creator", false, true)
+    } else if immediate {
         assert!(!dev && profile.is_some());
         load_program("instant_creator", false, true)
     } else if pool.is_some() {
@@ -184,6 +196,7 @@ fn run_allocation(
     } else {
         load_release(capped, dev, profile.is_some())
     };
+    let u = release.configure(&mut c, q);
     let mut p = params(&c, u, 20 * u, 400_000_000_000_000, 0);
     let proto = if protocol {
         let mut x = make_protocol(&mut c, 60000, None);
@@ -353,12 +366,20 @@ fn run_allocation(
         ata_ix(payer, nft.pubkey(), l.auth, TOKEN),
         ata_ix(payer, nft.pubkey(), l.t.lp_dest, TOKEN),
     ];
+    // The custom mint and both fee ATAs are absent from the fixed lookup
+    // table. With a transfer hook + protocol, the normal finalize would be
+    // 1,235 bytes. Prepare the quote vault alongside the sold-token vault.
+    let qprog = if q == 0 { TOKEN } else { c.prog_of(&l.qmint()) };
+    let prepare_quote = q == 1 && l.qmint() != USDC && protocol && !extras.is_empty();
     if q == 1 {
         prep.drain(4..6);
         if let Some(x) = &l.proto {
             prep.push(ata_ix(payer, l.mint, x.dest, l.tprog));
-            prep.push(ata_ix(payer, USDC, x.dest, TOKEN));
+            prep.push(ata_ix(payer, l.qmint(), x.dest, qprog));
             prep.push(ata_ix(payer, l.mint, auth, l.tprog));
+            if prepare_quote {
+                prep.push(ata_ix(payer, l.qmint(), auth, qprog));
+            }
         }
     }
     c.send_v0(&prep, &[&pool, &pos, &nft, &wsol])
@@ -368,6 +389,7 @@ fn run_allocation(
     let vb = c.ata_addr(&l.qmint(), &auth);
     let own = c.ata_addr(&nft.pubkey(), &l.auth);
     let out = c.ata_addr(&nft.pubkey(), &l.t.lp_dest);
+    let (treasury, buyback) = c.fee_accounts(q);
     let mut accounts = vec![
         w(l.key),
         ws(payer),
@@ -379,8 +401,8 @@ fn run_allocation(
         ro(l.qmint()),
         ro(TOKEN),
         ro(SYSTEM),
-        w(if q == 0 { c.treasury } else { TREASURY_USDC }),
-        w(if q == 0 { c.buyback } else { BUYBACK_USDC }),
+        w(treasury),
+        w(buyback),
         ro(amm_id),
         ws(pool.pubkey()),
         ro(auth),
@@ -394,6 +416,9 @@ fn run_allocation(
         ro(pd),
         ro(CLOCK_ID),
     ];
+    if qprog == TOKEN_2022 {
+        accounts.push(ro(qprog));
+    }
     if let Some(x) = &l.proto {
         accounts.extend([
             ro(x.prog),
@@ -403,19 +428,22 @@ fn run_allocation(
             if q == 0 {
                 ro(RENT_SYSVAR)
             } else {
-                w(c.ata_addr(&USDC, &x.dest))
+                w(c.ata_addr(&l.qmint(), &x.dest))
             },
         ]);
     }
     let mut finish = vec![
         ata_ix(payer, l.mint, auth, l.tprog),
-        ata_ix(payer, l.qmint(), auth, TOKEN),
+        ata_ix(payer, l.qmint(), auth, qprog),
     ];
     if let Some(x) = &l.proto {
         if q == 0 {
             finish.push(ata_ix(payer, l.mint, x.dest, l.tprog));
         } else {
             finish.remove(0);
+            if prepare_quote {
+                finish.clear();
+            }
         }
     }
     let mut data = vec![4, bump];
@@ -435,6 +463,7 @@ fn run_allocation(
     });
     let (t0, b0) = fee_balances(&c, q);
     let va0 = c.lamports(&va);
+    let vb0 = c.lamports(&vb);
     if !dev {
         let before = c.data(&l.key).to_vec();
         let err = c
@@ -446,6 +475,20 @@ fn run_allocation(
         assert_eq!(purse(&c, &l), raised);
     }
     c.set_time(l.p.end);
+    if qprog == TOKEN_2022 {
+        // The NFT program stays classic SPL even when the sold and
+        // quoted assets both use Token-2022.
+        for (slot, wrong) in [(24, TOKEN), (8, TOKEN_2022)] {
+            let mut bad = finish.clone();
+            bad.last_mut().unwrap().accounts[slot] = ro(wrong);
+            assert!(c.send_v0(&bad, &[&pool, &pos]).is_err());
+            assert_eq!(purse(&c, &l), raised);
+            assert_eq!(fee_balances(&c, q), (t0, b0));
+        }
+    }
+    if q == 1 && l.qmint() != USDC && extras.is_empty() {
+        wallet_cap::reject_quote_changes(&mut c, &l, &finish, &[&pool, &pos]);
+    }
     if !extras.is_empty() {
         // Model a delegate transferring one unit out before settlement. There
         // is still enough for the pool but not for the contributors afterwards.
@@ -495,7 +538,7 @@ fn run_allocation(
         assert_eq!(st(&c, &l), 1);
         assert_eq!(purse(&c, &l), raised);
         assert_eq!(c.lamports(&va), va0);
-        assert_eq!(c.lamports(&vb), 0);
+        assert_eq!(c.lamports(&vb), vb0);
     }
     let pd_good = c.account(&pd);
     for i in 0..4 {
@@ -517,7 +560,7 @@ fn run_allocation(
         assert_eq!(st(&c, &l), 1);
         assert_eq!(purse(&c, &l), raised);
         assert_eq!(c.lamports(&va), va0);
-        assert_eq!(c.lamports(&vb), 0);
+        assert_eq!(c.lamports(&vb), vb0);
         if q == 0 {
             assert_eq!(c.balance(&wsol.pubkey()), 0);
         }
@@ -549,6 +592,9 @@ fn run_allocation(
     assert_eq!(fee_balances(&c, q).1 - b0, u / 2);
     assert_eq!(c.balance(&va), p.tpool - tax);
     assert_eq!(c.balance(&vb), if protocol { 12 * u } else { 19 * u });
+    assert_eq!(&c.data(&vb)[..32], l.qmint().as_ref());
+    assert_eq!(c.prog_of(&vb), qprog);
+    assert_eq!(c.prog_of(&nft.pubkey()), TOKEN);
     assert_eq!(c.balance(&l.vault), p.tp);
     assert_eq!(c.lamports(&own), 0);
     assert_eq!(c.balance(&out), 1);
@@ -586,7 +632,7 @@ fn run_allocation(
         if q == 0 {
             assert_eq!(c.lamports(&x.dest) - protocol_before.unwrap(), 7 * u);
         } else {
-            assert_eq!(c.balance(&c.ata_addr(&USDC, &x.dest)), 7 * u);
+            assert_eq!(c.balance(&c.ata_addr(&l.qmint(), &x.dest)), 7 * u);
         }
         assert_eq!(c.balance(&c.ata_addr(&l.mint, &x.dest)), x.tokens - tax);
         assert_eq!(&c.data(&l.mint)[4..36], x.dest.as_ref());
@@ -607,6 +653,13 @@ fn run_allocation(
             assert_eq!(c.balance(&user.tok), 0);
             check_hook(&c, &extras, hook_count, hook_amount);
             claim.accounts.extend_from_slice(&extras);
+        }
+        if qprog == TOKEN_2022 {
+            let mut bad = claim.clone();
+            bad.accounts[11] = ro(TOKEN);
+            assert!(c.send(&[bad], &[]).is_err());
+            assert_eq!(qbal(&c, &l, user), paid);
+            assert_eq!(c.lamports(&receipt), rent);
         }
         c.send(&[claim], &[]).unwrap();
         hook_count += 1;
@@ -644,7 +697,7 @@ fn run_allocation(
             w(l.launcher_tok),
             w(dst_q),
             ro(l.tprog),
-            ro(TOKEN),
+            ro(qprog),
         ],
         data,
     };
@@ -768,7 +821,7 @@ fn split_native_settlement() {
             false,
             Some(0),
             Some(100_000_000_000_000),
-            false,
+            Release::Scheduled,
         );
         run_allocation(
             true,
@@ -780,7 +833,7 @@ fn split_native_settlement() {
             true,
             Some(1),
             Some(1_600_000_000_000_000),
-            false,
+            Release::Scheduled,
         );
         run_allocation(
             true,
@@ -792,7 +845,7 @@ fn split_native_settlement() {
             false,
             Some(2),
             Some(150_000_000_000_007),
-            false,
+            Release::Scheduled,
         );
     }
 }
@@ -812,7 +865,7 @@ fn instant_native_settlement() {
             false,
             Some(0),
             None,
-            true,
+            Release::Instant,
         );
         run_allocation(
             true,
@@ -824,7 +877,7 @@ fn instant_native_settlement() {
             true,
             Some(1),
             Some(100_000_000_000_000),
-            true,
+            Release::Instant,
         );
         run_allocation(
             true,
@@ -836,7 +889,7 @@ fn instant_native_settlement() {
             true,
             Some(2),
             Some(150_000_000_000_007),
-            true,
+            Release::Instant,
         );
     }
 }
@@ -1015,3 +1068,50 @@ fn creator_small_percentage() {
         assert_eq!(purse(&c, &l), soft / 10000);
     }
 }
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires offline venue ELFs"]
+fn quote_mint_native_settlement() {
+    for release in [Release::Quote(None), Release::Quote(Some(8))] {
+        run_allocation(
+            false,
+            false,
+            Tok::Spl,
+            false,
+            false,
+            1,
+            false,
+            Some(0),
+            None,
+            release,
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Meta,
+            false,
+            false,
+            1,
+            true,
+            Some(1),
+            Some(100_000_000_000_000),
+            release,
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Hook(Address::new_unique()),
+            true,
+            false,
+            1,
+            true,
+            Some(2),
+            Some(150_000_000_000_007),
+            release,
+        );
+    }
+}
+
+#[path = "quote_t22.rs"]
+mod quote_t22;

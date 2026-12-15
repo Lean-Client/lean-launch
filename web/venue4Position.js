@@ -27,22 +27,23 @@ function layout(pin, sale, tokenProgram) {
   check(pin && Object.hasOwn(V2_AMM,pin.cluster) && pin.amm === V2_AMM[pin.cluster], 'AMM v2 pin required.');
   check(sale?.key && sale.state === L.FINALIZED && sale.venue === VENUE_V2 &&
     (sale.quote === 0 || sale.quote === 1 && pin.cluster === 'mainnet') &&
-    sale.quoteDecimals === (sale.quote ? 6 : 9) &&
+    !!pin.customQuote === !!sale.customQuote && (pin.customQuote || sale.quoteDecimals === (sale.quote ? 6 : 9)) &&
     sale.pool && sale.position && sale.lpKey && sale.terms?.lpDest && [0, 1].includes(sale.terms.lpLock),
   'Expected a finalized venue-4 sale.');
   const token = key(tokenProgram);
   check(token.equals(L.TOKEN) || token.equals(L.TOKEN_2022), 'Unsupported sale token program.');
   const [authority, bump] = L.authority(sale.pool, pin.amm);
-  const [creator] = L.authority(sale.key, pin.program);
-  const quoteMint = sale.quote ? key(L.NETS.mainnet.usdc) : L.NATIVE_MINT;
-  const vaultA = L.ata(authority, sale.mint, token), vaultB = L.ata(authority, quoteMint);
+  const creator = L.authOf(sale,pin.program);
+  const {mint:quoteMint,tokenProgram:quoteToken} = L.quoteAccounts(sale,L.NETS[pin.cluster]);
+  const vaultA = L.ata(authority, sale.mint, token), vaultB = L.ata(authority,quoteMint,quoteToken);
   const recipient = sale.terms.lpDest, recipientAta = L.ata(recipient, sale.lpKey);
   const addresses = [sale.key, sale.pool, vaultA, vaultB, sale.position, sale.lpKey, recipientAta].map(key);
   const distinct = [...addresses, authority, creator, sale.mint, quoteMint];
   if (sale.quote) distinct.push(sale.quoteVault);
   check(!distinct.some(k => k.equals(L.SYSTEM)) && new Set(distinct.map(String)).size === distinct.length,
     'Invalid or aliased position addresses.');
-  return { addresses, token, authority, bump, creator, vaultA, vaultB, quoteMint, recipient, recipientAta };
+  if (pin.customQuote) addresses.push(sale.quoteVault,quoteMint);
+  return { addresses, token, authority, bump, creator, vaultA, vaultB, quoteMint, quoteToken, recipient, recipientAta };
 }
 
 /** Initial planning only. Include the sale itself to recheck the original
@@ -110,8 +111,11 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   };
   const rawSale = read(sale.key);
   owned(rawSale, pin.program, 'launch');
-  const fresh = decodeLaunchV2(pin, sale.key, rawSale);
-  const { addresses, authority, creator, bump, token, vaultA, vaultB, quoteMint, recipient, recipientAta } =
+  const fresh = decodeLaunchV2(pin,sale.key,rawSale,pin.customQuote ? read(sale.quoteVault) : undefined);
+  if (pin.customQuote) check(String(read(fresh.quoteMint)?.owner)===String(fresh.quoteTokenProgram) &&
+    L.quoteMintDecimals(fresh.quoteMint,read(fresh.quoteMint))===fresh.quoteDecimals &&
+    fresh.quoteDecimals===sale.quoteDecimals,'Invalid position quote decimals.');
+  const { addresses, authority, creator, bump, token, vaultA, vaultB, quoteMint, quoteToken, recipient, recipientAta } =
     layout(pin, fresh, tokenProgram);
   check(addresses.every((p, i) => p.equals(plan.addresses[i])) &&
     fresh.terms.lpLock === sale.terms.lpLock && recipient.equals(plan.recipient) &&
@@ -152,7 +156,7 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   check(positions > 0n && permanent <= poolPermanent && poolPermanent + unlocked + vesting <= total,
     'Inconsistent position or pool liquidity.');
   const a = vault(read(vaultA), vaultA, token, mint, authority, p, 0, fresh.customToken);
-  const b = vault(read(vaultB), vaultB, L.TOKEN, quoteMint, authority, p, 1);
+  const b = vault(read(vaultB),vaultB,quoteToken,quoteMint,authority,p,1);
   return { cluster:pin.cluster, slot:pin.slot, launch:String(launch), pool:String(pool), position:String(position),
     authority:String(authority),
     ...(fees.schedule || fees.dynamic ? {feeBps:null,protocolFeeBps:null} :
@@ -162,7 +166,7 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
       activation:String(p.readBigUInt64LE(320)), byTime:fees.byTime,
       virtualA:String(p.readBigUInt64LE(192)),virtualB:String(p.readBigUInt64LE(200)),
     } : {}),
-    original:{ currency:fresh.quote?'USDC':'SOL', decimals:fresh.quoteDecimals, used:String(used), fee:String(L.fee(used)),
+    original:{ ...L.quoteCurrency(fresh), used:String(used), fee:String(L.fee(used)),
       poolQuote:String(openingQuote), protocolQuote:String(L.protocolQuote(fresh)), poolTokens:String(tPool),
       ...fresh.quote?{}:{ usedLamports:String(used), feeLamports:String(L.fee(used)),
         poolLamports:String(openingQuote), protocolLamports:String(L.protocolQuote(fresh)) },

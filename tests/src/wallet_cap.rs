@@ -5,6 +5,62 @@
 //! All signers and accounts live only inside the local LiteSVM test.
 use super::*;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Release {
+    Scheduled,
+    Instant,
+    /// None retains the USDC mint. Some installs a different SPL mint.
+    Quote(Option<u8>),
+    /// Venue 4 also accepts plain or metadata-only Token-2022 quotes.
+    Quote2022(bool),
+}
+
+impl Release {
+    pub(super) fn configure(self, c: &mut Chain, q: u8) -> u64 {
+        if let Self::Quote2022(metadata) = self {
+            assert_eq!(q, 1);
+            return c.custom_quote_2022(metadata);
+        }
+        if let Self::Quote(decimals) = self {
+            assert_eq!(q, 1);
+            if let Some(decimals) = decimals {
+                c.custom_quote(decimals, true);
+                return 10u64.pow(decimals as u32);
+            }
+        }
+        unit(q)
+    }
+}
+
+/// Replay Finalize with a different quote account, mint or fee recipient.
+/// Each failure must reach the program and leave the balances untouched.
+pub(super) fn reject_quote_changes(
+    c: &mut Chain,
+    l: &Launch,
+    good: &[Instruction],
+    signers: &[&Keypair],
+) {
+    let sale = c.data(&l.key);
+    let funds = purse(c, l);
+    let fees = fee_balances(c, 1);
+    let alt = c.token_account(&l.qmint(), &l.auth);
+    c.mint_to(&l.qmint(), &alt, funds);
+    let diverted = c.token_account(&l.qmint(), &l.launcher.pubkey());
+    for (index, key) in [
+        (6, alt), (7, USDC), (10, diverted), (11, diverted), (10, TREASURY_USDC)
+    ] {
+        let mut changed = good.to_vec();
+        changed.last_mut().unwrap().accounts[index].pubkey = key;
+        let err = c.send_v0(&changed, signers).unwrap_err();
+        assert!(err.contains("InstructionError"), "{err}");
+        assert_eq!(c.data(&l.key), sale);
+        assert_eq!(purse(c, l), funds);
+        assert_eq!(c.balance(&alt), funds);
+        assert_eq!(c.balance(&diverted), 0);
+        assert_eq!(fee_balances(c, 1), fees);
+    }
+}
+
 const CAP: u32 = 23;
 pub(super) const FULL: u32 = 21;
 const PRESALE: u64 = 400_000_000_000_000;
@@ -332,7 +388,8 @@ pub(super) fn fee_balances(c: &Chain, q: u8) -> (u64, u64) {
     if q == 0 {
         (c.lamports(&c.treasury), c.lamports(&c.buyback))
     } else {
-        (c.balance(&TREASURY_USDC), c.balance(&BUYBACK_USDC))
+        let (treasury, buyback) = c.fee_accounts(q);
+        (c.balance(&treasury), c.balance(&buyback))
     }
 }
 fn settlement(c: &mut Chain, q: u8, strict: bool) {
@@ -420,6 +477,18 @@ fn finish(c: &mut Chain, l: &Launch, cap: u64, a: &Contrib, paid_a: u64, b: &Con
         let sol = c.lamports(&user.kp.pubkey());
         let key = sale_receipt(c, l, user, cap);
         let ix = at(claim_ix(c, l, user), key);
+        if q == 1 && l.qmint() != USDC && excess > 0 {
+            let diverted = c.token_account(&l.qmint(), &l.launcher.pubkey());
+            let alt = c.token_account(&l.qmint(), &l.auth);
+            c.mint_to(&l.qmint(), &alt, excess);
+            for (slot, address, code) in [
+                (8, diverted, WRONG_DEST), (9, alt, BAD_VAULT), (10, USDC, WRONG_QUOTE)
+            ] {
+                let mut wrong = ix.clone();
+                wrong.accounts[slot].pubkey = address;
+                reject(c, &[wrong], &[], &custom(code));
+            }
+        }
         c.send(&[ix.clone()], &[]).expect("permissionless claim");
         let tokens = tok_of(amount, raised, PRESALE);
         let back = back_of(amount, raised, hard);

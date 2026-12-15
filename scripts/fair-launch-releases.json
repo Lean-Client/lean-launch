@@ -216,5 +216,43 @@
         "file": "build/lean_launch_split_dlmm.so"
       }
     }
+  },
+  "instant": {
+    "revision": "c4f6958c0fa75a9cee4a66bb05bd69863a24c5ce",
+    "manifest": "build/INSTANT-SHA256SUMS",
+    "build": "check-instant-built",
+    "proofs": [
+      "instant-proofs"
+    ],
+    "programs": {
+      "FpnV6qn7CRAUhQc4Fg5mQD3yUMQtfFF12tQz1FUuynuy": {
+        "venue": 4,
+        "capped": false,
+        "size": 77616,
+        "sha256": "5008caa5e73f05018e5a2cb1e5b13c0fd2cefebcb3bf5c0e1f7fde661f97f843",
+        "file": "build/lean_launch_instant_creator.so"
+      },
+      "GxWQ4FTw6kgvrz159aeK3MEf7wHmUPyn3WEp2ffZTG6C": {
+        "venue": 2,
+        "capped": false,
+        "size": 71704,
+        "sha256": "38daa7bbbdf05eb03a0e77e26af07223b46fd7863b7141fb0eee5b2df696525e",
+        "file": "build/lean_launch_instant_cpmm.so"
+      },
+      "5QF8ShqABQuYEyA1WESXtKYKVmvAVTD1cBgQtJAUbyDq": {
+        "venue": 3,
+        "capped": false,
+        "size": 69032,
+        "sha256": "7932bffd0748c69e1a39a0348690b999986f8455687b3d9998437777e7720792",
+        "file": "build/lean_launch_instant_damm.so"
+      },
+      "ArnRnxywPpBsQSKDJK2qZ7R9N4ejL7A3aASnNGfPwnAQ": {
+        "venue": 5,
+        "capped": false,
+        "size": 87424,
+        "sha256": "3098ca71c5d702f66bacfc8527719fa830aaedb9b47464d22b61625c8391fee4",
+        "file": "build/lean_launch_instant_dlmm.so"
+      }
+    }
   }
 }

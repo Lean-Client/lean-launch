@@ -41,6 +41,17 @@ Use the sale account owner and the [release registry](scripts/fair-launch-releas
 
 Existing launches retain their original terms. On mainnet, [split](SPLIT.md), [creator](CREATOR.md), [native v2](AMM-V2.md), [DLMM](DLMM.md) and [scheduled](SCHEDULED.md) releases require at least 24 hours of advance notice and wait until close to settle. The original [v5](README.md#how-a-launch-works) and [capped](CAPPED.md) releases also require notice and can finalize a first-come sale early when full.
 
+## Mainnet programs
+
+The four deployments below have no upgrade authority. Their executable bytes matched the [source release](https://github.com/Lean-Client/lean-launch/tree/c4f6958c0fa75a9cee4a66bb05bd69863a24c5ce) and its [build manifest](build/INSTANT-SHA256SUMS) at verification. Check the separate pool program before settlement.
+
+| Venue | Program | Deployment slot |
+|---|---|---:|
+| Lean AMM v2 | [`FpnV6qn7CRAUhQc4Fg5mQD3yUMQtfFF12tQz1FUuynuy`](https://explorer.solana.com/address/FpnV6qn7CRAUhQc4Fg5mQD3yUMQtfFF12tQz1FUuynuy) | 481694404 |
+| Raydium CPMM | [`GxWQ4FTw6kgvrz159aeK3MEf7wHmUPyn3WEp2ffZTG6C`](https://explorer.solana.com/address/GxWQ4FTw6kgvrz159aeK3MEf7wHmUPyn3WEp2ffZTG6C) | 481694452 |
+| Meteora DAMM v2 | [`5QF8ShqABQuYEyA1WESXtKYKVmvAVTD1cBgQtJAUbyDq`](https://explorer.solana.com/address/5QF8ShqABQuYEyA1WESXtKYKVmvAVTD1cBgQtJAUbyDq) | 481694665 |
+| Meteora DLMM | [`ArnRnxywPpBsQSKDJK2qZ7R9N4ejL7A3aASnNGfPwnAQ`](https://explorer.solana.com/address/ArnRnxywPpBsQSKDJK2qZ7R9N4ejL7A3aASnNGfPwnAQ) | 481694713 |
+
 ## Reproduce the checks
 
 Use a clean checkout at the source revision pinned for the program in the release registry. Use the [pinned Lean toolchain](lean-toolchain), Lake dependencies, GNU Make and a systemd user session for [the build wrapper](scripts/run.sh).

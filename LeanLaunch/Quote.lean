@@ -347,6 +347,65 @@ fee account owners and the mint both before and after external calls. -/
 @[noinline] def finDlmm (a0 : AccountView) (n ix len id : UInt64) :=
   settleVenue Dlmm.net a0 n ix len id
 
+/-- Only the quote share computed by claimChecks decides whether the
+quote leg is necessary. Excess can round to zero for an individual receipt
+even when the sale as a whole was oversubscribed. -/
+@[noinline] def claimRoute (launch receipt owner dest vault sold tokProg : AccountView) (id : Ptr) :
+    SolanaM (UInt64 × Bool) := do
+  let (amount, back) ← claimChecks launch receipt owner dest vault sold tokProg id 1
+  return (amount, back == 0)
+
+/-- A sold-token hook cannot reintroduce the quote vault, mint or destination
+as an extra account on a claim which has no quote leg. -/
+def soldExtras (cur launch dest vault mint : AccountView) (n : UInt64) : SolanaM Unit := do
+  if h : n = 0 then
+    return ()
+  else
+    let acc ← Creator.resolveAt cur launch
+    requireDistinct acc vault E.badVault
+    requireDistinct acc mint E.wrongQuote
+    requireDistinct acc dest E.wrongDest
+    soldExtras (← AccountView.nextCursor cur) launch dest vault mint (n - 1)
+termination_by n.toNat
+decreasing_by
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hpos : 0 < n.toNat := by
+    have hne : n.toNat ≠ 0 := fun hz => h (UInt64.toNat_inj.mp (by rw [hz]; rfl))
+    omega
+  change (n - 1).toNat < n.toNat
+  rw [UInt64.toNat_sub_of_le, h1]
+  · omega
+  · exact UInt64.le_iff_toNat_le.mpr (by rw [h1]; omega)
+
+/-- The same receipt, counters, sold-token checks and exact payment as the
+normal claim. Keep the vault, mint and token program identity checks read-only.
+A freeze, closed recipient account or metadata change cannot require a zero
+transfer to complete. No quote account is forwarded to a token program. -/
+@[inline] def soldOnly (native : Bool)
+    (launch receipt owner dest vault sold auth tp qDest qVault qMint qp : AccountView)
+    (amount extra count : UInt64) : SolanaM Unit := do
+  let d := launch.dataPtr
+  requireKey qVault (d + lQVault) E.badVault
+  checkTokProg qp qMint
+  requireOwner qVault qp.keyPtr E.wrongQuote
+  SolanaM.require ((← AccountView.dataLen qVault) >= 165) E.badVault
+  requireKey qMint qVault.dataPtr E.wrongQuote
+  if native then soldExtras extra launch qDest qVault qMint count
+  checkCustody vault auth
+  let vw ← checkedSub64 (← AccountView.readDataU64 vault 64) amount E.moved
+  let ow ← checkedAdd64 (← AccountView.lamports owner) (← AccountView.lamports receipt)
+  settle d receipt amount 0
+  if native then
+    Creator.payToken tp vault sold dest auth launch amount extra count
+  else
+    let dw ← checkedAdd64 (← AccountView.readDataU64 dest 64) amount
+    paySigned tp vault sold dest auth amount (← loadU8 d lDec) launch.keyPtr (← loadU8 d lBump)
+    requireBalance dest dw
+  moveLamports receipt owner (← AccountView.lamports receipt)
+  requireBalance vault vw
+  requireLamports owner ow
+  checkCustody vault auth
+
 @[inline] def dispatch (net : Net) (native dlmm : Bool)
     (finish : AccountView → UInt64 → UInt64 → UInt64 → Ptr → SolanaM Unit) (input : Ptr) : SolanaM Unit := do
   let (n, a0, ix, id) ← Input.parseIxOnly input
@@ -401,14 +460,18 @@ fee account owners and the mint both before and after external calls. -/
           let a10 ← nextDistinct a9
           let c11 ← AccountView.nextCursor a10
           let a11 ← programSlot c11 a7 7
-          let t22 ← if native then do pure ((← tokenKind a10.ownerPtr) == 2) else pure false
-          if native && t22 then Quote2022.claim a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id extra count
+          let (amount, noExcess) ← claimRoute a0 a1 a2 a3 a4 a5 a7 id
+          if noExcess then
+            soldOnly native a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 amount extra count
           else
-            bound a0 a9 a10 id
-            token a8 a10
-            if native then Creator.customClaimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id extra count
-            else claimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id
-            bound a0 a9 a10 id
+            let t22 ← if native then do pure ((← tokenKind a10.ownerPtr) == 2) else pure false
+            if native && t22 then Quote2022.claim a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id extra count
+            else
+              bound a0 a9 a10 id
+              token a8 a10
+              if native then Creator.customClaimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id extra count
+              else claimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id
+              bound a0 a9 a10 id
 
 def entrypointCreator (input : Ptr) : SolanaM Unit :=
   dispatch (Scheduled.network AmmV2.venue AmmV2.program) true false finCreator input

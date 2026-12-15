@@ -355,7 +355,7 @@ impl Chain {
     /// Freeze or thaw a quote account (the issuer's power).
     pub fn freeze(&mut self, acct: &Address, freeze: bool) -> Result<(), String> {
         let fz = self.freezer.insecure_clone();
-        let ix = Instruction { program_id: TOKEN, accounts: vec![w(*acct), ro(self.quote_mint), rs(fz.pubkey())], data: vec![if freeze { 10 } else { 11 }] };
+        let ix = Instruction { program_id: self.prog_of(&self.quote_mint), accounts: vec![w(*acct), ro(self.quote_mint), rs(fz.pubkey())], data: vec![if freeze { 10 } else { 11 }] };
         self.send(&[ix], &[&fz])
     }
     /// A wallet holding `amount` USDC in a token account of its own.

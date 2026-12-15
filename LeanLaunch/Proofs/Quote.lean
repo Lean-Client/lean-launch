@@ -1,5 +1,6 @@
 import LeanLaunch.Quote
 import LeanLaunch.Proofs.Instant
+import LeanLaunch.Proofs.Ix.Claims
 import Kit.Math
 
 /-!
@@ -182,5 +183,26 @@ theorem liquidity_ok {venue : UInt8} {usdc : Bool}
   rw [eq] at floor
   simp only [beq_iff_eq] at floor
   split at floor <;> rename_i hv <;> simp only [hv, ↓reduceIte] <;> exact floor
+
+/-- Given the standard input layout, a successful branch decision uses the
+finalized launch and its contributor's actual receipt. It selects a sold-only
+claim exactly when that receipt's rounded quote excess equals zero. -/
+theorem claimRoute_ok {pid : Key} {accounts : List AccountView} {ix size : UInt64}
+    {receipt owner dest sold tp : AccountView} {amount : UInt64} {zero : Bool}
+    (layout : Laid s pid accounts ix size id)
+    (h : LeanLaunch.Quote.claimRoute launch receipt owner dest vault sold tp id s = .ok (amount,zero) t) :
+    Finalized adapter s launch ∧ ReceiptOf adapter pid s launch receipt ∧
+    keyAt s receipt rOwner = keyOf s owner ∧ tokenOwner s dest = keyOf s owner ∧
+    tokenMint s dest = keyAt s launch lMint ∧ keyOf s vault = keyAt s launch lVault ∧
+    amount.toNat = tokensFor (word s receipt rAmount) (word s launch lPresale) (raisedOf adapter s launch) ∧
+    (zero = true ↔ backFor (word s receipt rAmount) (raisedOf adapter s launch) (usedRec adapter s launch) = 0) := by
+  unfold LeanLaunch.Quote.claimRoute at h
+  obtain ⟨⟨tok, back⟩, _, checked, ret⟩ := bind_ok h
+  have cc := Claims.claimChecks_ok layout checked
+  obtain ⟨eq, -⟩ := pure_ok ret
+  cases eq
+  refine ⟨cc.fin, cc.receipt, cc.owner, cc.dest, cc.destMint, cc.vault, cc.tok, ?_⟩
+  rw [← cc.back, beq_iff_eq]
+  exact ⟨fun h => by rw [h]; rfl, fun h => UInt64.toNat_inj.mp h⟩
 
 end LeanLaunch.Proofs.Quote

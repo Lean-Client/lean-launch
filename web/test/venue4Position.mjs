@@ -197,6 +197,13 @@ test('post-settlement quote vault and LP inspection independently bind the SPL m
   const check=t22.inspect();
   assert.equal(check.vaultB.tokenProgram,String(L.TOKEN_2022));
   assert.equal(check.original.quoteTokenProgram,String(L.TOKEN_2022));
+  const vault=t22.accounts.get(String(t22.sale.quoteVault)), raw=t22.accounts.get(String(t22.sale.key));
+  vault.data[108]=2;
+  assert.throws(()=>decodeLaunchV2(pin,t22.sale.key,raw,vault));
+  const frozen=decodeLaunchV2(pin,t22.sale.key,raw,vault,{allowFrozenFinalized:true});
+  assert(frozen.quoteVaultFrozen);
+  assert.equal(inspectPositionV2(pin,frozen,t22.token,t22.accounts).original.quoteMint,String(id(77)));
+  vault.data[108]=1;
   t22.accounts.get(String(id(77))).owner=L.TOKEN;
   assert.throws(t22.inspect);
 });

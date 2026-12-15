@@ -113,9 +113,13 @@ and hook extras follow them. Claim slot 11 can repeat slot 7 when both tokens us
 the same program. For legacy SPL quotes, omit the extra Finalize slot.
 
 Use the bound sale as `L` for `contribute`, `claim` and `refund`. The optional `contributorQuote`
-defaults to the contributor's associated account for the mint. Claim still needs this account
-when the quote refund is zero. Pass the selected mint through protocol and venue account
-derivation as well. `quoteAccounts(L)` returns the mint and both associated fee accounts.
+defaults to the contributor's associated account for the mint. For [zero excess](../QUOTE.md#claiming-after-settlement),
+keep all twelve Claim slots. Pass the recipient’s associated address at 8, even if the
+account is missing. The quote vault and mint must still match. Slots 8 and 9 can be
+read-only in this case. The program checks the receipt share on chain and issues no
+quote transfer. Sold-token hook extras must exclude the quote vault, mint and destination.
+With any positive excess, both quote accounts must be usable and writable. Pass the selected
+mint through protocol and venue account derivation as well. `quoteAccounts(L)` returns the mint and both associated fee accounts.
 The program enforces their token owner fields against the fixed treasury and buyback addresses.
 Both accounts must be initialized, belong to the selected mint and have no delegate or separate
 close authority. Mainnet USDC additionally pins both associated addresses.

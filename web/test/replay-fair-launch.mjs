@@ -154,7 +154,7 @@ for(const family of ["split","instant","quote"]) test(family+" binds the frozen 
     assert.deepEqual(observation.token_units,{contributors:"8000000",pool:"2000000",team:"0",protocol:"0"});
     if(customQuote) {
       assert.deepEqual(observation.quote,{mint:String(qm),vault:String(qv),token_program:String(qtp),
-        decimals:8,minimum_deposit_units:"1",vault_units:"0",mint_authority:null,freeze_authority:String(key(19)),
+        decimals:8,minimum_deposit_units:"1",vault_units:"0",vault_frozen:false,mint_authority:null,freeze_authority:String(key(19)),
         treasury_ata:String(L.ata(L.NETS.mainnet.treasury,qm,qtp)),buyback_ata:String(L.ata(L.NETS.mainnet.buyback,qm,qtp))});
       const fixture=async()=>({release,bytes:elf,observation});
       assert.equal((await mock.replay(address,{checkOnly:true,quoteMint:String(qm)},fixture)).family,"quote");
@@ -166,6 +166,15 @@ for(const family of ["split","instant","quote"]) test(family+" binds the frozen 
         }));
       }
       await assert.rejects(read(rows=>{rows.at(-1).owner=String(qtp===L.TOKEN?L.TOKEN_2022:L.TOKEN);}));
+      vaultData[108]=2;
+      await assert.rejects(read());
+      sale[11]=L.FINALIZED;
+      if(venue===4) sale.set(key(21).toBytes(),676);
+      assert.equal((await read()).observation.quote.vault_frozen,true);
+      vaultData[129]=1;
+      await assert.rejects(read());
+      vaultData[129]=0;vaultData[108]=1;sale[11]=L.ANNOUNCED;
+      if(venue===4) sale.fill(0,676,708);
     }
     sale.writeUInt32LE(1,356);
     if(customQuote) assert.deepEqual((await read()).observation.wallet_limit,{fixed_units:"1"});

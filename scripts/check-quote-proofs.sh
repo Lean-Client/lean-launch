@@ -13,7 +13,7 @@ open Lean LeanLaunch.Proofs.Quote
 run_cmd do
   let env ← getEnv
   let inventory : Array (Name × Array Name) := #[
-    (`LeanLaunch.Proofs.Quote, #[``mint_ok, ``token_ok, ``exclusive_ok, ``recipients_ok, ``bound_ok, ``liquidity_ok, ``no_substitution]),
+    (`LeanLaunch.Proofs.Quote, #[``mint_ok, ``token_ok, ``exclusive_ok, ``recipients_ok, ``bound_ok, ``liquidity_ok, ``no_substitution, ``claimRoute_ok]),
     (`LeanLaunch.Proofs.Quote2022, #[``LeanLaunch.Proofs.Quote2022.entry_ok, ``LeanLaunch.Proofs.Quote2022.token_ok, ``LeanLaunch.Proofs.Quote2022.program_ok, ``LeanLaunch.Proofs.Quote2022.recipients_ok])]
   for (mod, expected) in inventory do
     let some idx := env.getModuleIdx? mod

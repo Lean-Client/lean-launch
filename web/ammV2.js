@@ -191,11 +191,11 @@ export function announceV2(pin, sale) {
   return instruction;
 }
 
-export function decodeLaunchV2(pin, key, account, quoteVaultAccount) {
+export function decodeLaunchV2(pin, key, account, quoteVaultAccount, options) {
   requirePin(pin);
   let sale = L.decodeLaunch(account.data, key);
   if (!P(account.owner).equals(P(pin.program)) || !sale) throw new Error('Wrong v2 launch owner or layout.');
-  if (pin.customQuote) sale = L.bindQuote(sale,quoteVaultAccount,pin.program);
+  if (pin.customQuote) sale = L.bindQuote(sale,quoteVaultAccount,pin.program,options);
   else if (sale.quote && sale.quoteDecimals !== 6) throw new Error('Invalid USDC decimals.');
   checkSale(pin, sale);
   if (!pin.customQuote && sale.bump !== L.authority(key, pin.program)[1]) throw new Error('Unexpected launch authority bump.');

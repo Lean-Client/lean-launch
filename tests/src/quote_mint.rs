@@ -29,7 +29,12 @@ fn quote_mint_external_settlement() {
         for decimals in [None, Some(8)] {
             let mut c = chain(venue);
             let u = Release::Quote(decimals).configure(&mut c, 1);
-            for (cap, pool) in [(0, PRESALE * 19 / 20), (12 * u, PRESALE / 4)] {
+            for (cap, pool, paid) in [
+                (0, PRESALE * 19 / 20, 11 * u),
+                (12 * u, PRESALE / 4, 8 * u),
+                // Both receipts individually round down to zero excess.
+                (0, PRESALE / 4, 8 * u + 1),
+            ] {
                 let mut l = sale(&mut c, 1, pool, 0);
                 l.p.soft = 10 * u;
                 l.p.hard = 20 * u;
@@ -38,7 +43,6 @@ fn quote_mint_external_settlement() {
                 c.send(&[ix], &[&l.kp, &l.launcher]).expect("announce");
                 assert_binding(&c, &l);
                 let a = deposit(&mut c, &l, cap, 12 * u);
-                let paid = if cap == 0 { 11 * u } else { 8 * u };
                 let b = deposit(&mut c, &l, cap, paid);
                 c.set_time(l.p.end);
                 if decimals.is_some() {

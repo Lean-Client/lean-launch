@@ -435,6 +435,60 @@ pub(super) fn sale_receipt(c: &Chain, l: &Launch, user: &Contrib, cap: u64) -> A
     }
 }
 
+/// Exercise the issuer's real freeze instruction after settlement. A
+/// nonzero quote payment must fail atomically until its accounts thaw.
+/// On the zero path, the quote keys may be read-only and the destination
+/// may even be an associated address that has not been created.
+pub(super) fn claim_with_freeze(
+    c: &mut Chain, l: &Launch, user: &Contrib, ix: &Instruction, back: u64, missing: bool
+) {
+    if l.quote != 1 || l.qmint() == USDC {
+        c.send(std::slice::from_ref(ix), &[]).expect("permissionless claim");
+        return;
+    }
+    if back != 0 {
+        for address in [l.qvault, user.usdc] {
+            c.freeze(&address, true).unwrap();
+            reject(c, std::slice::from_ref(ix), &[], &custom(WRONG_QUOTE));
+            c.freeze(&address, false).unwrap();
+        }
+        c.send(std::slice::from_ref(ix), &[]).expect("thawed excess");
+        return;
+    }
+    c.freeze(&l.qvault, true).unwrap();
+    c.freeze(&user.usdc, true).unwrap();
+    let vault = c.account(&l.qvault);
+    let recipient = c.account(&user.usdc);
+    assert_eq!(vault.data[108], 2);
+    assert_eq!(recipient.data[108], 2);
+    let mut zero = ix.clone();
+    zero.accounts[8] = ro(user.usdc);
+    zero.accounts[9] = ro(l.qvault);
+    if missing {
+        let absent = c.ata_addr(&l.qmint(), &user.kp.pubkey());
+        assert_eq!(c.lamports(&absent), 0);
+        zero.accounts[8] = ro(absent);
+    }
+    let mut bad = zero.clone();
+    bad.accounts[9] = ro(c.token_account(&l.qmint(), &l.auth));
+    reject(c, &[bad], &[], &custom(BAD_VAULT));
+    let other = Address::new_unique();
+    c.put_mint(&other, &c.prog_of(&l.qmint()), 8, None, None, 0);
+    let mut bad = zero.clone();
+    bad.accounts[10] = ro(other);
+    reject(c, &[bad], &[], &custom(WRONG_QUOTE));
+    if zero.accounts.len() > 12 {
+        let mut leak = zero.clone();
+        leak.accounts.push(w(l.qvault));
+        reject(c, &[leak], &[], &custom(BAD_VAULT));
+    }
+    c.send(&[zero], &[]).expect("sold tokens without a quote transfer");
+    assert_eq!(c.account(&l.qvault), vault);
+    assert_eq!(c.account(&user.usdc), recipient);
+    c.freeze(&l.qvault, false).unwrap();
+    c.freeze(&user.usdc, false).unwrap();
+}
+
 fn finish(c: &mut Chain, l: &Launch, cap: u64, a: &Contrib, paid_a: u64, b: &Contrib, paid_b: u64) {
     let q = l.quote;
     let hard = l.p.hard;
@@ -477,7 +531,7 @@ fn finish(c: &mut Chain, l: &Launch, cap: u64, a: &Contrib, paid_a: u64, b: &Con
         let sol = c.lamports(&user.kp.pubkey());
         let key = sale_receipt(c, l, user, cap);
         let ix = at(claim_ix(c, l, user), key);
-        if q == 1 && l.qmint() != USDC && excess > 0 {
+        if q == 1 && l.qmint() != USDC && back_of(amount, raised, hard) > 0 {
             let diverted = c.token_account(&l.qmint(), &l.launcher.pubkey());
             let alt = c.token_account(&l.qmint(), &l.auth);
             c.mint_to(&l.qmint(), &alt, excess);
@@ -489,9 +543,9 @@ fn finish(c: &mut Chain, l: &Launch, cap: u64, a: &Contrib, paid_a: u64, b: &Con
                 reject(c, &[wrong], &[], &custom(code));
             }
         }
-        c.send(&[ix.clone()], &[]).expect("permissionless claim");
         let tokens = tok_of(amount, raised, PRESALE);
         let back = back_of(amount, raised, hard);
+        claim_with_freeze(c, l, user, &ix, back, user.kp.pubkey() == b.kp.pubkey());
         assert_eq!(c.balance(&user.tok), tokens);
         assert_payment(c, l, user, before, sol, back, key);
         assert!(c.send(&[ix], &[]).is_err());

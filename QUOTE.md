@@ -10,7 +10,7 @@ The Token-2022 raise path excludes transfer fees, hooks, permanent delegates, cl
 
 1. Verify the sale account owner and executable against the [release registry](scripts/fair-launch-releases.json). These are separate programs. Earlier USDC-only token instructions retain their mint check.
 2. Resolve the full raise mint address from the recorded vault. Check that address against the token issuer's published address. Anyone can copy a ticker, logo or decimal count.
-3. Review the issuer's mint and freeze powers. Issuance can dilute holders. Freezing a vault or destination can prevent contributions, claims, settlement and refunds. Claim checks the quote account even when no excess quote is owed.
+3. Review the issuer's mint and freeze powers. Issuance can dilute holders. Freezing a vault or destination can prevent contributions, settlement, refunds and claims that include a quote payment. After settlement, a receipt with zero excess quote can still claim its sale tokens.
 4. Review the [token split](SPLIT.md), pool terms, soft and hard caps, contribution limit and [funding window](INSTANT.md). A first-come sale can fill before closing. Pro-rata sale amounts and excess refunds round down. A tiny contribution can yield zero sale tokens or zero excess after rounding.
 
 ## Amounts, fees and limits
@@ -31,6 +31,17 @@ All amounts use integer base units. With an eight-decimal quote, 12.5 tokens is 
 
 The floors use raw units regardless of token price or decimals. Simulate settlement at both caps. Venue price ranges, pool availability, transfer restrictions and upgrades can still affect execution. After a missed soft cap, refunds open at close. For a funded sale that fails to settle, refunds open 48 hours after close. A transaction is required to receive a refund.
 
+## Claiming after settlement
+
+The launch calculates each receipt’s quote payment as
+`floor(receipt amount × (raised − accepted) / raised)`. This can be zero even when
+the raise is oversubscribed. For example, if contributors deposit 151 and 150 raw
+units against a hard cap of 300, the single excess unit rounds
+down to zero for each receipt.
+
+- **Zero excess.** The same Claim instruction pays the sale tokens and returns receipt rent. It checks the recorded quote vault, mint and token program by identity. There is no quote transfer. A frozen quote vault, a frozen recipient account or an uncreated recipient account does not block this path. Keep the same account slots and supply the recipient’s associated address even when it has no account. Sold-token restrictions and hooks still apply.
+- **Positive excess.** Claim transfers both assets atomically. If the quote transfer cannot execute, the entire transaction fails and the receipt remains open. The contributor can retry after the issue is resolved. Refunds always use the full quote checks.
+
 ## Client checklist
 
 Use the [SDK and wire guide](web/INTERFACE.md#spl-raise-mints). The announcement includes the mint account and an empty vault controlled by the launch authority. The 744-byte record stores the vault address and actual mint decimals. To display an existing sale, read the mint from that vault, validate the vault and recheck the mint account. If any check fails, stop and report the missing or inconsistent data.
@@ -43,10 +54,10 @@ Match the deployment to the registry entry for the relevant network, source revi
 
 | Venue | Executable | Bytes |
 |---|---|---:|
-| Lean AMM v2 | [lean_launch_quote_creator.so](build/lean_launch_quote_creator.so) | 92,656 |
-| Raydium CPMM | [lean_launch_quote_cpmm.so](build/lean_launch_quote_cpmm.so) | 70,552 |
-| Meteora DAMM v2 | [lean_launch_quote_damm.so](build/lean_launch_quote_damm.so) | 66,576 |
-| Meteora DLMM | [lean_launch_quote_dlmm.so](build/lean_launch_quote_dlmm.so) | 84,960 |
+| Lean AMM v2 | [lean_launch_quote_creator.so](build/lean_launch_quote_creator.so) | 94,744 |
+| Raydium CPMM | [lean_launch_quote_cpmm.so](build/lean_launch_quote_cpmm.so) | 72,432 |
+| Meteora DAMM v2 | [lean_launch_quote_damm.so](build/lean_launch_quote_damm.so) | 68,400 |
+| Meteora DLMM | [lean_launch_quote_dlmm.so](build/lean_launch_quote_dlmm.so) | 86,864 |
 
 ```sh
 make -j1 check-quote-built
@@ -54,9 +65,9 @@ make -j1 quote-proofs
 make -j1 instant-proofs
 ```
 
-The build target checks [QUOTE-SHA256SUMS](build/QUOTE-SHA256SUMS) and rebuilds each executable for byte comparison. The [quote proofs](LeanLaunch/Proofs/Quote.lean) check postconditions of the [Lean source guards](LeanLaunch/Quote.lean) for the mint, token account, vault binding, custody, fee recipients and liquidity floor. The no-substitution result assumes the vault's mint and the recorded decimal count remain unchanged between checks. The [Token-2022 proofs](LeanLaunch/Proofs/Quote2022.lean) check [individual extension reads](LeanLaunch/Quote2022.lean) for tag and length bounds, the account layouts, the transfer program ID and fee custody. These checks cover the individual guards. The full metadata parser and all its call sites are outside these statements. The [instant proofs](LeanLaunch/Proofs/Instant.lean) cover timing and allocation checks reused at announcement. Both proof targets check for standard Lean axioms only.
+The build target checks [QUOTE-SHA256SUMS](build/QUOTE-SHA256SUMS) and rebuilds each executable for byte comparison. The [quote proofs](LeanLaunch/Proofs/Quote.lean) check postconditions of the [Lean source guards](LeanLaunch/Quote.lean) for the mint, token account, vault binding, custody, fee recipients and liquidity floor. The no-substitution result assumes the vault's mint and the recorded decimal count remain unchanged between checks. Given the standard input account layout, `claimRoute_ok` proves that the source branch decision checks the finalized launch, receipt, contributor, vault and destination, preserves the computed token amount and selects sale-token-only delivery exactly when the receipt’s calculated excess is zero. It covers the decision before payment. The [Token-2022 proofs](LeanLaunch/Proofs/Quote2022.lean) check [individual extension reads](LeanLaunch/Quote2022.lean) for tag and length bounds, the account layouts, the transfer program ID and fee custody. These checks cover the individual guards. The full metadata parser and all its call sites are outside these statements. The [instant proofs](LeanLaunch/Proofs/Instant.lean) cover timing and allocation checks reused at announcement. Both proof targets check for standard Lean axioms only.
 
-These statements do not establish complete instruction coverage, bytecode equivalence, PDA derivation, account history, the behavior of other programs or future settlement. The [LiteSVM cases](tests/src/quote_mint.rs), [Token-2022 cases](tests/src/quote_t22.rs) and venue tests exercise actual compiled instructions including substituted accounts, refunds, fee custody and all four pool integrations.
+These statements do not establish complete instruction coverage, bytecode equivalence, PDA derivation, account history, the behavior of other programs or future settlement. The [LiteSVM cases](tests/src/quote_mint.rs), [Token-2022 cases](tests/src/quote_t22.rs) and venue tests exercise actual compiled instructions including substituted accounts, refunds, fee custody and all four pool integrations. They freeze the quote accounts after settlement and check delivery with zero excess, rollback with positive excess and successful retry after thaw.
 
 For an offline run, prepare the locked Cargo dependencies, [venue fixtures](SPLIT.md#reproduction-and-proof-scope), original instant executables and [pinned DLMM payload](DLMM.md#reproduction). Set `DLMM_ELF` to its absolute path.
 

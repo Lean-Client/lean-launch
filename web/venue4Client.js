@@ -112,7 +112,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
   let floor=min;
   if (release.customQuote) {
     const initialVault = await readSet(connection,[hint.quoteVault],min);
-    const bound = L.bindQuote(hint,initialVault.accounts.get(String(hint.quoteVault)),program);
+    const bound = L.bindQuote(hint,initialVault.accounts.get(String(hint.quoteVault)),program,{allowFrozenFinalized:true});
     floor=initialVault.slot;
     base.push(bound.quoteVault,bound.quoteMint);
   }
@@ -121,7 +121,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
     const get=k=>accounts.get(String(k));
     const loader=k=>({program:k,executable:get(k),programData:get(L.programData(k))});
     const pin=await verifyV2({...release,genesisHash:genesis,slot,launch:loader(program),venue:loader(amm)});
-    const sale=decodeLaunchV2(pin,launch,get(launch),get(hint.quoteVault));
+    const sale=decodeLaunchV2(pin,launch,get(launch),get(hint.quoteVault),{allowFrozenFinalized:true});
     if (pin.customQuote) check(sale.quoteVault.equals(hint.quoteVault) &&
       String(get(sale.quoteMint)?.owner)===String(sale.quoteTokenProgram) &&
       L.quoteMintDecimals(sale.quoteMint,get(sale.quoteMint))===sale.quoteDecimals, 'SPL quote changed.');
@@ -146,6 +146,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
   const {pin,sale,unix}=snapshot;
   return {network:release.cluster,program,launch:String(launch),slot:pin.slot,unix,
     launchFrozen:pin.launchFrozen,ammFrozen:pin.venueFrozen,mint:String(sale.mint),creator:String(sale.launcher),
+    ...(sale.customQuote ? {quoteVaultFrozen:sale.quoteVaultFrozen} : {}),
     decimals:sale.decimals,figures:settlementFigures(sale,unix),position};
 }
 

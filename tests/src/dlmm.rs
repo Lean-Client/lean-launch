@@ -258,7 +258,9 @@ fn round_allocation(
     for (user, amount) in [(&alice, 10 * u), (&bob, 10 * u + odd)] {
         let mut claim = claim_ix(&c, &l, user);
         claim.accounts[1] = w(super::wallet_cap::sale_receipt(&c, &l, user, cap));
-        c.send(&[claim], &[]).unwrap();
+        wallet_cap::claim_with_freeze(
+            &mut c, &l, user, &claim, 0, user.kp.pubkey() == bob.kp.pubkey(),
+        );
         let share = tok_of(amount, 20 * u + odd, p.tp);
         assert_eq!(c.balance(&user.tok), share);
         claimed += share;

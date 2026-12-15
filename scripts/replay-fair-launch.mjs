@@ -90,7 +90,7 @@ function quoteEvidence(l,account,vault) {
   const authorityAt=offset=>account.data.readUInt32LE(offset) ?
     String(new PublicKey(account.data.subarray(offset+4,offset+36))) : null;
   return {mint:String(mint),token_program:String(tokenProgram),decimals,vault:String(l.quoteVault),
-    vault_units:String(vault.data.readBigUInt64LE(64)),minimum_deposit_units:String(L.effectiveMinimum(l)),
+    vault_units:String(vault.data.readBigUInt64LE(64)),vault_frozen:l.quoteVaultFrozen,minimum_deposit_units:String(L.effectiveMinimum(l)),
     mint_authority:authorityAt(0),freeze_authority:authorityAt(46),
     treasury_ata:String(treasury),buyback_ata:String(buyback)};
 }
@@ -114,7 +114,7 @@ export async function inspect(address,query=rpc) {
     const vault=await query("getAccountInfo",[String(hint.quoteVault),{...opts,minContextSlot}]);
     requireThat(Number.isSafeInteger(vault.context.slot) && vault.context.slot>=minContextSlot);
     minContextSlot=vault.context.slot;
-    const bound=L.bindQuote(hint,accountInfo(vault.value),program);
+    const bound=L.bindQuote(hint,accountInfo(vault.value),program,{allowFrozenFinalized:true});
     keys.push(String(bound.quoteVault),String(bound.quoteMint));
   }
   const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot}]);
@@ -129,7 +129,7 @@ export async function inspect(address,query=rpc) {
   const instant=customQuote || release.family==="instant", customSplit=instant || release.family==="split";
   requireThat(l && l.venue===release.venue && (customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
   if(customQuote) {
-    l=L.bindQuote(l,rows.at(-2),program);
+    l=L.bindQuote(l,rows.at(-2),program,{allowFrozenFinalized:true});
     requireThat(String(l.quoteVault)===keys.at(-2) && String(l.quoteMint)===keys.at(-1));
   }
   const evidence=customSplit ? splitEvidence(l,sale.data,instant) : {};
@@ -158,7 +158,7 @@ export async function inspect(address,query=rpc) {
     const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
       configurableFees:customSplit || release.family==="creator",customSplit,instant,customQuote,launch:{program,executable,programData},
       venue:{program:amm,executable:venueExe,programData:venueData}});
-    if(customSplit) decodeLaunchV2(pin,address,sale,customQuote ? rows.at(-2) : undefined);
+    if(customSplit) decodeLaunchV2(pin,address,sale,customQuote ? rows.at(-2) : undefined,{allowFrozenFinalized:true});
     settlement={program:amm,frozen:pin.venueFrozen,pinned_build:true};
   }
   return {release,bytes,observation:{address,mint:String(l.mint),program,slot,sale_sha256:sha(sale.data),

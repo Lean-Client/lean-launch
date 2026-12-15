@@ -111,7 +111,8 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   };
   const rawSale = read(sale.key);
   owned(rawSale, pin.program, 'launch');
-  const fresh = decodeLaunchV2(pin,sale.key,rawSale,pin.customQuote ? read(sale.quoteVault) : undefined);
+  const fresh = decodeLaunchV2(pin,sale.key,rawSale,pin.customQuote ? read(sale.quoteVault) : undefined,
+    {allowFrozenFinalized:sale.quoteVaultFrozen===true});
   if (pin.customQuote) check(String(read(fresh.quoteMint)?.owner)===String(fresh.quoteTokenProgram) &&
     L.quoteMintDecimals(fresh.quoteMint,read(fresh.quoteMint))===fresh.quoteDecimals &&
     fresh.quoteDecimals===sale.quoteDecimals,'Invalid position quote decimals.');

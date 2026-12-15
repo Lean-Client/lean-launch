@@ -28,7 +28,13 @@ impl Chain {
             ));
         }
         ixs.push(init(
-            [vec![20, 8], payer.as_ref().to_vec(), vec![0]].concat(),
+            [
+                vec![20, 8],
+                payer.as_ref().to_vec(),
+                vec![1],
+                self.freezer.pubkey().as_ref().to_vec(),
+            ]
+            .concat(),
         ));
         if metadata {
             let mut data =

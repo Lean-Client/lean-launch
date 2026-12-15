@@ -60,6 +60,48 @@ test('Quote mint identity comes from the stored SPL vault and launch authority',
   assert.fail('Expected a second valid bump');
 });
 
+test('frozen quote vaults permit read-only zero-excess claims only on finalized quote launches',()=>{
+  const opt={allowFrozenFinalized:true};
+  for(const [venue,tp] of [[2,L.TOKEN],[3,L.TOKEN],[4,L.TOKEN],[4,L.TOKEN_2022],[5,L.TOKEN]]) {
+    const data=tp===L.TOKEN ? Buffer.from(held.data) : Buffer.concat([held.data,Buffer.from([2,7,0,0,0])]);
+    data[108]=2;
+    const vault={owner:tp,data,pubkey:L.ata(auth,quoteMint,tp)};
+    const finalized={...sale,venue,quoteVault:vault.pubkey,state:L.FINALIZED,used:sale.hard};
+    assert(!L.validQuoteAccount(vault,tp));
+    assert.throws(()=>L.bindQuote(finalized,vault,program));
+    assert.throws(()=>L.bindQuote(finalized,vault,program,{allowFrozenFinalized:1}));
+    for (const state of [L.ANNOUNCED,L.RECLAIMED])
+      assert.throws(()=>L.bindQuote({...finalized,state},vault,program,opt));
+    for (const i of [0,32,72,108,109,129]) {
+      data[i]^=1;
+      assert.throws(()=>L.bindQuote(finalized,vault,program,opt));
+      data[i]^=1;
+    }
+    const bound=L.bindQuote(finalized,vault,program,opt);
+    assert(bound.quoteVaultFrozen);
+    const args={program,receipt:key(19),contributor:owner,tokenAccount:key(20)};
+    for(const receiptAmount of [undefined,0n,3n]) assert.throws(()=>L.claim({...args,L:bound,receiptAmount}),/Frozen/);
+    // Even on an oversubscribed sale, 2/3 of a raw unit rounds down to zero.
+    for(const [L0,receiptAmount] of [[bound,2n],[{...bound,raised:sale.hard},sale.hard]]) {
+      const claim=L.claim({...args,L:L0,receiptAmount});
+      assert.equal(claim.data[0],6);
+      assert.equal(claim.keys.length,12);
+      assert(at(claim,8).equals(L.ata(owner,quoteMint,tp)));
+      assert(at(claim,9).equals(bound.quoteVault));
+      assert(at(claim,10).equals(quoteMint));
+      assert(at(claim,11).equals(tp));
+      assert(claim.keys.slice(8).every(k=>!k.isWritable));
+    }
+    data[108]=1;
+    const thawed=L.bindQuote(bound,vault,program);
+    assert(!thawed.quoteVaultFrozen);
+    assert(L.claim({...args,L:thawed,receiptAmount:3n}).keys.slice(8,10).every(k=>k.isWritable));
+  }
+  const usdc={...sale,customQuote:false,quoteMint:L.NETS.mainnet.usdc,state:L.FINALIZED,used:sale.hard};
+  const historical=L.claim({program,L:usdc,receipt:key(19),contributor:owner,tokenAccount:key(20),receiptAmount:2n});
+  assert(historical.keys.slice(8,10).every(k=>k.isWritable));
+});
+
 test('legacy token mint validation, base-unit minima and precise token-denominated prices',()=>{
   const account=legacyAccount(82);
   account.data[45]=1;account.data[0]=1;account.data[46]=1;

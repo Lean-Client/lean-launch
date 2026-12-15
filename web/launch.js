@@ -186,19 +186,25 @@ export function quoteMintDecimals(quoteMint, account) {
 /** Transfer account layout only. Callers also check its mint, owner and
  * any stricter custody requirements for vaults and fee destinations. */
 export function validQuoteAccount(account,tokenProgram=TOKEN) {
+  return quoteLayout(account,tokenProgram,false);
+}
+function quoteLayout(account,tokenProgram,allowFrozen) {
   const tp=P(tokenProgram), d=account?.data;
   return !!account?.owner && P(account.owner).equals(tp) && !account.executable &&
     (tp.equals(TOKEN) || tp.equals(TOKEN_2022)) && d instanceof Uint8Array &&
     (d.length===165 || tp.equals(TOKEN_2022) && d.length===170 && d[165]===2 && rd(d,166,4)===7n) &&
-    d[108]===1 && !rd(d,109,4);
+    (d[108]===1 || allowFrozen && d[108]===2) && !rd(d,109,4);
 }
 /** On the custom quote release only, read vaultAccount at sale.quoteVault.
  * The 744-byte record stores this immutable vault address and its decimals.
- * Verify SPL custody under the recorded Launch PDA before using its mint. */
-export function bindQuote(sale, vaultAccount, program) {
+ * Verify SPL custody under the recorded Launch PDA before using its mint.
+ * Opt in to a frozen vault only when inspecting a finalized sale or
+ * claiming a receipt with no quote due. This never enables transfers. */
+export function bindQuote(sale, vaultAccount, program, {allowFrozenFinalized=false}={}) {
   const d = vaultAccount?.data;
+  const frozenOK = allowFrozenFinalized===true && sale?.state===FINALIZED;
   if (!sale?.key || !sale.quoteVault || !sale.mint || ![2,3,4,5].includes(sale.venue) ||
-      !vaultAccount?.owner || !validQuoteAccount(vaultAccount,vaultAccount.owner) || rd(d,72,4) ||
+      !vaultAccount?.owner || !quoteLayout(vaultAccount,vaultAccount.owner,frozenOK) || rd(d,72,4) ||
       rd(d,129,4) || (vaultAccount.pubkey && !P(vaultAccount.pubkey).equals(P(sale.quoteVault))))
     throw new Error('Invalid SPL quote vault.');
   const auth = authOf(sale,program);
@@ -207,7 +213,7 @@ export function bindQuote(sale, vaultAccount, program) {
       (sale.quoteMint && !P(sale.quoteMint).equals(quoteMint)) ||
       (sale.quoteTokenProgram && !P(sale.quoteTokenProgram).equals(P(vaultAccount.owner))))
     throw new Error('Wrong SPL quote mint, decimals or vault authority.');
-  const result = {...sale, customQuote:true, quoteMint,quoteTokenProgram:P(vaultAccount.owner)};
+  const result = {...sale, customQuote:true, quoteMint,quoteTokenProgram:P(vaultAccount.owner),quoteVaultFrozen:d[108]===2};
   customMint(result);
   quoteTokenProgram(result);
   return result;
@@ -636,13 +642,13 @@ function resolveQuoteMint(sale, explicit) {
     throw new Error('Quote mint does not match the selected release or launch.');
   return mint;
 }
-function receiptQuote(sale, contributor, {quoteMint, contributorQuote, usdc, contributorUsdc}) {
+function receiptQuote(sale, contributor, {quoteMint, contributorQuote, usdc, contributorUsdc}, writable=true) {
   const mint = resolveQuoteMint(sale,quoteMint ?? usdc);
   if ((usdc && !mint.equals(P(usdc))) ||
       (contributorQuote && contributorUsdc && !P(contributorQuote).equals(P(contributorUsdc))))
     throw new Error('Conflicting quote accounts.');
   const account = contributorQuote ?? contributorUsdc ?? ata(contributor,mint,quoteTokenProgram(sale));
-  return [[account,0,1],[sale.quoteVault,0,1],[mint,0,0]];
+  return [[account,0,writable],[sale.quoteVault,0,writable],[mint,0,0]];
 }
 /** Contribute in lamports or SPL base units. Legacy usdc and contributorUsdc
  * aliases still work. The default SPL account is the contributor's ATA. */
@@ -652,10 +658,18 @@ export function contribute({program,L,receipt,contributor,amount,newReceipt=fals
   else keys.push([SYSTEM,0,0]);
   return ix(program,keys,u8(L.quote ? 3 : 2),u64(amount));
 }
-/** Claim a receipt's tokens (to `tokenAccount`, the contributor's) and the quote above the hard cap. */
-export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, ...quote }) {
+/** For the custom quote release pass the recorded receiptAmount to keep the
+ * quote vault and ATA read-only when this receipt has no excess to return.
+ * The program independently computes that amount. */
+export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, receiptAmount, ...quote }) {
   const keys = [[L.key, 0, 1], [receipt, 0, 1], [contributor, 0, 1], [tokenAccount, 0, 1], [L.vault, 0, 1], [L.mint, 0, 0], [authOf(L, program), 0, 0], [tokenProgram, 0, 0]];
-  if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[quoteTokenProgram(L),0,0]);
+  if (L.quote) {
+    const zeroBack = L.customQuote===true && L.state===FINALIZED && L.raised>0n &&
+      receiptAmount!=null && B(receiptAmount)>0n && B(receiptAmount)<=L.raised &&
+      shares(L,receiptAmount).back===0n;
+    if (L.quoteVaultFrozen && !zeroBack) throw new Error('Frozen quote vault. Only a receipt with zero quote back can be claimed.');
+    keys.push(...receiptQuote(L,contributor,quote,!zeroBack),[quoteTokenProgram(L),0,0]);
+  }
   return ix(program, keys, u8(L.quote ? 6 : 5));
 }
 /** Refund a receipt in full (refundable launches). */

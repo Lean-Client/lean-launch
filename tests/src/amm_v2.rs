@@ -661,7 +661,10 @@ fn run_allocation(
             assert_eq!(qbal(&c, &l, user), paid);
             assert_eq!(c.lamports(&receipt), rent);
         }
-        c.send(&[claim], &[]).unwrap();
+        wallet_cap::claim_with_freeze(
+            &mut c, &l, user, &claim, back_of(amount, raised, 20 * u),
+            user.kp.pubkey() == bob.kp.pubkey(),
+        );
         hook_count += 1;
         hook_amount = tok_of(amount, raised, p.tp);
         check_hook(&c, &extras, hook_count, hook_amount);

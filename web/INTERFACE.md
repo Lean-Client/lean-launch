@@ -1,10 +1,10 @@
 # Fair Launch interface
 
-For [custom contributor and pool allocations](../SPLIT.md), select the separate split program for your venue. The token amounts are independent of the quote share. Keep the original price constraint for older programs.
+Select the program by verified sale account owner and executable hash using the [release registry](../scripts/fair-launch-releases.json). The [instant](../INSTANT.md) and [split](../SPLIT.md) families both accept contributor and pool token amounts independent of the quote share. Only instant accepts a zero start. Earlier programs keep their original price and timing constraints.
 
 For new Lean AMM v2 sales use [venue 4](#native-lean-amm-v2). Venue 1 is the original Lean AMM integration. Existing sales settle through the program that owns their record.
 
-For Raydium and Meteora first-come or mainnet USDC sales, select the matching [scheduled release](../SCHEDULED.md) for the venue and wallet-limit setting. Use `scheduledNet()` for its instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize. Existing programs retain their original timing.
+For the earlier [scheduled releases](../SCHEDULED.md), select the matching venue and wallet-limit setting. Use `scheduledNet()` for their instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize.
 
 The [wallet-limit family](../CAPPED.md) has its own program IDs, 312-byte Announce layout, one seeded receipt per contributing wallet and an additional error (23, `walletFull`). Use the owner program to select the correct layout. An original v5 sale remains uncapped.
 
@@ -20,11 +20,54 @@ Use `receiptFilters(launch, contributor)` and `decodeReceipt` for receipts, then
 `shares(L, amount)` for display. Pass amounts as `bigint` to preserve precision. The
 [fixture checks](test/launch.mjs) show how to build each instruction and compare the resulting records.
 
+## Instant openings
+
+The [instant family](../INSTANT.md) supports SOL and USDC on venues 2 through 5. Use the
+[pinned executable lengths and SHA-256 values](instantBuilds.js) together with the trusted
+program ID. Announce tags, account order and allocation fields follow the corresponding
+split release. Only the meaning and bounds of the two u64 time fields change.
+
+| Announce | Offset 2 (`start`) | Offset 10 (`end`) |
+|---|---|---|
+| Immediate | `0n` | Duration in seconds from 86,400 to 2,592,000 inclusive |
+| Scheduled | Unix start from the chain timestamp through 30 days ahead | Unix close from 24 hours to 30 days after start |
+
+Use `announce` for CPMM and DAMM v2, `announceDlmm` for DLMM and `announceV2` for native v2.
+The following example assumes a complete native sale with creator fee terms and an independently
+verified instant program address. Recheck the settings and simulate the full transaction before signing.
+
+```js
+import { verifyVenue4Release } from './venue4Client.js'
+import { announceV2 } from './ammV2.js'
+
+const pin = await verifyVenue4Release(connection, {
+  cluster: 'mainnet', program: instantProgram, walletCaps: false,
+  configurableFees: true, customSplit: true, instant: true
+})
+const ix = announceV2(pin, { ...sale, venue: 4, start: 0n, end: 86_400n })
+```
+
+For the split and instant families `walletCaps: false` selects the shared build. Read the actual
+policy from the sale. An uncapped launch uses 304 bytes. Append a u64 fixed limit for 312 bytes.
+On venues 4 and 5, a zero u64 followed by a u16 basis-point limit gives 314 bytes. DLMM appends
+four more bytes after those fields. A nonzero allowance requires the [seeded receipt](../CAPPED.md).
+
+Use **absolute dates** in the 744-byte sale record, including after an immediate announcement.
+The program stores the announcement at 176, opening at 184, close at 192 and exclusive deadline
+at 200. For immediate sales `start === announced`. The requested duration begins at execution,
+so wallet delays do not shorten the window. Cancellation requires `now < start`.
+
+For an instant record, validate `validInstantWindow(announced, start, end)` and
+`deadline === end + 172_800n`. Pass `now: announced`, `instant: true` and `customSplit: true`
+to `checkTerms` with the absolute dates, supply and allocation pairs. Derive
+`scheduled: true` from the verified release before calling `phase`. Even an immediate first-come
+sale waits for the recorded close to settle. See [opening and settlement examples](../INSTANT.md).
+
 ## Native Lean AMM v2
 
-Use [AMM-V2.md](../AMM-V2.md) for release information. A mainnet client needs a trusted release
-`{ cluster: 'mainnet', program, walletCaps }` from its own release configuration. Select the regular
-or capped build before Announce and verify both the frozen launch program and the AMM at a finalized
+Use [AMM-V2.md](../AMM-V2.md) for the original adapters. A mainnet client needs a trusted release
+descriptor from its own configuration. Select the correct build and capabilities before Announce
+and verify both the frozen launch program and the AMM at a finalized
 slot. Keep this configuration independent of the address or account supplied by the user. The AMM can
 be upgraded. A change to its pinned bytes blocks settlement and future code may change the treatment
 of existing positions. Refunds after a missed deadline use the launch program independently.
@@ -123,6 +166,9 @@ const ix = announceV2(pin, {
 
 ## 1. Programs and builds
 
+For newer release families use the [release registry](../scripts/fair-launch-releases.json) and
+[opening time comparison](../INSTANT.md#release-selection). The following tables describe v5.
+
 Each build targets one cluster and one venue. Mainnet v5 is frozen and accepts SOL only.
 Devnet accepts SOL and USDC. See the [mainnet deployment record](../DEPLOY.md#49-v5-on-mainnet-2026-12-11)
 for the build hashes and [replay instructions](../README.md#replay-v5) for verification.
@@ -188,19 +234,19 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 0 | 8 | magic | ASCII `LLAUNCH1` (u64 0x3148434e55414c4c), zero before Announce |
 | 8 | 1 | bump | the authority's bump |
 | 9 | 1 | quote | 0 SOL, 1 USDC |
-| 10 | 1 | venue | 1 original Lean AMM, 2 CPMM, 3 DAMM v2, 4 native Lean AMM v2 |
+| 10 | 1 | venue | 1 original Lean AMM, 2 CPMM, 3 DAMM v2, 4 native Lean AMM v2, 5 DLMM |
 | 11 | 1 | state | 1 ANNOUNCED, 2 FINALIZED, 3 RECLAIMED |
 | 12 | 1 | token decimals | |
 | 13 | 1 | quote decimals | 9 (SOL) or the USDC mint's (6) |
-| 14 | 2 | walletCapBps | Creator percentage limit, zero otherwise |
+| 14 | 2 | walletCapBps | Percentage limit for venues 4 and 5 when enabled, zero otherwise |
 | 16 | 32 | mint | the launched token |
 | 48 | 32 | vault | the authority's token account holding the supply |
 | 80 | 32 | quote vault | The authority's USDC account on a USDC launch. Position address on finalized venue 4 SOL launches. Zero on other SOL launches |
 | 112 | 32 | launcher | |
 | 144 | 32 | team recipient | the team's tokens go to a token account it owns |
 | 176 | 8 | announced | time of Announce |
-| 184 | 8 | start | window opens |
-| 192 | 8 | end | window closes |
+| 184 | 8 | start | absolute opening timestamp, equal to announced on immediate sales |
+| 192 | 8 | end | absolute closing timestamp, including on immediate sales |
 | 200 | 8 | deadline | end + the build's finalize window |
 | 208 | 8 | soft cap | quote base units |
 | 216 | 8 | hard cap | quote base units |
@@ -218,23 +264,25 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 | 312 | 8 | base | Initial lamports at Announce for SOL, zero for USDC |
 | 320 | 32 | pool | the venue's pool (Finalize) |
 | 352 | 6 × 16 | allocation table | Entry i starts at 352 + 16i with kind u8 at +0 (0 empty, 1 presale, 2 pool, 3 team, 4 protocol) and amount u64 at +8 |
+| 356 and 372 | 2 × 4 | wallet allowance | Low and high u32 words in table padding. Zero when disabled, opening allowance in percentage mode |
 | 448 | 8 | poolBps | the pool's share of `used`, basis points (9500 without a protocol) |
 | 456 | 8 | t_protocol | tokens for the protocol (kind 4) |
 | 464 | 1 | mintMode | 0 revoked, 1 transferred to the protocol at Finalize, 2 retained on custom creator sales |
 | 465 | 1 | customToken | 1 for creator token controls, zero otherwise |
 | 466 | 1 | seedLen | ≤ 32 |
 | 467 | 1 | destBump | |
-| 468 | 4 | activationDelay | Creator release only. Virtual A uses u32 words at 388 and 404, virtual B at 420 and 436, low word first |
+| 468 | 4 | activationDelay | Configurable native releases. Virtual A uses u32 words at 388 and 404, virtual B at 420 and 436, low word first |
 | 472 | 32 | protocol program | zero if absent |
 | 504 | 32 | protocol ELF sha256 | of the program data after its 45-byte header (upgradeable loader) |
 | 536 | 32 | protocol destination | computed at Announce |
 | 568 | 32 | seed | its first seedLen bytes are the seed |
 | 600 | 108 | terms | [Pool and liquidity terms](#pool-and-liquidity-terms) copied from Announce |
 | 708 | 1 | lpDone | CPMM only. Set to 1 when LockLp completes |
-| 712 | 32 | lpKey | Lean AMM v2 or DAMM v2 position NFT mint, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
+| 712 | 32 | lpKey | Lean AMM v2 or DAMM v2 position NFT mint, DLMM position, locked CPMM fee NFT mint or LP mint for unlocked or burned LP tokens. Zero until recorded |
 
 Announce writes the fixed terms in `[8, 256)` except the state byte, and `[352, 708)`.
 Venue 4 reuses the unused 32 bytes at 80 on SOL or 676 on USDC for the position at Finalize.
+Venue 5 records its bin step at 602, base fee at 604 and signed opening bin at 606.
 Finalize records the pool at 320 and, on Lean AMM and DAMM v2, the mint at 712. On CPMM, LockLp
 records the mint. Filter launches by size 744 and magic `LLAUNCH1` at offset zero.
 
@@ -254,6 +302,7 @@ the contributor.
 ## 4. Instructions
 
 The first data byte is the tag. **S** means signer and **W** means writable. Account counts are exact.
+Use the [DLMM account and instruction rules](../DLMM.md#client-interface) for venue 5.
 Use distinct accounts except for the repeated token program slots marked below, the team recipient
 repeating the launcher, or the LP destination repeating the finalizer or LockLp payer. In a Lean AMM or DAMM v2
 Finalize the protocol destination may also repeat the LP destination.
@@ -278,17 +327,21 @@ team recipient. Token accounts must belong to that recipient and match the mint.
 own the mint and be SPL Token or Token-2022. The SPL slot always names SPL Token. Vaults held by the
 launch authority must have no delegate or close authority.
 
-A new 80-byte receipt signs its first Contribute. The minimum **request** is 0.01 SOL (10,000,000 lamports)
+A new uncapped 80-byte receipt signs its first Contribute. Wallet limits use seeded receipts.
+The usual minimum **request** is 0.01 SOL (10,000,000 lamports)
 or 1 USDC (1,000,000 base units). When `fill = 1`, the final transfer can be smaller if less room remains.
 
 ### 4.1 Announce data (304 bytes)
+
+These are the base fields. Apply the [instant time encoding and optional wallet suffix](#instant-openings)
+when the verified release supports them.
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | tag (0 SOL, 1 USDC) |
 | 1 | 1 | the authority's bump |
-| 2 | 8 | start (≥ now + notice, ≤ now + 30 days) |
-| 10 | 8 | end (> start, ≤ start + 30 days) |
+| 2 | 8 | start (≥ now + notice, ≤ now + 30 days). For instant releases use zero or an absolute start from now through 30 days ahead |
+| 10 | 8 | end (> start, ≤ start + 30 days). For instant releases use a 24-hour to 30-day duration when start is zero, otherwise an absolute close within those bounds |
 | 18 | 8 | soft cap (> 0) |
 | 26 | 8 | hard cap (≥ soft) |
 | 34 | 8 | poolBps (1 to 9500, exactly 9500 without a protocol) |
@@ -345,7 +398,8 @@ These rules cover standard tokens. For creator sales with custom controls apply 
 [custom token rules](#creator-settings-for-venue-4) above and use net deposits as allocation supply.
 
 The table must sum to the whole supply. The minima are 10⁶ base units for buyers and 10⁴ for the pool.
-Team tokens are capped at `⌊supply / 10⌋`. The pool receives `⌊t_presale × poolBps / 10000⌋` tokens.
+Team tokens are capped at `⌊supply / 10⌋`. Split and instant programs take the pool token amount from the allocation table. Earlier programs require `⌊t_presale × poolBps / 10000⌋` tokens.
+DLMM additionally requires at least 1,000,000 pool token units and 900,000 pool quote units at the soft cap.
 Without a protocol, `poolBps = 9500`, `t_protocol = 0` and `mintMode = 0`. With one, the program verifies
 the upgradeable loader, absence of upgrade authority and SHA-256 of at most 1 MiB of program data after
 the 45-byte header. Finalize repeats that check.
@@ -362,7 +416,7 @@ rounding in the allocation table before Announce. Rounding dust after claims sta
 
 ### 4.2 Finalize
 
-Use `[4, poolAuthorityBump]` for native Lean AMM v2, `[4, quoteFirst]` for original Lean AMM and CPMM or `[4, quoteFirst, liquidity u128, sqrtPrice u128]`
+Use `[4, activeBin i32]` for DLMM, `[4, poolAuthorityBump]` for native Lean AMM v2, `[4, quoteFirst]` for original Lean AMM and CPMM or `[4, quoteFirst, liquidity u128, sqrtPrice u128]`
 for DAMM v2. Set `quoteFirst` to 1 when the first mint is the quote. CPMM sorts the mint addresses
 by bytes. The DAMM v2 builder sets it to zero and passes token A and quote B.
 

@@ -1,41 +1,36 @@
 # Lean Launch
 
-[Choose a custom token split](SPLIT.md) between contributors and the liquidity pool. Compare the sale price and the estimated pool opening price before announcing or contributing.
+**[Create a Fair Launch](https://leanclient.app/presales/new)** · [Review a sale](REVIEW.md) · [Build a client](web/INTERFACE.md) · [Explore Lean Proofs](https://proofs.leanclient.app)
 
-**[Create a Fair Launch](https://leanclient.app/presales/new)** with custom pool fees, token permissions and a 2% wallet limit that scales with deposits. Creators can change the percentage, set a fixed amount or turn it off. [Read the current release guide and replay the checks](CREATOR.md).
+Lean Launch is a set of Solana programs written in Lean. A creator announces the terms and deposits the tokens. Contributors pay one sale price in SOL or USDC. If the launch misses its target or settlement deadline, contributors can request a refund in the original currency.
 
-[Meteora DLMM](DLMM.md) is a separate settlement option for SOL and USDC Fair Launches. Read the bin pricing, liquidity rights and upgrade assumptions before selecting it.
+## Planning a Fair Launch
 
-**Fair Launch supports SOL and USDC.** [Open the planner](https://leanclient.app/presales/new#price) or verify the [native AMM v2 adapters](AMM-V2.md) and [scheduled programs](SCHEDULED.md). Both currencies support a per-wallet limit. Adjust the soft and hard caps before announcing. First-come deposits stop at the hard cap and anyone may finalize from the announced close, if the minimum is met. Opening a pool requires a transaction.
+- **Opening time.** The [instant programs](INSTANT.md) let a sale open when Announce executes or at a scheduled time up to 30 days ahead. The funding window lasts 24 hours to 30 days. Immediate launches have no pre-opening cancellation period.
+- **Participation.** Choose a soft cap, hard cap and wallet limit. Pro-rata sales accept deposits through the window. First-come sales stop taking deposits at the hard cap, which can happen well before the close. On the instant programs, settlement waits for the close in either case.
+- **Allocation.** [Choose the token split](SPLIT.md) between contributors and liquidity. [Compare prices at both caps](https://leanclient.app/presales/new#price). The opening pool price can differ from what contributors pay. The 5% launch fee comes from accepted SOL or USDC.
+- **Pool.** Review [Lean AMM v2 creator settings](CREATOR.md), [Raydium CPMM and Meteora DAMM v2](SCHEDULED.md) or [Meteora DLMM](DLMM.md). Check fees, token permissions, who can withdraw liquidity and how external program upgrades affect settlement. Anyone can submit the settlement transaction when eligible.
 
-New Lean AMM sales use venue 4 for both currencies and both fill rules. The Launch adapter checks the AMM bytes at settlement. The AMM can be upgraded. Each existing sale keeps its original venue and timing.
+Each sale keeps the timing, venue and wallet rules of the program that owns its account. [Identify the release](INSTANT.md#release-selection) before building an instruction. Older first-come sales on v5 and the [original wallet-limit programs](CAPPED.md) can settle early when full.
 
-The original six programs remain frozen. The sections below document those releases. Earlier first-come sales can still finalize as soon as they fill.
-
-**Per-wallet limits are live on mainnet.** [Check the three frozen capped programs](CAPPED.md#mainnet-programs) and [their deposit, settlement and LP proofs](CAPPED.md#what-the-capped-proofs-cover). The original v5 programs below continue to serve uncapped sales.
-
-[Open Lean Launch](https://launch.leanclient.app) · [Explore Lean Proofs](https://proofs.leanclient.app) · [Source on GitHub](https://github.com/Lean-Client/lean-launch)
-
-Lean Launch is a Solana presale program written in Lean. It records a sale's terms before contributions open,
-holds the token supply in a vault and settles contributions at one price. If a launch misses its target or
-its deadline, contributors can request a refund in the original currency.
+## Original v5 release
 
 **Mainnet v5 is frozen.** Each of the three venue builds has no upgrade authority. The original v5 mainnet programs take SOL only.
-The original v5 programs have no per-wallet cap. In both families the **5% launch fee applies only to SOL accepted at finalization**.
+The original v5 programs have no per-wallet cap. Their **5% launch fee applies only to SOL accepted at finalization**.
 The [source proofs](#proof-coverage) include `Finalize` and `LockLp`. They track launch records by
 address across instructions, including why CPMM LP completion can succeed only once.
 
 | I want to | Start here |
 | --- | --- |
 | Read a launch's terms | [How a launch works](#how-a-launch-works) and [what to check](#what-to-check) |
-| Verify a deployed program | [Replay v5](#replay-v5) and [deployment records](DEPLOY.md#49-v5-on-mainnet-2026-12-11) |
+| Verify a deployed program | [Replay by sale address](REVIEW.md) or [replay v5](#replay-v5) |
 | Read the Lean statements | [Fair Presale Standard](standard/FairPresale/Standard.lean) and [proofs](LeanLaunch/Proofs/Ix/V5History.lean) |
 | Build a client | [Interface guide](web/INTERFACE.md), [JavaScript helpers](web/launch.js) and [tests](#developer-checks) |
 | Follow the design decisions | [v5 design and review history](DESIGN.md) |
 
 ## How a launch works
 
-This section describes the original v5 SOL release. For new native launches, use the [creator release guide](CREATOR.md).
+This section describes the original v5 SOL release. For immediate openings, use the [timing guide](INSTANT.md).
 
 1. **Announce.** The launcher deposits the full token supply and fixes the allocations, caps, window,
    venue, pool fees and liquidity terms. Mainnet gives at least one day's notice. The window must start

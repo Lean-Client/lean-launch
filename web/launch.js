@@ -19,6 +19,7 @@ export const LOADER_UPG = P('BPFLoaderUpgradeab1e11111111111111111111111');
 export const LAUNCH_SIZE = 744, RECEIPT_SIZE = 80, VEST = 15768000n, MIN_SOL = 10000000n, MIN_USDC = 1000000n;
 /** Announce's bounds: least tokens for the contributors and the pool; the window opens within MAX_DELAY seconds and
  * lasts at most MAX_LEN; the protocol's data account has at most MAX_PROTO bytes after its 45-byte header. */
+export const MIN_WINDOW = 86400n;
 export const MIN_PRESALE = 1000000n, MIN_POOL = 10000n, MAX_DELAY = 2592000n, MAX_LEN = 2592000n, MAX_PROTO = 1048576;
 /** What a SOL Finalize lets the venue leave of the pool's share (lamports); it goes to the buyback address. */
 export const SOL_DUST = 16n;
@@ -385,12 +386,21 @@ export function splitTable(supply, team, protocol, contributorBps) {
   return { presale, pool:free - presale, team:t, protocol:p, supply:s, burn:0n };
 }
 
+/** The instant release stores absolute times. Only Announce instructions
+ * can encode zero for the start and a duration in the end field. */
+export function validInstantWindow(now, start, end) {
+  const n = B(now), s = B(start), e = B(end);
+  return n > 0n && s >= n && s-n <= MAX_DELAY && e-s >= MIN_WINDOW && e-s <= MAX_LEN && e + NETS.mainnet.window < (1n<<64n);
+}
+
 /** Announce's rules on the terms, as the program checks them (null when they pass, else the error code). */
-export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol, protocolDataLen, customSplit = false }) {
+export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol, protocolDataLen, customSplit = false, instant = false }) {
   const t = { 1: 0n, 2: 0n, 3: 0n, 4: 0n };
   for (const [k, n] of table) { if (k === 0) { if (B(n) !== 0n) return 16; } else if (k > 4) return 16; else t[k] += B(n); }
   if (protocol && protocolDataLen !== undefined && (protocolDataLen < 45 || protocolDataLen - 45 > MAX_PROTO)) return 17;
-  if (!(B(start) >= B(now) + B(notice) && B(end) > B(start) && B(start) - B(now) <= MAX_DELAY && B(end) - B(start) <= MAX_LEN)
+  const timing = instant === true ? validInstantWindow(now,start,end) :
+    B(start) >= B(now) + B(notice) && B(end) > B(start) && B(start) - B(now) <= MAX_DELAY && B(end) - B(start) <= MAX_LEN;
+  if (!timing
     || !(B(soft) > 0n && B(soft) <= B(hard))) return 3;
   if (!(t[1] >= MIN_PRESALE && t[2] >= MIN_POOL) || t[1] + t[2] + t[3] + t[4] !== B(supply) || t[3] > B(supply) / 10n) return 16;
   if (!(B(poolBps) > 0n && B(poolBps) <= 9500n && (customSplit === true || t[2] === (t[1] * B(poolBps)) / 10000n))) return 3;

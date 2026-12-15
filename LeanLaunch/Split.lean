@@ -46,9 +46,26 @@ token amounts removed. Keep checked sums and venue-specific authority limits. -/
     if !native then SolanaM.require (held <= 1 && (← loadU8 ix 43) == 0) E.badParams
   return deadline
 
+/-- Only the instant entrypoints interpret a zero start as a duration.
+Use the original terms checker in relative coordinates for that encoding
+and in absolute coordinates for scheduled starts. It enforces ordered
+timestamps, a maximum delay and duration of 30 days, and all token rules.
+Resolve relative dates against the chain clock using checked additions. -/
+@[noinline] def instantDates (d ix : Ptr) (now window supply : UInt64) (native : Bool) :
+    SolanaM (UInt64 × UInt64 × UInt64) := do
+  let start ← loadU64 ix 2
+  let stop ← loadU64 ix 10
+  let deadline ← terms d ix (if start == 0 then 0 else now) 0 window supply native
+  SolanaM.require (stop - start >= 86400) E.badParams
+  if start == 0 then
+    let close ← checkedAdd64 now stop
+    let expiry ← checkedAdd64 now deadline
+    return (now, close, expiry)
+  else return (start, stop, deadline)
+
 /-- Common record and custody checks. The native release measures the spendable
 deposit before allocating. Other venues still require the entire mint supply. -/
-@[inline] def begin (native : Bool) (a : AnnounceAccs) (quoteVault quoteMint pprog pdata cfg : AccountView)
+@[inline] def begin (native instant : Bool) (a : AnnounceAccs) (quoteVault quoteMint pprog pdata cfg : AccountView)
     (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix extra count : Ptr) : SolanaM Unit := do
   requireSigner a.launch
   requireWritable a.launch
@@ -101,7 +118,12 @@ deposit before allocating. Other venues still require the entire mint supply. -/
   allocate d ix 3
   allocate d ix 4
   allocate d ix 5
-  let deadline ← terms d ix now notice window deposited native
+  let deadline ← if instant then do
+      let (opens, closes, expires) ← instantDates d ix now window deposited native
+      storeU64 d lStart opens
+      storeU64 d lEnd closes
+      pure expires
+    else terms d ix now notice window deposited native
   storeU64 d lPoolBps (← loadU64 ix 34)
   storeU8 d lMintMode held
   storeU8 d lLpMode custom
@@ -125,8 +147,9 @@ deposit before allocating. Other venues still require the entire mint supply. -/
   copyKey (d + lLauncher) a.launcher.keyPtr
   copyKey (d + lTeam) a.team.keyPtr
   storeU64 d lAnnounced now
-  storeU64 d lStart (← loadU64 ix 2)
-  storeU64 d lEnd (← loadU64 ix 10)
+  if !instant then
+    storeU64 d lStart (← loadU64 ix 2)
+    storeU64 d lEnd (← loadU64 ix 10)
   storeU64 d lDeadline deadline
   storeU64 d lSoft (← loadU64 ix 18)
   storeU64 d lHard (← loadU64 ix 26)
@@ -145,17 +168,27 @@ deposit before allocating. Other venues still require the entire mint supply. -/
 
 @[noinline] def nativeSale (launch launcher src vault mint auth tp team qv qm pp pd : AccountView)
     (q : UInt8) (notice window : UInt64) (id ix extra count : Ptr) : SolanaM Unit :=
-  begin true ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd launch
+  begin true false ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd launch
     q notice window AmmV2.venue id ix extra count
 
 @[noinline] def standardSale (launch launcher src vault mint auth tp team qv qm pp pd cfg : AccountView)
     (q : UInt8) (notice window : UInt64) (venue : UInt8) (id ix : Ptr) : SolanaM Unit :=
-  begin false ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd cfg
+  begin false false ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd cfg
+    q notice window venue id ix 0 0
+
+@[noinline] def nativeInstant (launch launcher src vault mint auth tp team qv qm pp pd : AccountView)
+    (q : UInt8) (notice window : UInt64) (id ix extra count : Ptr) : SolanaM Unit :=
+  begin true true ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd launch
+    q notice window AmmV2.venue id ix extra count
+
+@[noinline] def standardInstant (launch launcher src vault mint auth tp team qv qm pp pd cfg : AccountView)
+    (q : UInt8) (notice window : UInt64) (venue : UInt8) (id ix : Ptr) : SolanaM Unit :=
+  begin false true ⟨launch, launcher, src, vault, mint, auth, tp, team⟩ qv qm pp pd cfg
     q notice window venue id ix 0 0
 
 /-- DLMM appends its four existing pool bytes. CPMM includes its fee config.
 Only the native venue accepts transfer hook accounts after protocol accounts. -/
-@[inline] def start (net : Net) (native dlmm : Bool) (a0 : AccountView)
+@[inline] def start (net : Net) (native dlmm instant : Bool) (a0 : AccountView)
     (n ix len : UInt64) (q : UInt8) (id : Ptr) : SolanaM Unit := do
   let size := if dlmm then len - 4 else len
   SolanaM.require (size == 304 || size == 312 || ((native || dlmm) && size == 314)) Err.invalidInstructionData
@@ -182,9 +215,15 @@ Only the native venue accepts transfer hook accounts after protocol accounts. -/
   if dlmm then Dlmm.checkRelease cfg
   let (pp, pd) ← announceProto core base a0 cfg ix
   if native then
-    nativeSale a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd q net.notice net.window id ix (← Creator.skipN a0 core) (n - core)
+    if instant then
+      nativeInstant a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd q net.notice net.window id ix (← Creator.skipN a0 core) (n - core)
+    else
+      nativeSale a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd q net.notice net.window id ix (← Creator.skipN a0 core) (n - core)
   else
-    standardSale a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd cfg q net.notice net.window net.venue id ix
+    if instant then
+      standardInstant a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd cfg q net.notice net.window net.venue id ix
+    else
+      standardSale a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 pp pd cfg q net.notice net.window net.venue id ix
   let d := a0.dataPtr
   if size != 304 then Creator.setLimit d ix size (if q == 1 then minUsdc else minSol)
   if dlmm then
@@ -202,7 +241,7 @@ Only the native venue accepts transfer hook accounts after protocol accounts. -/
 
 /-- The venue and its capabilities are compile-time constants. All settlement
 and payment handlers come from the corresponding earlier release. -/
-@[inline] def dispatch (net : Net) (native dlmm : Bool)
+@[inline] def dispatch (net : Net) (native dlmm instant : Bool)
     (finish lock : AccountView → UInt64 → UInt64 → UInt64 → Ptr → SolanaM Unit) (input : Ptr) : SolanaM Unit := do
   if native then AmmV2.admission input
   let (n, a0, ix, id) ← Input.parseIxOnly input
@@ -210,7 +249,7 @@ and payment handlers come from the corresponding earlier release. -/
   AccountView.requireNonDup a0
   let op ← loadU8 ix.ptr 0
   let base := accountsOf net.venue op
-  if op <= 1 then start net native dlmm a0 n ix.ptr ix.len op id
+  if op <= 1 then start net native dlmm instant a0 n ix.ptr ix.len op id
   else if op == 4 then
     if !native && !dlmm then SolanaM.require (n == base || n == base + 5) Err.notEnoughAccountKeys
     finish a0 n ix.ptr ix.len id
@@ -277,12 +316,12 @@ and payment handlers come from the corresponding earlier release. -/
                 else claimUsdc a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 id
 
 def entrypointCreator (input : Ptr) : SolanaM Unit :=
-  dispatch (Scheduled.network AmmV2.venue AmmV2.program) true false nativeFinish noLockLp input
+  dispatch (Scheduled.network AmmV2.venue AmmV2.program) true false false nativeFinish noLockLp input
 def entrypointCpmm (input : Ptr) : SolanaM Unit :=
-  dispatch (Scheduled.network 2 Keys.cpmmMain) false false Scheduled.finCpmm Scheduled.lockCpmm input
+  dispatch (Scheduled.network 2 Keys.cpmmMain) false false false Scheduled.finCpmm Scheduled.lockCpmm input
 def entrypointDamm (input : Ptr) : SolanaM Unit :=
-  dispatch (Scheduled.network 3 Keys.damm) false false Scheduled.finDamm noLockLp input
+  dispatch (Scheduled.network 3 Keys.damm) false false false Scheduled.finDamm noLockLp input
 def entrypointDlmm (input : Ptr) : SolanaM Unit :=
-  dispatch Dlmm.net false true Dlmm.settle noLockLp input
+  dispatch Dlmm.net false true false Dlmm.settle noLockLp input
 
 end LeanLaunch.Split

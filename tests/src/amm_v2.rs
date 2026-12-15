@@ -157,7 +157,7 @@ fn run_sale(
     profile: Option<u8>,
 ) {
     run_allocation(
-        capped, locked, kind, protocol, dev, q, strict, profile, None,
+        capped, locked, kind, protocol, dev, q, strict, profile, None, false,
     )
 }
 
@@ -171,10 +171,14 @@ fn run_allocation(
     strict: bool,
     profile: Option<u8>,
     pool: Option<u64>,
+    immediate: bool,
 ) {
     let u = unit(q);
     let (amm_id, pd) = ids(dev);
-    let mut c = if pool.is_some() {
+    let mut c = if immediate {
+        assert!(!dev && profile.is_some());
+        load_program("instant_creator", false, true)
+    } else if pool.is_some() {
         assert!(!dev && profile.is_some());
         load_program("split_creator", false, true)
     } else {
@@ -218,6 +222,9 @@ fn run_allocation(
     };
     l.t.fill = u8::from(strict);
     let mut ix = sale_ix(&c, &l, cap);
+    if immediate {
+        wallet_cap::open_now(&c, &mut l, &mut ix);
+    }
     ix.accounts.extend_from_slice(&extras);
     if let Some(sched) = profile {
         let d = &mut ix.data;
@@ -286,7 +293,11 @@ fn run_allocation(
     check_hook(&c, &extras, 1, l.supply() + tax);
     assert_eq!(c.data(&l.key)[10], 4);
     assert_eq!(c.balance(&l.vault), l.supply());
-    c.set_time(l.p.start);
+    if immediate {
+        wallet_cap::assert_window(&c, &l, c.now());
+    } else {
+        c.set_time(l.p.start);
+    }
     let alice = deposit(&mut c, &l, cap, 12 * u);
     if capped {
         let extra = credit(&c, &l, &alice, u);
@@ -757,6 +768,7 @@ fn split_native_settlement() {
             false,
             Some(0),
             Some(100_000_000_000_000),
+            false,
         );
         run_allocation(
             true,
@@ -768,6 +780,7 @@ fn split_native_settlement() {
             true,
             Some(1),
             Some(1_600_000_000_000_000),
+            false,
         );
         run_allocation(
             true,
@@ -779,6 +792,51 @@ fn split_native_settlement() {
             false,
             Some(2),
             Some(150_000_000_000_007),
+            false,
+        );
+    }
+}
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires offline venue ELFs"]
+fn instant_native_settlement() {
+    for q in [0, 1] {
+        run_allocation(
+            false,
+            false,
+            Tok::Spl,
+            false,
+            false,
+            q,
+            false,
+            Some(0),
+            None,
+            true,
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Meta,
+            false,
+            false,
+            q,
+            true,
+            Some(1),
+            Some(100_000_000_000_000),
+            true,
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Hook(Address::new_unique()),
+            true,
+            false,
+            q,
+            true,
+            Some(2),
+            Some(150_000_000_000_007),
+            true,
         );
     }
 }

@@ -551,6 +551,20 @@ pub(super) fn sale_ix(c: &Chain, l: &Launch, cap: u64) -> Instruction {
     }
 }
 
+pub(super) fn open_now(c: &Chain, l: &mut Launch, ix: &mut Instruction) {
+    l.p.start = c.now();
+    l.p.end = l.p.start + 86_400;
+    ix.data[2..10].fill(0);
+    ix.data[10..18].copy_from_slice(&86_400u64.to_le_bytes());
+}
+
+pub(super) fn assert_window(c: &Chain, l: &Launch, announced: u64) {
+    assert_eq!(c.u64_at(&l.key, 176), announced);
+    assert_eq!(c.u64_at(&l.key, 184), l.p.start);
+    assert_eq!(c.u64_at(&l.key, 192), l.p.end);
+    assert_eq!(c.u64_at(&l.key, 200), l.p.end + 172_800);
+}
+
 pub(super) fn deposit(c: &mut Chain, l: &Launch, cap: u64, amount: u64) -> Contrib {
     let mut user = contributor(c, l);
     if cap == 0 {

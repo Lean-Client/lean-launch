@@ -5,10 +5,32 @@ use super::*;
 const TABLE: u32 = 16;
 const VENUES: [&str; 4] = ["creator", "cpmm", "damm", "dlmm"];
 
+#[path = "instant.rs"]
+mod instant;
+
 fn load(venue: &str, legacy: bool, limited: bool) -> Chain {
+    let name = if legacy {
+        let release = if matches!(venue, "creator" | "dlmm") {
+            ""
+        } else {
+            "_scheduled"
+        };
+        let suffix = if limited && venue != "dlmm" {
+            "_capped"
+        } else {
+            ""
+        };
+        format!("{venue}{release}{suffix}")
+    } else {
+        format!("split_{venue}")
+    };
+    load_venue(venue, &name)
+}
+
+fn load_venue(venue: &str, name: &str) -> Chain {
     assert!(std::env::var_os("FIXTURES").is_none() && std::env::var_os("LOGS").is_none());
     if venue == "dlmm" {
-        return dlmm::chain_for(if legacy { "dlmm" } else { "split_dlmm" });
+        return dlmm::chain_for(name);
     }
     let kind = match venue {
         "creator" => Venue::Amm,
@@ -17,13 +39,6 @@ fn load(venue: &str, legacy: bool, limited: bool) -> Chain {
         _ => unreachable!(),
     };
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let name = if legacy {
-        let release = if venue == "creator" { "" } else { "_scheduled" };
-        let suffix = if limited { "_capped" } else { "" };
-        format!("{venue}{release}{suffix}")
-    } else {
-        format!("split_{venue}")
-    };
     let bytes = std::fs::read(root.join(format!("build/lean_launch_{name}.so"))).unwrap();
     Chain::with_venues(&bytes, kind, &root, false, venue != "creator")
 }

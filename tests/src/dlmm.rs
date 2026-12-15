@@ -31,7 +31,7 @@ pub(super) fn chain_for(name: &str) -> Chain {
     c
 }
 fn round(q: u8, step: u16, fee: u16, locked: bool, cap: u64, kind: Tok) {
-    round_allocation(q, step, fee, locked, cap, kind, None)
+    round_allocation(q, step, fee, locked, cap, kind, None, false)
 }
 fn round_allocation(
     q: u8,
@@ -41,8 +41,11 @@ fn round_allocation(
     cap: u64,
     kind: Tok,
     pool: Option<u64>,
+    immediate: bool,
 ) {
-    let mut c = if pool.is_some() {
+    let mut c = if immediate {
+        chain_for("instant_dlmm")
+    } else if pool.is_some() {
         chain_for("split_dlmm")
     } else {
         chain()
@@ -79,6 +82,9 @@ fn round_allocation(
     l.t.lp_lock = if locked { 0 } else { 1 };
     l.t.lp_dest = l.launcher.pubkey();
     let mut ix = sale_ix(&c, &l, cap);
+    if immediate {
+        wallet_cap::open_now(&c, &mut l, &mut ix);
+    }
     ix.accounts.insert(if q == 0 { 8 } else { 10 }, ro(PD));
     if fee == 30 {
         ix.data[304..312].fill(0);
@@ -91,7 +97,11 @@ fn round_allocation(
     assert!(c.send(&[bad], &[&l.kp, &l.launcher]).is_err());
     c.send(&[ix], &[&l.kp, &l.launcher]).expect("announce");
     assert_eq!(c.data(&l.key)[10], 5);
-    c.set_time(p.start);
+    if immediate {
+        wallet_cap::assert_window(&c, &l, c.now());
+    } else {
+        c.set_time(l.p.start);
+    }
     let alice = deposit(&mut c, &l, cap, 10 * u);
     let bob = deposit(&mut c, &l, cap, 10 * u + odd);
     let payer = c.payer.pubkey();
@@ -193,7 +203,12 @@ fn round_allocation(
     wrong.push(fin(active + 1));
     let err = c.send_v0(&good, &[]).unwrap_err();
     assert!(err.contains(&custom(NOT_NOW)), "{err}");
-    c.set_time(p.end);
+    if immediate {
+        c.set_time(l.p.end - 1);
+        let err = c.send_v0(&good, &[]).unwrap_err();
+        assert!(err.contains(&custom(NOT_NOW)), "{err}");
+    }
+    c.set_time(l.p.end);
     let before = fee_balances(&c, q);
     let snapshot = c.data(&l.key).to_vec();
     let current = c.account(&PD);
@@ -273,7 +288,7 @@ fn round_allocation(
     c.send(&[op.clone()], &[&l.launcher]).expect("claim fees");
     op.data[0] = 13;
     c.svm.warp_to_slot(100);
-    c.set_time(p.end + 60);
+    c.set_time(l.p.end + 60);
     let result = c.send(&[op], &[&l.launcher]);
     if locked {
         assert!(result.is_err());
@@ -304,7 +319,16 @@ fn dlmm_roundtrip() {
 #[ignore = "requires the pinned offline DLMM program"]
 fn split_bin_settlement() {
     for q in [0, 1] {
-        round_allocation(q, 50, 35, false, 0, Tok::Spl, Some(100_000_000_000_000));
+        round_allocation(
+            q,
+            50,
+            35,
+            false,
+            0,
+            Tok::Spl,
+            Some(100_000_000_000_000),
+            false,
+        );
         round_allocation(
             q,
             100,
@@ -313,8 +337,47 @@ fn split_bin_settlement() {
             10 * unit(q),
             Tok::T22Meta,
             Some(1_600_000_000_000_007),
+            false,
         );
-        round_allocation(q, 50, 30, true, 10 * unit(q), Tok::Spl, Some(5 * unit(q)));
+        round_allocation(
+            q,
+            50,
+            30,
+            true,
+            10 * unit(q),
+            Tok::Spl,
+            Some(5 * unit(q)),
+            false,
+        );
+    }
+}
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires the pinned offline DLMM program"]
+fn instant_bin_settlement() {
+    for q in [0, 1] {
+        round_allocation(q, 50, 35, false, 0, Tok::Spl, None, true);
+        round_allocation(
+            q,
+            100,
+            77,
+            true,
+            10 * unit(q),
+            Tok::T22Meta,
+            Some(1_600_000_000_000_007),
+            true,
+        );
+        round_allocation(
+            q,
+            50,
+            30,
+            true,
+            10 * unit(q),
+            Tok::Spl,
+            Some(5 * unit(q)),
+            true,
+        );
     }
 }
 

@@ -304,3 +304,36 @@ split-test: check-split-built split-proofs tests/fixtures/test_hook.so
 .PHONY: split-proofs
 split-proofs:
 	sh scripts/check-split-proofs.sh
+
+# Immediate or scheduled opening with at least one complete day of funding.
+INSTANT = $(addprefix build/lean_launch_instant_,$(addsuffix .so,creator cpmm damm dlmm))
+entry_instant_creator = entrypointCreator
+entry_instant_cpmm = entrypointCpmm
+entry_instant_damm = entrypointDamm
+entry_instant_dlmm = entrypointDlmm
+
+.PHONY: instant check-instant-built instant-test
+instant: $(INSTANT)
+$(INSTANT): build/lean_launch_%.so: LeanLaunch/Instant.lean LeanLaunch/Split.lean LeanLaunch/Dlmm.lean LeanLaunch/Creator.lean LeanLaunch/CreatorCap.lean LeanLaunch/CreatorToken.lean LeanLaunch/CreatorPool.lean LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Instant
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Instant LeanLaunch.Instant.$(entry_$*) -o $@ > /dev/null
+
+check-instant-built: $(INSTANT)
+	sha256sum $(INSTANT) | cmp - build/INSTANT-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Instant
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(INSTANT); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$v"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Instant LeanLaunch.Instant.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+# Offline, with the venue fixtures and DLMM_ELF available.
+instant-test: check-instant-built instant-proofs tests/fixtures/test_hook.so
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test -j1 --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml instant_ -- --ignored --test-threads=1
+
+.PHONY: instant-proofs
+instant-proofs:
+	sh scripts/check-instant-proofs.sh

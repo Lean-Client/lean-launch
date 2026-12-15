@@ -36,6 +36,7 @@ const builds = {
 
 // These are build identities, never program addresses. Mainnet callers must
 // also pin release IDs and confirm the executable has no upgrade authority.
+import { instantBuilds } from './instantBuilds.js';
 import { splitBuilds } from './splitBuilds.js';
 const feeBuilds = {
   mainnet: {
@@ -47,12 +48,13 @@ const feeBuilds = {
     capped: [72648, 'f013e598584e35dfa852358b16b3b1bc16a62b68a01b41be5985947bb4023dfb'],
   },
 };
-function creatorBuild(cluster, walletCaps, customSplit) {
+function creatorBuild(cluster, walletCaps, customSplit, instant) {
+  if (instant) return cluster === 'mainnet' && !walletCaps && customSplit ? instantBuilds[4] : null;
   if (customSplit) return cluster === 'mainnet' && !walletCaps ? splitBuilds[4] : null;
   return feeBuilds[cluster]?.[walletCaps ? 'capped' : 'regular'];
 }
-export function isV2FeeBuild(cluster, {build,size,walletCaps,customSplit}) {
-  const pair = creatorBuild(cluster,walletCaps,customSplit);
+export function isV2FeeBuild(cluster, {build,size,walletCaps,customSplit,instant}) {
+  const pair = creatorBuild(cluster,walletCaps,customSplit,instant);
   return !!pair && pair[0] === size && pair[1] === build;
 }
 const P = k => new PublicKey(k);
@@ -90,19 +92,19 @@ async function checkLoader({ program, executable, programData }, [size, sha], sl
 
 /** Both snapshots must come from the same finalized slot on the requested cluster.
  * The AMM is currently upgradeable. Return its actual status to the caller. */
-export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch, venue, configurableFees = false, customSplit = false }) {
+export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch, venue, configurableFees = false, customSplit = false, instant = false }) {
   if (typeof cluster !== 'string' || !Object.hasOwn(builds, cluster) || genesisHash !== V2_GENESIS[cluster] || typeof walletCaps !== 'boolean' || !Number.isSafeInteger(slot) || slot <= 0)
     throw new Error('Expected genesis, explicit cluster, cap variant and finalized slot required.');
   const program = String(P(launch.program)), amm = V2_AMM[cluster];
   if (forbidden.has(program) || !P(venue.program).equals(P(amm))) throw new Error('Wrong v2 program address.');
   const build = builds[cluster];
-  if (typeof customSplit !== 'boolean' || (customSplit && !configurableFees)) throw new Error('Unsupported token split release.');
-  const variant = configurableFees ? creatorBuild(cluster,walletCaps,customSplit) : build[walletCaps ? 'capped' : 'regular'];
+  if (typeof instant !== 'boolean' || (instant && !customSplit) || typeof customSplit !== 'boolean' || (customSplit && !configurableFees)) throw new Error('Unsupported token split release.');
+  const variant = configurableFees ? creatorBuild(cluster,walletCaps,customSplit,instant) : build[walletCaps ? 'capped' : 'regular'];
   if (typeof configurableFees !== 'boolean' || !variant) throw new Error('Unsupported native fee release.');
   const launchFrozen = await checkLoader(launch, variant, slot, cluster, false);
   const venueFrozen = await checkLoader(venue, build.venue, slot, cluster, true);
   const pin = Object.freeze({ cluster, program, amm, walletCaps, slot, launchFrozen, venueFrozen,
-    ...(configurableFees ? { configurableFees } : {}), ...(customSplit ? {customSplit} : {}) });
+    ...(configurableFees ? { configurableFees } : {}), ...(customSplit ? {customSplit} : {}), ...(instant ? {instant} : {}) });
   pins.add(pin);
   return pin;
 }
@@ -189,7 +191,8 @@ export function decodeLaunchV2(pin, key, account) {
   if (sale.bump !== L.authority(key, pin.program)[1]) throw new Error('Unexpected launch authority bump.');
   if (sale.position?.equals(L.SYSTEM) || sale.quoteVault?.equals(L.SYSTEM) || sale.position?.equals(sale.quoteVault ?? L.SYSTEM))
     throw new Error('Missing or conflicting position or quote vault.');
-  return { ...sale, ...(pin.customSplit ? {customSplit:true} : {}), scheduled:pin.cluster === 'mainnet' };
+  if (pin.instant && !L.validInstantWindow(sale.announced,sale.start,sale.end)) throw new Error('Invalid Fair Launch window.');
+  return { ...sale, ...(pin.instant ? {instant:true} : {}), ...(pin.customSplit ? {customSplit:true} : {}), scheduled:pin.cluster === 'mainnet' };
 }
 
 const ro = k => ({ pubkey: P(k), isSigner: false, isWritable: false });
@@ -299,13 +302,13 @@ const accountData = (account, owner, label) => {
 };
 const roles = ['launch', 'payer', 'pool', 'position', 'nft', 'wsol', 'tokenProgram'];
 
-function releaseInfo({ cluster, walletCaps, program, configurableFees = false, customSplit = false }) {
+function releaseInfo({ cluster, walletCaps, program, configurableFees = false, customSplit = false, instant = false }) {
   check(typeof cluster === 'string' && Object.hasOwn(builds, cluster) && typeof walletCaps === 'boolean',
     'A trusted network and release variant are required.');
   program = String(publicAddress(program));
   check(!forbidden.has(program), 'Wrong v2 release address.');
   check(typeof configurableFees === 'boolean', 'Invalid Lean AMM v2 fee release.');
-  return { cluster, walletCaps, program, amm: V2_AMM[cluster], configurableFees, customSplit };
+  return { cluster, walletCaps, program, amm: V2_AMM[cluster], configurableFees, customSplit, instant };
 }
 
 function layout(release, args, account) {

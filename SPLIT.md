@@ -27,6 +27,17 @@ Use the verified owner program and [build manifest](build/SPLIT-SHA256SUMS) to c
 
 For native settlement use `customSplit: true`, `configurableFees: true` and `walletCaps: false` in the verified release descriptor. The last field selects the build variant. Read the actual limit from the launch account. Verify the AMM and the frozen lookup table as described in [Creator settings](CREATOR.md). The deployment pins for the AMM and [DLMM](DLMM.md) remain mandatory. An upgrade of either venue can prevent settlement. If the deadline passes without settlement, contributors can claim refunds.
 
+## Frozen mainnet releases
+
+All four deployments match [the source and build manifest](https://github.com/Lean-Client/lean-launch/tree/ceab4d03d48d27b50e239faac96bb4fb71572347). The upgrade authority on each Fair Launch program has been revoked.
+
+| Venue | Fair Launch program | Deployment slot |
+|---|---|---:|
+| Lean AMM v2 | [EzainJbdmVDDM7Kryf9NY9BBBP3By43Xs3XQM4tBxdsh](https://explorer.solana.com/address/EzainJbdmVDDM7Kryf9NY9BBBP3By43Xs3XQM4tBxdsh) | 481666038 |
+| Raydium CPMM | [37AZS8wv4YfvnLSbNXwwsNJqSzPfT9ce5nQD67TgH15Z](https://explorer.solana.com/address/37AZS8wv4YfvnLSbNXwwsNJqSzPfT9ce5nQD67TgH15Z) | 481666252 |
+| Meteora DAMM v2 | [9NEgTJH6AD3deyLiWstiSPJ81whV5FArjpXXmkV83fbs](https://explorer.solana.com/address/9NEgTJH6AD3deyLiWstiSPJ81whV5FArjpXXmkV83fbs) | 481666471 |
+| Meteora DLMM | [BWLiF79J2z9xPyeeqwW9nuC6pytSEJ6goCcT8idsVw9B](https://explorer.solana.com/address/BWLiF79J2z9xPyeeqwW9nuC6pytSEJ6goCcT8idsVw9B) | 481666520 |
+
 ## Reproduction and proof scope
 
 ```sh

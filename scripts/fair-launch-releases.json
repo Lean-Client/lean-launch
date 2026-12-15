@@ -178,5 +178,43 @@
         "file": "build/lean_launch_dlmm.so"
       }
     }
+  },
+  "split": {
+    "revision": "ceab4d03d48d27b50e239faac96bb4fb71572347",
+    "manifest": "build/SPLIT-SHA256SUMS",
+    "build": "check-split-built",
+    "proofs": [
+      "split-proofs"
+    ],
+    "programs": {
+      "EzainJbdmVDDM7Kryf9NY9BBBP3By43Xs3XQM4tBxdsh": {
+        "venue": 4,
+        "capped": false,
+        "size": 76752,
+        "sha256": "bafdd7c826ed4e4a8aa73ce58c2d8417d4b9c6c56c5fcc17d020dcc6ee00c9c7",
+        "file": "build/lean_launch_split_creator.so"
+      },
+      "37AZS8wv4YfvnLSbNXwwsNJqSzPfT9ce5nQD67TgH15Z": {
+        "venue": 2,
+        "capped": false,
+        "size": 70824,
+        "sha256": "48eafdeba55f4baa10dbba9812592e39928b6f66c802fcd9e5e57d0ded55ad91",
+        "file": "build/lean_launch_split_cpmm.so"
+      },
+      "9NEgTJH6AD3deyLiWstiSPJ81whV5FArjpXXmkV83fbs": {
+        "venue": 3,
+        "capped": false,
+        "size": 68152,
+        "sha256": "2e1c6ebdf14be80d924cc9d1a64f765898ba0b77d45dd5bee89496a3b53661ab",
+        "file": "build/lean_launch_split_damm.so"
+      },
+      "BWLiF79J2z9xPyeeqwW9nuC6pytSEJ6goCcT8idsVw9B": {
+        "venue": 5,
+        "capped": false,
+        "size": 86528,
+        "sha256": "0ec9812486d73573197095799195bbd874b574c5d07047c4c7e771d3bb2f17b4",
+        "file": "build/lean_launch_split_dlmm.so"
+      }
+    }
   }
 }

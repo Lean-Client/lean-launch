@@ -13,6 +13,7 @@ import {V2_AMM,V2_GENESIS} from "../ammV2.js";
 import {splitBuilds} from "../splitBuilds.js";
 import {instantBuilds} from "../instantBuilds.js";
 import {quoteBuilds} from "../quoteBuilds.js";
+import {extendedQuoteBuilds} from "../extendedQuoteBuilds.js";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const releases=JSON.parse(readFileSync(root+"scripts/fair-launch-releases.json","utf8"));
@@ -33,16 +34,17 @@ test("all pinned mainnet hashes, lengths and manifests belong to the specified r
     assert(show(p.manifest).toString().trim().split(/\r?\n/).some(row=>row.split(/\s+/).join(" ")===p.sha256+" "+p.file));
     assert.equal(p.proofs.length===0,family==="creator"&&!p.capped);
   }
-  assert.equal(distinct.size,21+Object.keys(releases.instant?.programs??{}).length+Object.keys(releases.quote?.programs??{}).length);
+  assert.equal(distinct.size,21+["instant","quote","extended-quote"].reduce((n,k)=>n+Object.keys(releases[k]?.programs??{}).length,0));
   if(releases.quote) assert.deepEqual(Object.values(releases.quote.programs).map(p=>p.venue).sort(),[2,3,4,5]);
+  if(releases["extended-quote"]) assert.deepEqual(Object.values(releases["extended-quote"].programs).map(p=>p.venue),[4]);
   assert.throws(()=>releaseFor(address));
   assert.throws(()=>compareBuild(root,release,Buffer.alloc(bytes.length)));
 });
 
 // Use a local release list for the fixtures. Tests never register fixture
 // addresses with the real replay module, including before a deployment.
-for(const family of ["split","instant","quote"]) test(family+" binds the frozen build, timing, cap policy, table and proof scope",async t=>{
-  const instant=family!=="split", customQuote=family==="quote";
+for(const family of ["split","instant","quote","extended-quote"]) test(family+" binds the frozen build, timing, cap policy, table and proof scope",async t=>{
+  const instant=family!=="split", extendedQuote=family==="extended-quote",customQuote=extendedQuote || family==="quote";
   const dir=mkdtempSync(join(tmpdir(),"lean-split-replay-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   mkdirSync(join(dir,"scripts"));
@@ -51,9 +53,9 @@ for(const family of ["split","instant","quote"]) test(family+" binds the frozen 
   copyFileSync(join(root,"scripts/replay-fair-launch.mjs"),runner);
   const key=i=>new PublicKey(Buffer.alloc(32,i));
   const programs={};
-  for(const venue of [2,3,4,5]) {
-    const [size,sha256]=(customQuote ? quoteBuilds : instant ? instantBuilds : splitBuilds)[venue];
-    const file="build/lean_launch_"+family+"_"+({2:"cpmm",3:"damm",4:"creator",5:"dlmm"})[venue]+".so";
+  for(const venue of extendedQuote ? [4] : [2,3,4,5]) {
+    const [size,sha256]=(extendedQuote ? extendedQuoteBuilds : customQuote ? quoteBuilds : instant ? instantBuilds : splitBuilds)[venue];
+    const file="build/lean_launch_"+family.replace("-","_")+"_"+({2:"cpmm",3:"damm",4:"creator",5:"dlmm"})[venue]+".so";
     programs[key(venue)]={venue,size,sha256,file,capped:false};
   }
   const group={manifest:"build/"+family.toUpperCase()+"-SHA256SUMS",build:"check-"+family+"-built",proofs:[family+"-proofs"],programs};
@@ -93,12 +95,16 @@ for(const family of ["split","instant","quote"]) test(family+" binds the frozen 
     sale.set([L.authority(address,id)[1],0,venue,L.ANNOUNCED,6,9],8);
     sale.set(key(8).toBuffer(),16);
     const qm=key(18), authority=L.authority(address,id)[0], qtp=venue===4?L.TOKEN_2022:L.TOKEN, qv=L.ata(authority,qm,qtp);
-    const mintData=Buffer.alloc(82), vaultData=Buffer.alloc(165);
+    const mintData=Buffer.alloc(extendedQuote?234:82), vaultData=Buffer.alloc(extendedQuote?175:165);
     if(customQuote) {
       sale[9]=1; sale[13]=8; sale.set(qv.toBuffer(),80);
       mintData[44]=8; mintData[45]=1;
       mintData[46]=1; mintData.set(key(19).toBuffer(),50);
       vaultData.set(qm.toBuffer()); vaultData.set(authority.toBuffer(),32); vaultData[108]=1;
+      if (extendedQuote) {
+        mintData.set([1,14,0,64,0],165);mintData.set(key(23).toBuffer(),202);
+        vaultData.set([2,7,0,0,0,15,0,1,0,0],165);
+      }
     }
     for(const [offset,value] of [[176,1],[208,1000000000],[216,2000000000],
         [224,8000000],[232,2000000],[352,1],[360,8000000],[368,2],[376,2000000],[448,9500]])
@@ -154,10 +160,12 @@ for(const family of ["split","instant","quote"]) test(family+" binds the frozen 
     assert.deepEqual(observation.token_units,{contributors:"8000000",pool:"2000000",team:"0",protocol:"0"});
     if(customQuote) {
       assert.deepEqual(observation.quote,{mint:String(qm),vault:String(qv),token_program:String(qtp),
+        ...(extendedQuote ? {extensions:[14],transfer_hook:String(key(23)),hook_authority:null,transfer_fee:null,
+          mint_sha256:createHash("sha256").update(mintData).digest("hex")} : {}),
         decimals:8,minimum_deposit_units:"1",vault_units:"0",vault_frozen:false,mint_authority:null,freeze_authority:String(key(19)),
         treasury_ata:String(L.ata(L.NETS.mainnet.treasury,qm,qtp)),buyback_ata:String(L.ata(L.NETS.mainnet.buyback,qm,qtp))});
       const fixture=async()=>({release,bytes:elf,observation});
-      assert.equal((await mock.replay(address,{checkOnly:true,quoteMint:String(qm)},fixture)).family,"quote");
+      assert.equal((await mock.replay(address,{checkOnly:true,quoteMint:String(qm)},fixture)).family,family);
       await assert.rejects(mock.replay(address,{checkOnly:true,quoteMint:address},fixture));
       for(const [row,off] of [[-1,44],[-1,45],[-2,0],[-2,32],[-2,72],[-2,108],[-2,129],[1,80]]) {
         await assert.rejects(read(rows=>{

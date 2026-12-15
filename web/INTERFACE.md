@@ -4,6 +4,9 @@ Select the program by verified sale account owner and executable hash using the 
 
 For new Lean AMM v2 sales use [venue 4](#native-lean-amm-v2). Venue 1 is the original Lean AMM integration. Existing sales settle through the program that owns their record.
 
+For a Token-2022 raise mint with a transfer fee or hook, use the separate
+[extended quote release](#token-2022-raise-mints-with-fees-or-hooks) on venue 4.
+
 For the earlier [scheduled releases](../SCHEDULED.md), select the matching venue and wallet-limit setting. Use `scheduledNet()` for their instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize.
 
 The [wallet-limit family](../CAPPED.md) has its own program IDs, 312-byte Announce layout, one seeded receipt per contributing wallet and an additional error (23, `walletFull`). Use the owner program to select the correct layout. An original v5 sale remains uncapped.
@@ -127,6 +130,104 @@ close authority. Mainnet USDC additionally pins both associated addresses.
 Use `quoteMinimum(L)` for the ordinary request minimum. Use `quoteSoftMinimum(L)` for the
 [venue-specific floor](../QUOTE.md#amounts-fees-and-limits). A contribution in raw units can
 round to zero sale tokens. Show the estimated allocation and any excess refund before signing.
+
+## Token-2022 raise mints with fees or hooks
+
+The [extended quote program](../EXTENDED-QUOTE.md) uses the same 744-byte record,
+Announce data and [base account slots](#account-slots) as a Token-2022 quote on
+venue 4. Select the release from the verified program ID and [executable pin](extendedQuoteBuilds.js).
+Use the mainnet descriptor with `walletCaps: false`, `configurableFees: true`,
+`customSplit: true`, `instant: true`, `customQuote: true` and `extendedQuote: true`.
+Pass both quote flags, venue 4, `quote: 1` and `quoteTokenProgram: L.TOKEN_2022`
+in the sale passed to `announceV2`. Verify the mint before creating the sale.
+The frozen `quote` programs keep their original mint and instruction rules.
+
+Use `bindQuote(raw, vaultAccount, program, {extendedQuote:true})` and
+`quoteMintDecimals(quoteMint, mintAccount, {extendedQuote:true})` on the finalized
+snapshot. Use `validQuoteAccount(account, L.TOKEN_2022, {extendedQuote:true})`
+for the layout, then verify the mint, owner and applicable custody checks.
+Mint and freeze authorities may remain. Allowed mint extensions are TransferFeeConfig
+(1), TransferHook (14), MetadataPointer (18) and TokenMetadata (19). A permanent
+delegate or mint close authority is unsupported. Token accounts allow TransferFeeAmount
+(2), ImmutableOwner (7) and idle TransferHookAccount (15). Duplicate and unknown
+extensions are rejected.
+
+### Deposit and payout amounts
+
+A deposit debits the **gross** amount. The receipt, caps and raised amount count
+only the spendable **net** credit. If the net credit would exceed the available
+first-come allocation, the entire transaction fails. Refresh the sale and choose
+a smaller deposit. Show the wallet debit, estimated credit and minimum credit.
+The following example assumes an existing receipt, a validated sale and its
+current quote mint account. Read the epoch from Clock at offset 16 in the same
+snapshot. The `read` callback receives an array of base58 addresses and returns
+account infos in the same order.
+
+```js
+import * as L from './launch.js'
+import { addQuoteHook, quotePolicy } from './creatorHook.js'
+import { netAmount } from './creatorToken.js'
+
+const policy = quotePolicy(sale, mintAccount)
+const minNet = netAmount(gross, policy.transferFee, epoch)
+const preview = L.contribution(sale, minNet, receiptAmount)
+if (preview.error) throw new Error('Refresh the launch limits and amount')
+const ix = L.contribute({ program, L: sale, receipt, contributor, amount: gross, minNet })
+await addQuoteHook(ix, read, { sale, amount: gross })
+```
+
+Use `L.shares(sale, receiptAmount)` for a finalized claim. Pass `receiptAmount`
+to `L.claim`. Append sold-token extras with `addTokenHook` for a positive sold
+share, then call `addQuoteHook(ix, read, {sale, amount: share.back})` even when
+`share.back` is zero. On Refund, pass the entire receipt amount to
+`addQuoteHook`. Outgoing shares are gross vault debits. Recalculate the expected
+wallet credit at the current epoch. A frozen quote account can block a payment.
+For a finalized sale with **zero excess**, pass `allowFrozenFinalized: true`
+alongside `extendedQuote: true` when binding the vault. Keep the quote slots,
+including the intended address of the possibly absent destination account.
+The program skips the quote transfer and its hook.
+
+A positive refund or excess must deliver at least one spendable unit. For a
+claim whose positive excess would be entirely withheld, show the exact loss
+and ask for explicit consent. Only then pass `acceptWithheldExcess: true` to
+`L.claim`. The program requires the opt-in bit, the receipt owner's signature
+and a positive spendable sale-token credit. The exception never applies to refunds.
+
+### Extended instruction data and hook resolution
+
+| Action | Data | Extra account groups in order |
+|---|---|---|
+| Contribute | `[3, gross u64, minNet u64]` | Quote to launch vault |
+| Finalize | `[4, bump, soldPool, quotePool, soldProtocol, quoteProtocol, treasury, buyback]` | One group for each count, in order |
+| Claim | `[6, flags]` | Sold payout, then quote excess |
+| Refund | `[8]` | Quote to contributor |
+
+Each Finalize count is one byte. Claim's low seven flag bits count sold extras,
+and bit `0x80` is the signed excess opt-in. Each group has 0–8 entries.
+Omit extras for a zero transfer. Groups may share accounts. Extras cannot be
+signers or repeat protected base slots. The SDK caps settlement at 64 distinct
+transaction accounts and checks both messages before preparing accounts.
+
+The [resolver](creatorHook.js) reads the current mint's hook and derives
+`["extra-account-metas", mint]` under that program. A successful read returning
+`null` for the list means the SDK supplies only the executable hook program.
+An unavailable read, wrong list owner or malformed list stops construction.
+For an Execute list the SDK accepts up to six extra entries, followed by the
+program and list. It resolves fixed keys and PDAs under the hook or an earlier
+account key. Supported seeds are literals, slices of Execute data (including
+the actual gross amount), and account keys such as source or destination.
+Account-data seeds and public keys loaded from account data require a separate
+resolver. Always simulate the exact transaction. A hook can reject transfers,
+and a hook or transfer fee may change between contribution and settlement.
+
+`prepareVenue4Step` discovers both hooks and validates the current lists again
+in the settlement snapshot. For manual `settlementAccountsV2` planning, pass
+`args.hookHint` and `args.quoteHookHint` from the current mints. The returned
+`quote` reports gross `poolQuote`, `protocolQuote`, `treasury` and `buyback`
+alongside `poolQuoteCredit`, `protocolQuoteCredit`, `treasuryCredit` and
+`buybackCredit` at the snapshot epoch. The AMM receives the net pool credit.
+Use the measured pool balances for live pricing. Current fee settings alone
+cannot establish past transfer taxes or original liquidity.
 
 ## Instant openings
 

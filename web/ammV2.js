@@ -5,7 +5,7 @@ import { PublicKey, TransactionInstruction, SYSVAR_CLOCK_PUBKEY, AddressLookupTa
   AddressLookupTableProgram, TransactionMessage, VersionedTransaction } from '@solana/web3.js';
 import { Buffer } from 'buffer';
 import * as L from './launch.js';
-import { hookKeys, resolveHook, appendHook } from './creatorHook.js';
+import { hookKeys, resolveHook, appendHook, quotePolicy } from './creatorHook.js';
 import { inspectCreatorMint, netAmount } from './creatorToken.js';
 import { buildV1, inspectV1, stampV1 } from './launchWire.js';
 
@@ -39,6 +39,7 @@ const builds = {
 // also pin release IDs and confirm the executable has no upgrade authority.
 import { instantBuilds } from './instantBuilds.js';
 import { quoteBuilds } from './quoteBuilds.js';
+import { extendedQuoteBuilds } from './extendedQuoteBuilds.js';
 import { splitBuilds } from './splitBuilds.js';
 const feeBuilds = {
   mainnet: {
@@ -50,15 +51,17 @@ const feeBuilds = {
     capped: [72648, 'f013e598584e35dfa852358b16b3b1bc16a62b68a01b41be5985947bb4023dfb'],
   },
 };
-function creatorBuild(cluster, walletCaps, customSplit, instant, customQuote) {
+function creatorBuild(cluster, walletCaps, customSplit, instant, customQuote, extendedQuote) {
+  if (extendedQuote) return cluster==='mainnet' && !walletCaps && customSplit && instant && customQuote &&
+    extendedQuoteBuilds[4]?.[0]>0 ? extendedQuoteBuilds[4] : null;
   if (customQuote) return cluster === 'mainnet' && !walletCaps && customSplit && instant ? quoteBuilds[4] : null;
   if (instant) return cluster === 'mainnet' && !walletCaps && customSplit ? instantBuilds[4] : null;
   if (customSplit) return cluster === 'mainnet' && !walletCaps ? splitBuilds[4] : null;
   return feeBuilds[cluster]?.[walletCaps ? 'capped' : 'regular'];
 }
-export function isV2FeeBuild(cluster, {build,size,walletCaps,customSplit,instant,customQuote}) {
-  if ([walletCaps,customSplit,instant,customQuote].some(flag=>flag!==undefined && typeof flag!=='boolean')) return false;
-  const pair = creatorBuild(cluster,walletCaps,customSplit,instant,customQuote);
+export function isV2FeeBuild(cluster, {build,size,walletCaps,customSplit,instant,customQuote,extendedQuote}) {
+  if ([walletCaps,customSplit,instant,customQuote,extendedQuote].some(flag=>flag!==undefined && typeof flag!=='boolean')) return false;
+  const pair = creatorBuild(cluster,walletCaps,customSplit,instant,customQuote,extendedQuote);
   return !!pair && pair[0] === size && pair[1] === build;
 }
 const P = k => new PublicKey(k);
@@ -96,7 +99,7 @@ async function checkLoader({ program, executable, programData }, [size, sha], sl
 
 /** Both snapshots must come from the same finalized slot on the requested cluster.
  * The AMM is currently upgradeable. Return its actual status to the caller. */
-export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch, venue, configurableFees = false, customSplit = false, instant = false, customQuote = false }) {
+export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch, venue, configurableFees = false, customSplit = false, instant = false, customQuote = false, extendedQuote = false }) {
   if (typeof cluster !== 'string' || !Object.hasOwn(builds, cluster) || genesisHash !== V2_GENESIS[cluster] || typeof walletCaps !== 'boolean' || !Number.isSafeInteger(slot) || slot <= 0)
     throw new Error('Expected genesis, explicit cluster, cap variant and finalized slot required.');
   const program = String(P(launch.program)), amm = V2_AMM[cluster];
@@ -104,12 +107,14 @@ export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch,
   const build = builds[cluster];
   if (typeof instant !== 'boolean' || (instant && !customSplit) || typeof customSplit !== 'boolean' || (customSplit && !configurableFees)) throw new Error('Unsupported token split release.');
   if (typeof customQuote !== 'boolean' || (customQuote && !instant)) throw new Error('Unsupported SPL quote release.');
-  const variant = configurableFees ? creatorBuild(cluster,walletCaps,customSplit,instant,customQuote) : build[walletCaps ? 'capped' : 'regular'];
+  if (typeof extendedQuote!=='boolean' || extendedQuote && !customQuote) throw new Error('Unsupported extended quote release.');
+  const variant = configurableFees ? creatorBuild(cluster,walletCaps,customSplit,instant,customQuote,extendedQuote) : build[walletCaps ? 'capped' : 'regular'];
   if (typeof configurableFees !== 'boolean' || !variant) throw new Error('Unsupported native fee release.');
   const launchFrozen = await checkLoader(launch, variant, slot, cluster, false);
   const venueFrozen = await checkLoader(venue, build.venue, slot, cluster, true);
   const pin = Object.freeze({ cluster, program, amm, walletCaps, slot, launchFrozen, venueFrozen,
     ...(customQuote ? {customQuote} : {}),
+    ...(extendedQuote ? {extendedQuote} : {}),
     ...(configurableFees ? { configurableFees } : {}), ...(customSplit ? {customSplit} : {}), ...(instant ? {instant} : {}) });
   pins.add(pin);
   return pin;
@@ -118,7 +123,8 @@ export async function verifyV2({ cluster, genesisHash, walletCaps, slot, launch,
 function checkSale(pin, sale) {
   requirePin(pin);
   if (!(sale.quote === 0 || sale.quote === 1 && pin.cluster === 'mainnet') || sale.venue !== VENUE_V2 ||
-      !!pin.customQuote !== !!sale.customQuote || BigInt(sale.soft) < L.quoteSoftMinimum(sale) ||
+      !!pin.customQuote !== !!sale.customQuote || !!pin.extendedQuote !== !!sale.extendedQuote ||
+      BigInt(sale.soft) < L.quoteSoftMinimum(sale) ||
       (!pin.customSplit && !!(BigInt(sale.walletCap ?? 0) || sale.walletCapBps) !== pin.walletCaps))
     throw new Error('Expected venue 4, supported quote, sufficient soft cap and matching wallet limit.');
   const t = sale.terms;
@@ -173,7 +179,7 @@ export function announceV2(pin, sale) {
   const quoteVault = checkAnnouncedAccounts(pin, sale);
   // Announce carries only the mint and the vault derived above. The token
   // program is inferred on-chain from their common account owner.
-  const { venue, terms, mintMode, customToken, protocol, walletCapBps, quoteTokenProgram, ...args } = sale;
+  const { venue, terms, mintMode, customToken, protocol, walletCapBps, quoteTokenProgram, extendedQuote, ...args } = sale;
   if (walletCapBps && (BigInt(sale.walletCap ?? 0) || !L.openingCap(sale.soft,walletCapBps)))
     throw new Error('Choose a fixed wallet limit or a percentage, never both.');
   const instruction = L.announce({ ...args, program:pin.program, quoteVault,
@@ -195,7 +201,8 @@ export function decodeLaunchV2(pin, key, account, quoteVaultAccount, options) {
   requirePin(pin);
   let sale = L.decodeLaunch(account.data, key);
   if (!P(account.owner).equals(P(pin.program)) || !sale) throw new Error('Wrong v2 launch owner or layout.');
-  if (pin.customQuote) sale = L.bindQuote(sale,quoteVaultAccount,pin.program,options);
+  if (pin.customQuote) sale = L.bindQuote(sale,quoteVaultAccount,pin.program,
+    {allowFrozenFinalized:options?.allowFrozenFinalized,extendedQuote:pin.extendedQuote});
   else if (sale.quote && sale.quoteDecimals !== 6) throw new Error('Invalid USDC decimals.');
   checkSale(pin, sale);
   if (!pin.customQuote && sale.bump !== L.authority(key, pin.program)[1]) throw new Error('Unexpected launch authority bump.');
@@ -283,11 +290,25 @@ export function settlementV2(pin, { launch, account, payer, pool, position, nft,
       check(typeof hookRead==='function', 'Recheck the transfer hook and its account list.');
       const transfer={hook,source:sale.vault,mint,authority:auth,read:hookRead};
       toPool=resolveHook({...transfer,destination:L.ata(ammAuth,mint,tp),amount:sale.tPool});
-      if (protocol) toProtocol=resolveHook({...transfer,destination:L.ata(protocol.destination,mint,tp),amount:sale.tProtocol});
+      if (protocol && (!pin.extendedQuote || sale.tProtocol))
+        toProtocol=resolveHook({...transfer,destination:L.ata(protocol.destination,mint,tp),amount:sale.tProtocol});
     }
   }
-  const call=ix(pin.program, keys, toPool.length ? [4,bump,toPool.length] : [4,bump]);
-  finalize.push(appendHook(call,toPool,toProtocol));
+  if (pin.extendedQuote) {
+    check(typeof hookRead==='function','A current quote mint and hook account read is required.');
+    const {transferHook:hook}=quotePolicy(sale,hookRead(q.mint));
+    const transfer=(destination,amount)=>amount ? resolveHook({hook,source:sale.quoteVault,mint:q.mint,
+      authority:auth,destination,amount,read:hookRead}) : [];
+    const used=L.usedOf(sale);
+    const groups=[toPool,transfer(L.ata(ammAuth,q.mint,q.tokenProgram),L.poolQuote(sale)),toProtocol,
+      protocol ? transfer(L.ata(protocol.destination,q.mint,q.tokenProgram),L.protocolQuote(sale)) : [],
+      transfer(q.treasury,L.treasuryCut(used)),transfer(q.buyback,L.buybackCut(used))];
+    const call=ix(pin.program,keys,[4,bump,...groups.map(group=>group.length)]);
+    finalize.push(appendHook(call,...groups));
+  } else {
+    const call=ix(pin.program, keys, toPool.length ? [4,bump,toPool.length] : [4,bump]);
+    finalize.push(appendHook(call,toPool,toProtocol));
+  }
   return { prepare, finalize };
 }
 
@@ -314,13 +335,13 @@ const accountData = (account, owner, label) => {
 };
 const roles = ['launch', 'payer', 'pool', 'position', 'nft', 'wsol', 'tokenProgram'];
 
-function releaseInfo({ cluster, walletCaps, program, configurableFees = false, customSplit = false, instant = false, customQuote = false }) {
+function releaseInfo({ cluster, walletCaps, program, configurableFees = false, customSplit = false, instant = false, customQuote = false, extendedQuote = false }) {
   check(typeof cluster === 'string' && Object.hasOwn(builds, cluster) && typeof walletCaps === 'boolean',
     'A trusted network and release variant are required.');
   program = String(publicAddress(program));
   check(!forbidden.has(program), 'Wrong v2 release address.');
   check(typeof configurableFees === 'boolean', 'Invalid Lean AMM v2 fee release.');
-  return { cluster, walletCaps, program, amm: V2_AMM[cluster], configurableFees, customSplit, instant, customQuote };
+  return { cluster, walletCaps, program, amm: V2_AMM[cluster], configurableFees, customSplit, instant, customQuote, extendedQuote };
 }
 
 function layout(release, args, account, snapshot) {
@@ -335,7 +356,7 @@ function layout(release, args, account, snapshot) {
     'Expected a venue 4 sale on the selected network.');
   L.checkV2Sale(sale, release.configurableFees ?? false);
   if (release.customQuote) sale = L.bindQuote(sale,
-    snapshot ? snapshot.get(String(sale.quoteVault)) : args.quoteVaultAccount,program);
+    snapshot ? snapshot.get(String(sale.quoteVault)) : args.quoteVaultAccount,program,release);
   const q = L.quoteAccounts(sale,L.NETS[cluster]);
   check(tp.equals(L.TOKEN) || tp.equals(L.TOKEN_2022), 'Wrong token program.');
   const auth = L.authOf(sale,program), [ammAuth] = L.authority(pool, amm);
@@ -349,6 +370,10 @@ function layout(release, args, account, snapshot) {
     launch, mint, vault, auth, payer, q.treasury, q.buyback, lpDest, ...setup, vaultA, vaultB];
   if (sale.quote) addresses.push(q.mint, sale.quoteVault);
   if (sale.customToken && args.hookHint) addresses.push(...hookKeys(args.hookHint,mint));
+  if (sale.extendedQuote) {
+    const hook=snapshot ? quotePolicy(sale,snapshot.get(String(q.mint))).transferHook : args.quoteHookHint;
+    if (hook) addresses.push(...hookKeys(hook,q.mint));
+  }
   if (protocol) addresses.push(protocol.program, L.programData(protocol.program), protocol.destination,
     L.ata(protocol.destination, mint, tp));
   if (protocol && sale.quote) addresses.push(L.ata(protocol.destination,q.mint,q.tokenProgram));
@@ -573,11 +598,19 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
   const sale = decodeLaunchV2(pin, launch, account,quoteVaultAccount);
   const supply = checkWindow(sale, time, now, net, account.data);
   const q = L.quoteAccounts(sale,net);
+  const policy = sale.extendedQuote ? quotePolicy(sale,read(q.mint)) : null;
+  const epoch=Buffer.from(read(SYSVAR_CLOCK_PUBKEY).data).readBigUInt64LE(16);
+  const quoteNet=amount=>netAmount(amount,policy?.transferFee,epoch);
+  const poolQuoteCredit=quoteNet(L.poolQuote(sale));
+  const checkQuoteToken=(acc,owner)=>{
+    if (policy) check(L.validQuoteAccount(acc,q.tokenProgram,sale),'Invalid extended quote account.');
+    return checkToken(acc,q.tokenProgram,q.mint,owner,null,false,!!policy);
+  };
   if (sale.quote) {
     check(same(read(q.mint)?.owner,q.tokenProgram) &&
-      L.quoteMintDecimals(q.mint,read(q.mint)) === sale.quoteDecimals,'Invalid SPL quote program or decimals.');
+      L.quoteMintDecimals(q.mint,read(q.mint),sale) === sale.quoteDecimals,'Invalid SPL quote program or decimals.');
     // Permissionless transfers to the sale vault must not block settlement.
-    check(sale.base === 0n && checkToken(read(sale.quoteVault), q.tokenProgram, q.mint, auth, null) >= sale.raised,
+    check(sale.base === 0n && checkQuoteToken(read(sale.quoteVault),auth) >= sale.raised,
       'SPL quote vault cannot cover its recorded deposits.');
   } else check(funds(account) >= sale.base + sale.raised && sale.base > 0n, 'Sale cannot cover its recorded deposits.');
   const { mint, terms:{lpDest,lpLock}, protocol } = sale;
@@ -597,12 +630,13 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
       (sale.mintMode === 2 ? creatorMint.mintAuthority !== String(auth) :
         creatorMint.mintAuthority === (sale.mintMode === 1 ? String(auth) : null)),
       'Custom mint or authority changed.');
-    const clock = accountData(read(SYSVAR_CLOCK_PUBKEY), SYSVAR, 'Clock sysvar');
-    poolCredit = netAmount(sale.tPool, creatorMint.transferFee, clock.readBigUInt64LE(16));
-    const f = sale.terms.ammV2Fees;
-    check(poolCredit > 0n && (poolCredit + f.virtualA) * (L.poolQuote(sale) + f.virtualB) >= 1_000_000n,
-      'Net pool credit is too small to open a Lean AMM v2 pool.');
+    poolCredit = netAmount(sale.tPool, creatorMint.transferFee, epoch);
   } else checkMint(read(mint), tp, sale.decimals, supply, protocol?.mintMode === 1 ? auth : null);
+  if (sale.customToken || policy) {
+    const f = sale.terms.ammV2Fees;
+    check(poolCredit > 0n && poolQuoteCredit > 0n && (poolCredit + f.virtualA) * (poolQuoteCredit + f.virtualB) >= 1_000_000n,
+      'Net pool credit is too small to open a Lean AMM v2 pool.');
+  }
   check(checkToken(read(sale.vault), tp, mint, auth, pin.configurableFees ? null : supply, false, sale.customToken) >= supply,
     'Token vault cannot cover its allocations.');
   check(read(auth) === null || !accountData(read(auth), L.SYSTEM, 'Launch authority').length,
@@ -612,7 +646,7 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
     if (sale.quote) {
       const address = L.ata(key,q.mint,q.tokenProgram), recipient = read(address);
       if (sale.customQuote && recipient === null) missingFees.push(String(address));
-      else checkToken(recipient,q.tokenProgram,q.mint,P(key),null);
+      else checkQuoteToken(recipient,P(key));
     } else check(!accountData(read(key), L.SYSTEM, 'fee recipient').length && funds(read(key)) >= rent(0),
       'Fee recipient is not prefunded.');
   }
@@ -626,7 +660,7 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
   let existingQuoteAta = false;
   if (earlyAtas) {
     const quoteAta = read(L.ata(protocol.destination,q.mint,q.tokenProgram));
-    if (quoteAta) checkToken(quoteAta,q.tokenProgram,q.mint,protocol.destination,null);
+    if (quoteAta) checkQuoteToken(quoteAta,protocol.destination);
     existingQuoteAta = !!quoteAta;
   }
   if (earlyAtas && stage === 'finalize') {
@@ -641,9 +675,14 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
   // A Token-2022 ATA can require additional transfer-fee or hook extensions.
   // Use the already created sale vault's size for the same mint.
   const size = tp.equals(L.TOKEN) ? 165 : sale.customToken ? Math.max(170,read(sale.vault).data.length) : 170;
-  const tokenRent = rent(size) ?? args.rent(size);
-  check(typeof tokenRent === 'bigint' && u64(tokenRent) && tokenRent > 0n, 'Invalid token account rent quote.');
-  const quoteRent = rent(q.tokenProgram.equals(L.TOKEN_2022) ? 170 : 165);
+  const ataRent=n=>{
+    const value=rent(n) ?? args.rent(n);
+    check(u64(value) && value > 0n, 'Invalid token account rent quote.');
+    return BigInt(value);
+  };
+  const tokenRent=ataRent(size);
+  const quoteRent=ataRent(policy ? 170 + (policy.transferFee ? 12 : 0) + (policy.extensions.includes(14) ? 5 : 0)
+    : q.tokenProgram.equals(L.TOKEN_2022) ? 170 : 165);
   const extraRent = tokenRent + (protocol && !existingProtocolAta ? tokenRent : 0n) +
     (earlyAtas && !existingQuoteAta ? quoteRent : 0n);
   const prepareRent = rent(1024) + rent(320) + rent(82) + (sale.quote ? 2n : 3n)*rent(165) +
@@ -656,6 +695,8 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
   const used = L.usedOf(sale);
   const quote = Object.freeze({ ...L.quoteCurrency(sale),
     used, fee:L.fee(used), poolQuote:L.poolQuote(sale), poolTokens:sale.tPool,
+    ...(policy ? {extendedQuote:true,epoch,poolQuoteCredit,protocolQuoteCredit:quoteNet(L.protocolQuote(sale)),
+      treasuryCredit:quoteNet(L.treasuryCut(used)),buybackCredit:quoteNet(L.buybackCut(used))} : {}),
     ...(sale.terms.ammV2Fees ? {ammV2Fees:sale.terms.ammV2Fees,poolCredit} : {}),
     protocolQuote:L.protocolQuote(sale), excess:sale.raised-used, lpDest:String(lpDest), lpLock,
     treasury:L.treasuryCut(used), buyback:L.buybackCut(used), prepareRent, finalizeRent });
@@ -664,6 +705,8 @@ export async function preflightSettlementV2({ release, args, snapshot, recovery,
   const record = await recoveryRecord(pin, keys, account, stage, snapshot, recovery);
   function compile(instructions, expected) {
     const message = new TransactionMessage({ payerKey:payer, instructions, recentBlockhash:blockhash }).compileToV0Message([table]);
+    if (pin.extendedQuote) check(message.getAccountKeys({addressLookupTableAccounts:[table]}).length<=64,
+      'Transfer hooks require more than 64 distinct transaction accounts. Reduce the hook account lists before settlement.');
     let signers = Object.freeze(message.staticAccountKeys.slice(0, message.header.numRequiredSignatures).map(String));
     check(signers.length === expected.length && expected.every(key=>signers.includes(String(key))), 'Unexpected signer set.');
     let bytes;

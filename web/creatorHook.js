@@ -3,6 +3,8 @@
 // from the actual mint's hook, verify its owner and use its Execute entry.
 import { PublicKey } from '@solana/web3.js';
 import { Buffer } from 'buffer';
+import { authOf, quoteMintDecimals, quoteTokenProgram, TOKEN_2022 } from './launch.js';
+import { inspectCreatorMint } from './creatorToken.js';
 
 const execute=Buffer.from([105,37,101,197,75,251,102,26]);
 const key=k=>new PublicKey(k);
@@ -87,4 +89,50 @@ export async function addTokenHook(ix, read, transfer) {
   const entries=await read(keys);
   check(entries?.length===keys.length,"Incomplete transfer hook read.");
   return appendHook(ix,resolveHook({...transfer,read:k=>entries[keys.indexOf(String(k))]}));
+}
+
+/** Read a current quote mint, never a caller-supplied list of extra accounts.
+ * Use only after binding the quote vault to the new venue 4 deployment. */
+export function quotePolicy(sale,account) {
+  check(sale.extendedQuote===true && sale.customQuote===true && sale.venue===4 &&
+    quoteTokenProgram(sale).equals(TOKEN_2022) &&
+    quoteMintDecimals(sale.quoteMint,account,sale)===sale.quoteDecimals,
+    "Wrong extended quote program, mint or decimals.");
+  return inspectCreatorMint(account.data);
+}
+
+/** Call after appending sold-token extras on Claim. amount is the gross
+ * wallet debit on Contribute, the receipt's quote share on Claim, or the
+ * entire receipt on Refund. Never deduct transfer fees from Execute seeds. */
+export async function addQuoteHook(ix,read,{sale,amount}) {
+  if (!sale.extendedQuote) return ix;
+  const op=ix.data[0], claim=op===6, deposit=op===3;
+  const base=claim ? 12 : deposit ? 7 : 8;
+  const sold=ix.keys.length-base;
+  const k=i=>ix.keys[i].pubkey;
+  check((claim || deposit || op===8) && sold>=0 && sold<=(claim ? 8 : 0) &&
+    ix.data.length===(claim ? 2 : deposit ? 17 : 1) &&
+    k(0).equals(key(sale.key)) && k(base-1).equals(TOKEN_2022) &&
+    k(claim?9:4).equals(key(sale.quoteVault)) && k(claim?10:5).equals(key(sale.quoteMint)),
+    "Wrong quote instruction or hook accounts.");
+  const gross=BigInt(amount);
+  check(gross>=0n && gross<1n<<64n && (claim || gross>0n) &&
+    (!deposit || gross===Buffer.from(ix.data).readBigUInt64LE(1)),
+    "Expected the exact gross quote transfer.");
+  const authority=deposit ? k(2) : authOf(sale,ix.programId);
+  check(deposit || k(6).equals(authority),"Wrong payout authority.");
+  if (gross) {
+    const [account]=await read([String(sale.quoteMint)]);
+    const hook=quotePolicy(sale,account).transferHook;
+    if (hook) {
+      const transfer={source:deposit?k(3):sale.quoteVault,destination:deposit?sale.quoteVault:k(claim?8:3),
+        mint:sale.quoteMint,authority,amount:gross,hook};
+      // Extra groups can share keys. Only the core roles are protected.
+      const temp={programId:ix.programId,keys:ix.keys.slice(0,base)};
+      await addTokenHook(temp,read,transfer);
+      ix.keys.push(...temp.keys.slice(base));
+    }
+  }
+  if (claim) ix.data[1]=(ix.data[1]&0x80)|sold;
+  return ix;
 }

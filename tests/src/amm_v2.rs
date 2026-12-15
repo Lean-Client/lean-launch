@@ -342,110 +342,10 @@ fn run_allocation(
     }
     c.set_time(l.p.end - 1);
 
-    let payer = c.payer.pubkey();
-    let pool = Keypair::new();
-    let pos = Keypair::new();
-    let nft = Keypair::new();
-    let wsol = Keypair::new();
-    let (auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &amm_id);
-    let mut prep = vec![
-        c.create_account(&payer, &pool.pubkey(), 1024, &amm_id),
-        c.create_account(&payer, &pos.pubkey(), 320, &amm_id),
-        c.create_account(&payer, &nft.pubkey(), 82, &TOKEN),
-        Instruction {
-            program_id: TOKEN,
-            accounts: vec![w(nft.pubkey())],
-            data: [vec![20, 0], auth.as_ref().to_vec(), vec![0]].concat(),
-        },
-        c.create_account(&payer, &wsol.pubkey(), 165, &TOKEN),
-        Instruction {
-            program_id: TOKEN,
-            accounts: vec![w(wsol.pubkey()), ro(l.qmint())],
-            data: [vec![18], l.auth.as_ref().to_vec()].concat(),
-        },
-        ata_ix(payer, nft.pubkey(), l.auth, TOKEN),
-        ata_ix(payer, nft.pubkey(), l.t.lp_dest, TOKEN),
-    ];
-    // The custom mint and both fee ATAs are absent from the fixed lookup
-    // table. With a transfer hook + protocol, the normal finalize would be
-    // 1,235 bytes. Prepare the quote vault alongside the sold-token vault.
-    let qprog = if q == 0 { TOKEN } else { c.prog_of(&l.qmint()) };
-    let prepare_quote = q == 1 && l.qmint() != USDC && protocol && !extras.is_empty();
-    if q == 1 {
-        prep.drain(4..6);
-        if let Some(x) = &l.proto {
-            prep.push(ata_ix(payer, l.mint, x.dest, l.tprog));
-            prep.push(ata_ix(payer, l.qmint(), x.dest, qprog));
-            prep.push(ata_ix(payer, l.mint, auth, l.tprog));
-            if prepare_quote {
-                prep.push(ata_ix(payer, l.qmint(), auth, qprog));
-            }
-        }
-    }
-    c.send_v0(&prep, &[&pool, &pos, &nft, &wsol])
-        .expect("prepare fresh v2 accounts");
-    let prep_size = c.last_size;
-    let va = c.ata_addr(&l.mint, &auth);
-    let vb = c.ata_addr(&l.qmint(), &auth);
-    let own = c.ata_addr(&nft.pubkey(), &l.auth);
-    let out = c.ata_addr(&nft.pubkey(), &l.t.lp_dest);
-    let (treasury, buyback) = c.fee_accounts(q);
-    let mut accounts = vec![
-        w(l.key),
-        ws(payer),
-        w(l.auth),
-        w(l.vault),
-        if protocol { w(l.mint) } else { ro(l.mint) },
-        ro(l.tprog),
-        w(if q == 0 { wsol.pubkey() } else { l.qvault }),
-        ro(l.qmint()),
-        ro(TOKEN),
-        ro(SYSTEM),
-        w(treasury),
-        w(buyback),
-        ro(amm_id),
-        ws(pool.pubkey()),
-        ro(auth),
-        w(va),
-        w(vb),
-        ws(pos.pubkey()),
-        w(nft.pubkey()),
-        w(own),
-        ro(l.t.lp_dest),
-        w(out),
-        ro(pd),
-        ro(CLOCK_ID),
-    ];
-    if qprog == TOKEN_2022 {
-        accounts.push(ro(qprog));
-    }
-    if let Some(x) = &l.proto {
-        accounts.extend([
-            ro(x.prog),
-            ro(x.pdata),
-            w(x.dest),
-            w(c.ata_addr(&l.mint, &x.dest)),
-            if q == 0 {
-                ro(RENT_SYSVAR)
-            } else {
-                w(c.ata_addr(&l.qmint(), &x.dest))
-            },
-        ]);
-    }
-    let mut finish = vec![
-        ata_ix(payer, l.mint, auth, l.tprog),
-        ata_ix(payer, l.qmint(), auth, qprog),
-    ];
-    if let Some(x) = &l.proto {
-        if q == 0 {
-            finish.push(ata_ix(payer, l.mint, x.dest, l.tprog));
-        } else {
-            finish.remove(0);
-            if prepare_quote {
-                finish.clear();
-            }
-        }
-    }
+    let PoolSetup {
+        pool, pos, nft, wsol, auth, bump, prep_size, va, vb, own, out, qprog,
+        mut accounts, mut finish,
+    } = prepare_pool(&mut c, &l, amm_id, pd, !extras.is_empty());
     let mut data = vec![4, bump];
     if !extras.is_empty() {
         data.push(extras.len() as u8);
@@ -1118,3 +1018,144 @@ fn quote_mint_native_settlement() {
 
 #[path = "quote_t22.rs"]
 mod quote_t22;
+
+/// Shared v2 pool preparation and fixed Finalize accounts. The release
+/// selects the instruction data and per-transfer hook groups separately.
+struct PoolSetup {
+    pool: Keypair,
+    pos: Keypair,
+    nft: Keypair,
+    wsol: Keypair,
+    auth: Address,
+    bump: u8,
+    prep_size: usize,
+    va: Address,
+    vb: Address,
+    own: Address,
+    out: Address,
+    qprog: Address,
+    accounts: Vec<AccountMeta>,
+    finish: Vec<Instruction>,
+}
+
+fn prepare_pool(
+    c: &mut Chain,
+    l: &Launch,
+    amm_id: Address,
+    pd: Address,
+    with_hook: bool,
+) -> PoolSetup {
+    let q = l.quote;
+    let protocol = l.proto.is_some();
+    let payer = c.payer.pubkey();
+    let pool = Keypair::new();
+    let pos = Keypair::new();
+    let nft = Keypair::new();
+    let wsol = Keypair::new();
+    let (auth, bump) = Address::find_program_address(&[b"auth", pool.pubkey().as_ref()], &amm_id);
+    let mut prep = vec![
+        c.create_account(&payer, &pool.pubkey(), 1024, &amm_id),
+        c.create_account(&payer, &pos.pubkey(), 320, &amm_id),
+        c.create_account(&payer, &nft.pubkey(), 82, &TOKEN),
+        Instruction {
+            program_id: TOKEN,
+            accounts: vec![w(nft.pubkey())],
+            data: [vec![20, 0], auth.as_ref().to_vec(), vec![0]].concat(),
+        },
+        c.create_account(&payer, &wsol.pubkey(), 165, &TOKEN),
+        Instruction {
+            program_id: TOKEN,
+            accounts: vec![w(wsol.pubkey()), ro(l.qmint())],
+            data: [vec![18], l.auth.as_ref().to_vec()].concat(),
+        },
+        ata_ix(payer, nft.pubkey(), l.auth, TOKEN),
+        ata_ix(payer, nft.pubkey(), l.t.lp_dest, TOKEN),
+    ];
+    // The custom mint and both fee ATAs are absent from the fixed lookup
+    // table. With a transfer hook + protocol, the normal finalize would be
+    // 1,235 bytes. Prepare the quote vault alongside the sold-token vault.
+    let qprog = if q == 0 { TOKEN } else { c.prog_of(&l.qmint()) };
+    let prepare_quote = q == 1 && l.qmint() != USDC && protocol && with_hook;
+    if q == 1 {
+        prep.drain(4..6);
+        if let Some(x) = &l.proto {
+            prep.push(ata_ix(payer, l.mint, x.dest, l.tprog));
+            prep.push(ata_ix(payer, l.qmint(), x.dest, qprog));
+            prep.push(ata_ix(payer, l.mint, auth, l.tprog));
+            if prepare_quote {
+                prep.push(ata_ix(payer, l.qmint(), auth, qprog));
+            }
+        }
+    }
+    c.send_v0(&prep, &[&pool, &pos, &nft, &wsol])
+        .expect("prepare fresh v2 accounts");
+    let prep_size = c.last_size;
+    let va = c.ata_addr(&l.mint, &auth);
+    let vb = c.ata_addr(&l.qmint(), &auth);
+    let own = c.ata_addr(&nft.pubkey(), &l.auth);
+    let out = c.ata_addr(&nft.pubkey(), &l.t.lp_dest);
+    let (treasury, buyback) = c.fee_accounts(q);
+    let mut accounts = vec![
+        w(l.key),
+        ws(payer),
+        w(l.auth),
+        w(l.vault),
+        if protocol { w(l.mint) } else { ro(l.mint) },
+        ro(l.tprog),
+        w(if q == 0 { wsol.pubkey() } else { l.qvault }),
+        ro(l.qmint()),
+        ro(TOKEN),
+        ro(SYSTEM),
+        w(treasury),
+        w(buyback),
+        ro(amm_id),
+        ws(pool.pubkey()),
+        ro(auth),
+        w(va),
+        w(vb),
+        ws(pos.pubkey()),
+        w(nft.pubkey()),
+        w(own),
+        ro(l.t.lp_dest),
+        w(out),
+        ro(pd),
+        ro(CLOCK_ID),
+    ];
+    if qprog == TOKEN_2022 {
+        accounts.push(ro(qprog));
+    }
+    if let Some(x) = &l.proto {
+        accounts.extend([
+            ro(x.prog),
+            ro(x.pdata),
+            w(x.dest),
+            w(c.ata_addr(&l.mint, &x.dest)),
+            if q == 0 {
+                ro(RENT_SYSVAR)
+            } else {
+                w(c.ata_addr(&l.qmint(), &x.dest))
+            },
+        ]);
+    }
+    let mut finish = vec![
+        ata_ix(payer, l.mint, auth, l.tprog),
+        ata_ix(payer, l.qmint(), auth, qprog),
+    ];
+    if let Some(x) = &l.proto {
+        if q == 0 {
+            finish.push(ata_ix(payer, l.mint, x.dest, l.tprog));
+        } else {
+            finish.remove(0);
+            if prepare_quote {
+                finish.clear();
+            }
+        }
+    }
+    PoolSetup {
+        pool, pos, nft, wsol, auth, bump, prep_size, va, vb, own, out, qprog, accounts, finish,
+    }
+}
+
+#[cfg(feature = "scheduled")]
+#[path = "quote_extensions.rs"]
+mod quote_extensions;

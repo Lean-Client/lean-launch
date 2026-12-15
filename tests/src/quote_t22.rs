@@ -3,7 +3,22 @@ use super::*;
 
 impl Chain {
     pub fn custom_quote_2022(&mut self, metadata: bool) -> u64 {
+        self.initialize_quote_2022(metadata, vec![])
+    }
+
+    /// Extra extension TLV sizes (including header) and real Token-2022
+    /// initialization instructions to send before InitializeMint2.
+    pub(super) fn initialize_quote_2022(
+        &mut self,
+        metadata: bool,
+        extensions: Vec<(usize, Vec<u8>)>,
+    ) -> u64 {
         let payer = self.payer.pubkey();
+        let len = if metadata || !extensions.is_empty() {
+            166 + 68 * usize::from(metadata) + extensions.iter().map(|e| e.0).sum::<usize>()
+        } else {
+            82
+        };
         let mint = Address::new_unique();
         self.svm
             .set_account(
@@ -11,7 +26,7 @@ impl Chain {
                 Account {
                     lamports: SOL,
                     owner: TOKEN_2022,
-                    data: vec![0; if metadata { 234 } else { 82 }],
+                    data: vec![0; len],
                     ..Default::default()
                 },
             )
@@ -27,6 +42,7 @@ impl Chain {
                 [vec![39, 0], payer.as_ref().to_vec(), mint.as_ref().to_vec()].concat(),
             ));
         }
+        ixs.extend(extensions.into_iter().map(|(_, data)| init(data)));
         ixs.push(init(
             [
                 vec![20, 8],
@@ -86,7 +102,7 @@ fn quote_mint_t22_native_settlement() {
 }
 
 #[cfg(feature = "scheduled")]
-fn announcement(c: &mut Chain) -> (Launch, Instruction) {
+pub(super) fn announcement(c: &mut Chain) -> (Launch, Instruction) {
     let p = params(c, 100_000_000, 2_000_000_000, 400_000_000_000_000, 0);
     let mut l = prepare(c, 1, Tok::Spl, p);
     l.t.lp_lock = 0;
@@ -98,7 +114,7 @@ fn announcement(c: &mut Chain) -> (Launch, Instruction) {
 }
 
 #[cfg(feature = "scheduled")]
-fn reject_announcement(c: &mut Chain, l: &Launch, ix: &Instruction) {
+pub(super) fn reject_announcement(c: &mut Chain, l: &Launch, ix: &Instruction) {
     let err = c
         .send(std::slice::from_ref(ix), &[&l.kp, &l.launcher])
         .expect_err("invalid raise mint");

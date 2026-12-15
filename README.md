@@ -6,7 +6,7 @@ Lean Launch is a set of Solana programs written in Lean. A creator announces the
 
 ## Planning a Fair Launch
 
-- **Raise currency.** Choose SOL, USDC or [another SPL mint](QUOTE.md) on all four venues. Lean AMM v2 also accepts plain and metadata-only Token-2022 raise mints. Check the full mint address and any freeze authority. Liquidity, fees and refunds use the selected currency.
+- **Raise currency.** Choose SOL, USDC or [another SPL mint](QUOTE.md) on all four venues. Lean AMM v2 also accepts plain and metadata-only Token-2022 mints and has a [separate release for transfer fees and hooks](EXTENDED-QUOTE.md). Check the full mint address and any freeze authority. Liquidity, fees and refunds use the selected currency.
 - **Opening time.** The [instant programs](INSTANT.md) let a sale open when Announce executes or at a scheduled time up to 30 days ahead. The funding window lasts 24 hours to 30 days. Immediate launches have no pre-opening cancellation period.
 - **Participation.** Choose a soft cap, hard cap and wallet limit. Pro-rata sales accept deposits through the window. First-come sales stop taking deposits at the hard cap, which can happen well before the close. On the instant and quote programs, settlement waits for the close in either case.
 - **Allocation.** [Choose the token split](SPLIT.md) between contributors and liquidity. [Compare prices at both caps](https://leanclient.app/presales/new#price). The opening pool price can differ from what contributors pay. The 5% launch fee comes from the accepted raise.

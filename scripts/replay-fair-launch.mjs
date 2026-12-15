@@ -14,6 +14,8 @@ import {decodeLaunchV2, verifyV2, V2_AMM, V2_GENESIS} from "../web/ammV2.js";
 import {splitBuilds} from "../web/splitBuilds.js";
 import {instantBuilds} from "../web/instantBuilds.js";
 import {quoteBuilds} from "../web/quoteBuilds.js";
+import {extendedQuoteBuilds} from "../web/extendedQuoteBuilds.js";
+import {quotePolicy} from "../web/creatorHook.js";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const pins=JSON.parse(readFileSync(new URL("fair-launch-releases.json",import.meta.url),"utf8"));
@@ -27,10 +29,10 @@ export function releaseFor(program) {
     if(Object.hasOwn(p.programs,program)) {
       const {programs,...terms}=p;
       const r={family,program,...terms,...programs[program]};
-      if(family==="split" || family==="instant" || family==="quote") {
+      if(["split","instant","quote","extended-quote"].includes(family)) {
         // One pinned executable per venue. Optional limits live in each sale.
-        const expected=({instant:instantBuilds,split:splitBuilds,quote:quoteBuilds})[family][r.venue];
-        requireThat(expected && r.capped===false && r.size===expected[0] && r.sha256===expected[1] &&
+        const expected=({instant:instantBuilds,split:splitBuilds,quote:quoteBuilds,"extended-quote":extendedQuoteBuilds})[family][r.venue];
+        requireThat(expected && r.capped===false && r.size>0 && r.size===expected[0] && r.sha256===expected[1] &&
           r.manifest==="build/"+family.toUpperCase()+"-SHA256SUMS" && r.build==="check-"+family+"-built" &&
           r.proofs.length===1 && r.proofs[0]===family+"-proofs");
       }
@@ -85,11 +87,15 @@ const accountInfo=a=>{
 };
 function quoteEvidence(l,account,vault) {
   const {mint,tokenProgram,treasury,buyback}=L.quoteAccounts(l);
-  const decimals=L.quoteMintDecimals(mint,account);
+  const decimals=L.quoteMintDecimals(mint,account,l);
   requireThat(String(account.owner)===String(tokenProgram) && decimals===l.quoteDecimals && l.soft>=L.quoteSoftMinimum(l));
   const authorityAt=offset=>account.data.readUInt32LE(offset) ?
     String(new PublicKey(account.data.subarray(offset+4,offset+36))) : null;
+  const policy=l.extendedQuote?quotePolicy(l,account):null;
   return {mint:String(mint),token_program:String(tokenProgram),decimals,vault:String(l.quoteVault),
+    ...(policy ? {transfer_hook:policy.transferHook,hook_authority:policy.transferHookAuthority,
+      transfer_fee:JSON.parse(JSON.stringify(policy.transferFee,(_,v)=>typeof v==="bigint"?String(v):v)),
+      mint_sha256:sha(account.data),extensions:policy.extensions} : {}),
     vault_units:String(vault.data.readBigUInt64LE(64)),vault_frozen:l.quoteVaultFrozen,minimum_deposit_units:String(L.effectiveMinimum(l)),
     mint_authority:authorityAt(0),freeze_authority:authorityAt(46),
     treasury_ata:String(treasury),buyback_ata:String(buyback)};
@@ -106,7 +112,7 @@ export async function inspect(address,query=rpc) {
   const keys=[clock,address,program,String(L.programData(program))];
   if(release.venue===5) keys.push(String(L.DLMM_PROGRAM),String(L.DLMM_DATA));
   if(release.venue===4) keys.push(amm,String(L.programData(amm)));
-  const customQuote=release.family==="quote";
+  const extendedQuote=release.family==="extended-quote",customQuote=extendedQuote || release.family==="quote";
   let minContextSlot=first.context.slot;
   if(customQuote) {
     const hint=L.decodeLaunch(accountInfo(first.value).data,address);
@@ -114,7 +120,7 @@ export async function inspect(address,query=rpc) {
     const vault=await query("getAccountInfo",[String(hint.quoteVault),{...opts,minContextSlot}]);
     requireThat(Number.isSafeInteger(vault.context.slot) && vault.context.slot>=minContextSlot);
     minContextSlot=vault.context.slot;
-    const bound=L.bindQuote(hint,accountInfo(vault.value),program,{allowFrozenFinalized:true});
+    const bound=L.bindQuote(hint,accountInfo(vault.value),program,{allowFrozenFinalized:true,extendedQuote});
     keys.push(String(bound.quoteVault),String(bound.quoteMint));
   }
   const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot}]);
@@ -129,7 +135,7 @@ export async function inspect(address,query=rpc) {
   const instant=customQuote || release.family==="instant", customSplit=instant || release.family==="split";
   requireThat(l && l.venue===release.venue && (customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
   if(customQuote) {
-    l=L.bindQuote(l,rows.at(-2),program,{allowFrozenFinalized:true});
+    l=L.bindQuote(l,rows.at(-2),program,{allowFrozenFinalized:true,extendedQuote});
     requireThat(String(l.quoteVault)===keys.at(-2) && String(l.quoteMint)===keys.at(-1));
   }
   const evidence=customSplit ? splitEvidence(l,sale.data,instant) : {};
@@ -156,7 +162,7 @@ export async function inspect(address,query=rpc) {
   }
   if(l.venue===4){
     const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
-      configurableFees:customSplit || release.family==="creator",customSplit,instant,customQuote,launch:{program,executable,programData},
+      configurableFees:customSplit || release.family==="creator",customSplit,instant,customQuote,extendedQuote,launch:{program,executable,programData},
       venue:{program:amm,executable:venueExe,programData:venueData}});
     if(customSplit) decodeLaunchV2(pin,address,sale,customQuote ? rows.at(-2) : undefined,{allowFrozenFinalized:true});
     settlement={program:amm,frozen:pin.venueFrozen,pinned_build:true};
@@ -216,7 +222,9 @@ export async function replay(address,{checkOnly=false,program,mint,quoteMint}={}
     (!quoteMint || quoteMint===before.quote?.mint));
   const report={family:r.family,revision:r.revision,release_file:r.file,initial:before,
     rebuild:"not_run",source_proofs:r.proofs.length?"not_run":"not_applicable",
-    scope:r.family==="quote"
+    scope:r.family==="extended-quote"
+      ? "Release-specific source checks only. Quote fees, issuer controls and hook programs may change. Replaying does not verify hook behavior, future payouts or executable equivalence."
+      : r.family==="quote"
       ? "Source checks for SPL mint, custody, fee owners and liquidity bounds. These do not freeze the issuer's authorities or prove executable equivalence or full settlement."
       : r.family==="instant"
       ? "Split.instantDates source timing and allocation checks under stated assumptions. This excludes the full announcement, executable equivalence and settlement."

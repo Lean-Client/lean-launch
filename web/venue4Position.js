@@ -27,7 +27,8 @@ function layout(pin, sale, tokenProgram) {
   check(pin && Object.hasOwn(V2_AMM,pin.cluster) && pin.amm === V2_AMM[pin.cluster], 'AMM v2 pin required.');
   check(sale?.key && sale.state === L.FINALIZED && sale.venue === VENUE_V2 &&
     (sale.quote === 0 || sale.quote === 1 && pin.cluster === 'mainnet') &&
-    !!pin.customQuote === !!sale.customQuote && (pin.customQuote || sale.quoteDecimals === (sale.quote ? 6 : 9)) &&
+    !!pin.customQuote === !!sale.customQuote && !!pin.extendedQuote === !!sale.extendedQuote &&
+    (pin.customQuote || sale.quoteDecimals === (sale.quote ? 6 : 9)) &&
     sale.pool && sale.position && sale.lpKey && sale.terms?.lpDest && [0, 1].includes(sale.terms.lpLock),
   'Expected a finalized venue-4 sale.');
   const token = key(tokenProgram);
@@ -114,7 +115,7 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   const fresh = decodeLaunchV2(pin,sale.key,rawSale,pin.customQuote ? read(sale.quoteVault) : undefined,
     {allowFrozenFinalized:sale.quoteVaultFrozen===true});
   if (pin.customQuote) check(String(read(fresh.quoteMint)?.owner)===String(fresh.quoteTokenProgram) &&
-    L.quoteMintDecimals(fresh.quoteMint,read(fresh.quoteMint))===fresh.quoteDecimals &&
+    L.quoteMintDecimals(fresh.quoteMint,read(fresh.quoteMint),fresh)===fresh.quoteDecimals &&
     fresh.quoteDecimals===sale.quoteDecimals,'Invalid position quote decimals.');
   const { addresses, authority, creator, bump, token, vaultA, vaultB, quoteMint, quoteToken, recipient, recipientAta } =
     layout(pin, fresh, tokenProgram);
@@ -131,7 +132,7 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   check(Buffer.from(encodeV2Fees(fees)).equals(Buffer.from(encodeV2Fees(sale.terms.ammV2Fees ?? FIXED_V2_FEES))) &&
     sale.customToken === fresh.customToken && sale.mintMode === fresh.mintMode, 'Launch policy changed.');
   // The token's current transfer tax cannot reconstruct its tax at settlement.
-  const openingQuote = L.poolQuote(fresh), openingUnits = fresh.customToken ? null :
+  const openingQuote = L.poolQuote(fresh), openingUnits = fresh.customToken || fresh.extendedQuote ? null :
     firstLiquidity(tPool + fees.virtualA, openingQuote + fees.virtualB);
   check(openingUnits === null || openingUnits >= 1000n, 'Initial liquidity below venue minimum.');
   const p = owned(read(pool), pin.amm, 'pool'), q = owned(read(position), pin.amm, 'position');
@@ -157,7 +158,8 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   check(positions > 0n && permanent <= poolPermanent && poolPermanent + unlocked + vesting <= total,
     'Inconsistent position or pool liquidity.');
   const a = vault(read(vaultA), vaultA, token, mint, authority, p, 0, fresh.customToken);
-  const b = vault(read(vaultB),vaultB,quoteToken,quoteMint,authority,p,1);
+  if (fresh.extendedQuote) check(L.validQuoteAccount(read(vaultB),quoteToken,fresh),'Invalid extended pool quote vault.');
+  const b = vault(read(vaultB),vaultB,quoteToken,quoteMint,authority,p,1,fresh.extendedQuote);
   return { cluster:pin.cluster, slot:pin.slot, launch:String(launch), pool:String(pool), position:String(position),
     authority:String(authority),
     ...(fees.schedule || fees.dynamic ? {feeBps:null,protocolFeeBps:null} :

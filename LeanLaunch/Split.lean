@@ -67,7 +67,7 @@ Resolve relative dates against the chain clock using checked additions. -/
 deposit before allocating. Other venues still require the entire mint supply. -/
 @[inline] def begin (native instant : Bool) (a : AnnounceAccs) (quoteVault quoteMint pprog pdata cfg : AccountView)
     (quote : UInt8) (notice window : UInt64) (venue : UInt8) (progId ix extra count : Ptr)
-    (checked2022 : Bool := false) : SolanaM Unit := do
+    (checked2022 : Bool := false) (extended2022 : Bool := false) : SolanaM Unit := do
   requireSigner a.launch
   requireWritable a.launch
   requireOwner a.launch progId Err.illegalOwner
@@ -94,10 +94,13 @@ deposit before allocating. Other venues still require the entire mint supply. -/
   else
     checkHeld a.vault a.auth a.tokProg.keyPtr a.mint.keyPtr
   if quote != 0 then
-    -- Only Quote2022.nativeInstant opts into the metadata-only mint policy.
+    -- Token-2022 callers validate the mint and account TLV before this block.
     if checked2022 then SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 2) E.wrongQuote
     else SolanaM.require ((← tokenKind quoteMint.ownerPtr) == 1) E.wrongQuote
-    checkHeld quoteVault a.auth quoteMint.ownerPtr quoteMint.keyPtr
+    if extended2022 then
+      checkSealed quoteVault a.auth quoteMint 0
+      SolanaM.require ((← Creator.gross quoteVault) == 0) E.badVault
+    else checkHeld quoteVault a.auth quoteMint.ownerPtr quoteMint.keyPtr
   if !(← keyIs (ix + 100) (0, 0, 0, 0)) then
     requireKey pprog (ix + 100) E.notFrozen
     checkFrozen pprog pdata (ix + 132)

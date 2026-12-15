@@ -3,7 +3,8 @@
 import { PublicKey, SYSVAR_CLOCK_PUBKEY } from '@solana/web3.js';
 import { Buffer } from 'buffer';
 import * as L from './launch.js';
-import { inspectCreatorMint } from './creatorToken.js';
+import { inspectCreatorMint, netAmount } from './creatorToken.js';
+import { quotePolicy } from './creatorHook.js';
 import { verifyV2, V2_AMM, V2_GENESIS, decodeLaunchV2, settlementAccountsV2, preflightSettlementV2 } from './ammV2.js';
 import { positionAccountsV2, inspectPositionV2 } from './venue4Position.js';
 
@@ -28,6 +29,7 @@ async function checkNetwork(connection, expected) {
   const release = expected === undefined ? null : {
     cluster:expected?.cluster, program:String(publicKey(expected?.program)), walletCaps:expected?.walletCaps,
     ...(expected?.customQuote === true ? {customQuote:true} : {}),
+    ...(expected?.extendedQuote === true ? {extendedQuote:true} : {}),
     ...(expected?.instant === true ? {instant:true} : {}),
     ...(expected?.customSplit === true ? {customSplit:true} : {}),
     ...(expected?.configurableFees === undefined ? {} : {configurableFees:expected.configurableFees}),
@@ -94,7 +96,7 @@ export function settlementFigures(sale, now) {
       openingWalletCap:String(L.openingCap(sale.soft,sale.walletCapBps)),
       minimumDeposit:String(L.effectiveMinimum(sale))} : {}),
     presalePrice:used?[String(used),String(sale.tPresale)]:null,
-    openingPrice:used && !sale.customToken ?
+    openingPrice:used && !sale.customToken && !sale.extendedQuote ?
       [String(pool+(sale.terms.ammV2Fees?.virtualB ?? 0n)),String(sale.tPool+(sale.terms.ammV2Fees?.virtualA ?? 0n))] : null,
     ...(sale.terms.ammV2Fees ? {
       ammV2Fees:Object.fromEntries(Object.entries(sale.terms.ammV2Fees).map(([k,v])=>[k,typeof v==='bigint'?String(v):v])),
@@ -112,7 +114,8 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
   let floor=min;
   if (release.customQuote) {
     const initialVault = await readSet(connection,[hint.quoteVault],min);
-    const bound = L.bindQuote(hint,initialVault.accounts.get(String(hint.quoteVault)),program,{allowFrozenFinalized:true});
+    const bound = L.bindQuote(hint,initialVault.accounts.get(String(hint.quoteVault)),program,
+      {allowFrozenFinalized:true,extendedQuote:release.extendedQuote});
     floor=initialVault.slot;
     base.push(bound.quoteVault,bound.quoteMint);
   }
@@ -124,7 +127,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
     const sale=decodeLaunchV2(pin,launch,get(launch),get(hint.quoteVault),{allowFrozenFinalized:true});
     if (pin.customQuote) check(sale.quoteVault.equals(hint.quoteVault) &&
       String(get(sale.quoteMint)?.owner)===String(sale.quoteTokenProgram) &&
-      L.quoteMintDecimals(sale.quoteMint,get(sale.quoteMint))===sale.quoteDecimals, 'SPL quote changed.');
+      L.quoteMintDecimals(sale.quoteMint,get(sale.quoteMint),sale)===sale.quoteDecimals, 'SPL quote changed.');
     const tp=get(sale.mint)?.owner;
     check(sale.mint.equals(hint.mint) && (L.TOKEN.equals(tp) || L.TOKEN_2022.equals(tp)), 'Unknown mint owner.');
     const clock=get(SYSVAR_CLOCK_PUBKEY);
@@ -132,7 +135,7 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
     const b=Buffer.from(clock.data), unix=Number(b.readBigInt64LE(32));
     check(b.readBigUInt64LE()===BigInt(slot) && Number.isSafeInteger(unix) && Math.abs(unix-now)<=90,
       'The finalized read is too old.');
-    return {pin,sale,tp,accounts,unix};
+    return {pin,sale,tp,accounts,unix,epoch:b.readBigUInt64LE(16)};
   };
   let snapshot=await read(base,floor);
   let position=null;
@@ -143,11 +146,22 @@ export async function reviewVenue4(connection, address, now=Math.floor(Date.now(
       snapshot.sale.position?.equals(sale.position) && snapshot.sale.lpKey?.equals(sale.lpKey), 'Finalized position changed.');
     position=inspectPositionV2(snapshot.pin,snapshot.sale,snapshot.tp,snapshot.accounts);
   }
-  const {pin,sale,unix}=snapshot;
+  const {pin,sale,unix,epoch}=snapshot;
+  const figures=settlementFigures(sale,unix);
+  let currentQuote;
+  if (sale.extendedQuote) {
+    const policy=quotePolicy(sale,snapshot.accounts.get(String(sale.quoteMint)));
+    currentQuote=JSON.parse(JSON.stringify({...policy,epoch},(_,v)=>typeof v==='bigint'?String(v):v));
+    // Today's fee cannot establish what the pool received at settlement.
+    if (figures.mode==='projected') {
+      for (const label of ['poolQuote','protocolQuote','treasury','buyback'])
+        figures[label+'Credit']=String(netAmount(BigInt(figures[label]),policy.transferFee,epoch));
+    }
+  }
   return {network:release.cluster,program,launch:String(launch),slot:pin.slot,unix,
     launchFrozen:pin.launchFrozen,ammFrozen:pin.venueFrozen,mint:String(sale.mint),creator:String(sale.launcher),
     ...(sale.customQuote ? {quoteVaultFrozen:sale.quoteVaultFrozen} : {}),
-    decimals:sale.decimals,figures:settlementFigures(sale,unix),position};
+    ...(currentQuote ? {currentQuote} : {}),decimals:sale.decimals,figures,position};
 }
 
 // Caller supplies public addresses of persistent signers. All signing and
@@ -167,6 +181,11 @@ export async function prepareVenue4Step(connection, inputs, journal, expected) {
   if (release.customQuote) {
     const initialVault = await readSet(connection,[saleHint.quoteVault],min);
     args.quoteVaultAccount=initialVault.accounts.get(String(saleHint.quoteVault));
+    if (release.extendedQuote) {
+      const sale=L.bindQuote(saleHint,args.quoteVaultAccount,release.program,release);
+      const hint=await readSet(connection,[sale.quoteMint],initialVault.slot);
+      args.quoteHookHint=quotePolicy(sale,hint.accounts.get(String(sale.quoteMint))).transferHook;
+    }
   }
   if (saleHint?.customToken) {
     const initialMint=await readSet(connection,[saleHint.mint],min);
@@ -182,8 +201,14 @@ export async function prepareVenue4Step(connection, inputs, journal, expected) {
   const tip=await connection.getLatestBlockhashAndContext({commitment,minContextSlot:min});
   const {accounts,slot}=await readSet(connection,plan,slotOf(tip,min));
   const hint = L.decodeLaunch(account.data,launch);
-  if (hint.customToken) {
-    const size = accounts.get(String(hint.vault))?.data?.length;
+  const extraRentSizes=[];
+  if (hint.customToken) extraRentSizes.push(accounts.get(String(hint.vault))?.data?.length);
+  if (release.extendedQuote) {
+    const sale=L.bindQuote(hint,accounts.get(String(hint.quoteVault)),release.program,release);
+    const policy=quotePolicy(sale,accounts.get(String(sale.quoteMint)));
+    extraRentSizes.push(170+(policy.transferFee?12:0)+(policy.extensions.includes(14)?5:0));
+  }
+  for (const size of extraRentSizes) {
     if (size > 170 && !rents.has(size)) {
       const amount = await connection.getMinimumBalanceForRentExemption(size,commitment);
       check(Number.isSafeInteger(amount) && amount>0,'Token account rent unavailable.');

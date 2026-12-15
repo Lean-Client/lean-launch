@@ -6,6 +6,8 @@ import * as L from '../launch.js';
 import {isV2FeeBuild} from '../ammV2.js';
 import {instantBuilds} from '../instantBuilds.js';
 import {quoteBuilds} from '../quoteBuilds.js';
+import {extendedQuoteBuilds} from '../extendedQuoteBuilds.js';
+import {addQuoteHook,hookKeys,quotePolicy} from '../creatorHook.js';
 
 const key=i=>new PublicKey(Buffer.alloc(32,i));
 const program=key(1),launch=key(2),mint=key(3),owner=key(4),quoteMint=key(5);
@@ -20,6 +22,111 @@ const legacyAccount=size=>({owner:L.TOKEN,executable:false,data:Buffer.alloc(siz
 const held=legacyAccount(165);
 held.data.set(quoteMint.toBytes());held.data.set(auth.toBytes(),32);held.data[108]=1;
 const at=(ix,i)=>ix.keys[i].pubkey;
+
+function hookFixture() {
+  const tp=L.TOKEN_2022, extendedQuote=true;
+  const [hook,list]=hookKeys(key(45),quoteMint);
+  const qv=L.ata(auth,quoteMint,tp), vault={owner:tp,data:Buffer.concat([held.data,
+    Buffer.from([2,7,0,0,0,15,0,1,0,0,2,0,8,0]),Buffer.alloc(8)])};
+  const x=L.bindQuote({...sale,venue:4,quoteVault:qv},vault,program,{extendedQuote});
+  const mint={owner:tp,data:Buffer.alloc(346)},d=mint.data;
+  d[0]=d[45]=d[46]=d[165]=1;d[44]=8;
+  d.set([14,0,64,0],166); d.set(hook.toBytes(),202);
+  d.set([1,0,108,0],234); d.writeUInt16LE(100,326);d.writeUInt16LE(200,344);
+  const extra={owner:hook,data:Buffer.alloc(51)};
+  extra.data.set([105,37,101,197,75,251,102,26,39,0,0,0,1,0,0,0,1,3,0,3,2,2,8,8]);
+  const entries=new Map([[String(quoteMint),mint],[String(hook),{executable:true}],[String(list),extra]]);
+  const read=async keys=>keys.map(k=>entries.get(k)??null);
+  return {tp,hook,list,mint,x,vault,read,extra};
+}
+
+test('extended quotes require the new verified pin and keep permanent delegates out of vault custody',()=>{
+  const {tp,x,mint,vault,hook}=hookFixture();
+  const [size,build]=extendedQuoteBuilds[4];
+  const pin={customSplit:true,instant:true,customQuote:true,extendedQuote:true,size,build};
+  assert.equal(isV2FeeBuild('mainnet',pin),size>0);
+  for (const bad of [{extendedQuote:false},{customQuote:false},{instant:false},{walletCaps:true},
+      {size:quoteBuilds[4][0],build:quoteBuilds[4][1]}]) assert(!isV2FeeBuild('mainnet',{...pin,...bad}));
+  assert.throws(()=>L.quoteMintDecimals(quoteMint,mint));
+  assert.equal(L.quoteMintDecimals(quoteMint,mint,x),8);
+  const policy=quotePolicy(x,mint);
+  assert.equal(policy.transferHook,String(hook));
+  assert.deepEqual(policy.extensions,[14,1]);
+  assert(policy.mintAuthority && policy.freezeAuthority);
+  assert(!L.validQuoteAccount(vault,tp));
+  assert(L.validQuoteAccount(vault,tp,x));
+  assert.throws(()=>L.bindQuote(x,vault,program));
+  assert.throws(()=>L.bindQuote({...x,venue:3},vault,program,x));
+  for (const [i,b] of [[166,12],[166,3],[234,14],[234,1],[168,63],[45,0],[93,1]]) {
+    const data=Buffer.from(mint.data);
+    data[i]=b;
+    if(i===234 && b===1) data.writeUInt16LE(10001,344);
+    assert.throws(()=>L.quoteMintDecimals(quoteMint,{...mint,data},x));
+  }
+  for(const [i,b] of [[165,1],[166,9],[170,7],[174,1],[175,8],[177,9],[108,2]]) {
+    const data=Buffer.from(vault.data);data[i]=b;
+    assert(!L.validQuoteAccount({...vault,data},tp,x));
+  }
+});
+
+test('extended deposits include minimum net credit and do not clip, hook seeds use gross debit and both accounts',async()=>{
+  const {tp,x,hook,list,read}=hookFixture();
+  const active={...x,terms:{fill:1},raised:x.hard-99n};
+  assert.equal(L.contribution(active,100n).error,21);
+  assert.equal(L.contribution(active,99n).accepted,99n);
+  assert.equal(L.contribution({...active,extendedQuote:false},100n).accepted,99n);
+  const args={program,L:active,receipt:key(9),contributor:owner,amount:101n};
+  for(const minNet of [undefined,0n,102n]) assert.throws(()=>L.contribute({...args,minNet}));
+  const deposit=L.contribute({...args,minNet:99n});
+  assert.equal(deposit.data.length,17);
+  assert.equal(deposit.data.readBigUInt64LE(1),101n);
+  assert.equal(deposit.data.readBigUInt64LE(9),99n);
+  await assert.rejects(addQuoteHook(deposit,read,{sale:active,amount:99n}));
+  const ata=L.ata(owner,quoteMint,tp),gross=Buffer.alloc(8);
+  gross.writeBigUInt64LE(101n);
+  for(const [ix,start,from,to] of [[deposit,7,ata,x.quoteVault],[L.refund(args),8,x.quoteVault,ata]]) {
+    await addQuoteHook(ix,read,{sale:active,amount:101n});
+    const expected=PublicKey.findProgramAddressSync([from.toBytes(),to.toBytes(),gross],hook)[0];
+    assert.deepEqual(ix.keys.slice(start).map(k=>String(k.pubkey)),[expected,hook,list].map(String));
+  }
+});
+
+test('extended claims preserve sold extras, skip zero transfers and require explicit consent to a taxed excess',async()=>{
+  const {x,read,extra}=hookFixture();
+  const final={...x,state:L.FINALIZED,used:x.hard};
+  const args={program,L:final,receipt:key(19),contributor:owner,tokenAccount:key(20),receiptAmount:3n};
+  const standard=L.claim(args);
+  assert(!standard.keys[2].isSigner);
+  await addQuoteHook(standard,read,{sale:final,amount:1n});
+  assert.deepEqual([...standard.data],[6,0]);
+  const claim=L.claim({...args,acceptWithheldExcess:true});
+  assert(claim.keys[2].isSigner);
+  assert.deepEqual([...claim.data],[6,0x80]);
+  claim.keys.push({pubkey:key(155),isSigner:false,isWritable:false});
+  await addQuoteHook(claim,read,{sale:final,amount:1n});
+  assert.deepEqual([...claim.data],[6,0x81]);
+  assert.equal(claim.keys.length,16);
+  assert.throws(()=>L.claim({...args,receiptAmount:2n,acceptWithheldExcess:true}));
+  const zero=L.claim({...args,receiptAmount:2n});
+  await addQuoteHook(zero,()=>assert.fail('unexpected quote read'),{sale:final,amount:0n});
+  assert.deepEqual([...zero.data],[6,0]);
+  assert(!zero.keys[8].isWritable && !zero.keys[9].isWritable);
+  extra.data[16]=0;
+  extra.data.set(final.vault.toBuffer(),17);
+  await assert.rejects(addQuoteHook(L.claim(args),read,{sale:final,amount:1n}),/overlap/);
+});
+
+test('quote hook discovery distinguishes a missing manifest from a failed read',async()=>{
+  const {x,read,hook,list}=hookFixture();
+  const refund=()=>L.refund({program,L:x,receipt:key(19),contributor:owner});
+  const withManifest=value=>async keys=>(await read(keys)).map((a,i)=>keys[i]===String(list)?value:a);
+  const ix=await addQuoteHook(refund(),withManifest(null),{sale:x,amount:1n});
+  assert.equal(ix.keys.length,9);
+  assert.equal(String(at(ix,8)),String(hook));
+  for(const wrong of [undefined,{owner:key(44),data:Buffer.alloc(60)},{owner:hook,data:Buffer.alloc(2)}])
+    await assert.rejects(addQuoteHook(refund(),withManifest(wrong),{sale:x,amount:1n}));
+  await assert.rejects(addQuoteHook(refund(),async keys=>keys.length===1?read(keys):[],{sale:x,amount:1n}));
+});
 
 test('the quote pin cannot authorize a legacy release or be selected without its explicit family flag',()=>{
   const [size,build]=quoteBuilds[4], [oldSize,oldBuild]=instantBuilds[4];

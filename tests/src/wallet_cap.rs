@@ -81,7 +81,7 @@ pub(super) fn unit(q: u8) -> u64 {
         1_000_000
     }
 }
-fn seed(launch: Address) -> [u8; 32] {
+pub(super) fn seed(launch: Address) -> [u8; 32] {
     launch.to_bytes().map(|x| (x & 63) + b'0')
 }
 fn derived(c: &Chain, base: Address, bytes: &[u8; 32]) -> Address {
@@ -94,7 +94,7 @@ fn receipt(c: &Chain, l: &Launch, u: &Contrib) -> Address {
 // SystemInstruction::CreateAccountWithSeed (base pays) or AllocateWithSeed.
 // Encode the bincode fields as in the existing System create_account helper.
 // The receipt never signs. System validates the hash and the base signature.
-fn seeded(c: &Chain, base: Address, bytes: [u8; 32], create: bool) -> Instruction {
+pub(super) fn seeded(c: &Chain, base: Address, bytes: [u8; 32], create: bool) -> Instruction {
     let key = derived(c, base, &bytes);
     let mut data = (if create { 3u32 } else { 9u32 }).to_le_bytes().to_vec();
     data.extend_from_slice(base.as_ref());

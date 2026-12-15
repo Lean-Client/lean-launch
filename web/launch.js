@@ -150,12 +150,14 @@ function validDecimals(mint, decimals) {
 /** Only venue 4's custom release accepts a Token-2022 raise mint. */
 export function quoteTokenProgram(sale) {
   const program = P(sale.quoteTokenProgram ?? TOKEN);
+  if (sale.extendedQuote && (!program.equals(TOKEN_2022) || sale.extendedQuote!==true))
+    throw new Error('The extended quote release requires Token-2022.');
   if (!program.equals(TOKEN) && !(program.equals(TOKEN_2022) && sale.venue === 4 &&
       sale.customQuote === true && !customMint(sale).equals(mainUsdc)))
     throw new Error('Unsupported quote token program for this venue.');
   return program;
 }
-function metadataOnly(mint,d) {
+function mintExtensions(mint,d,extended) {
   if (d.length<170 || d.length===355 || d[165]!==1 || d.subarray(82,165).some(Boolean)) return false;
   const seen = new Set();
   for (let i=166;i<d.length;) {
@@ -165,34 +167,55 @@ function metadataOnly(mint,d) {
     const type=Number(rd(d,i,2)), size=Number(rd(d,i+2,2));
     i+=4;
     if (seen.has(type) || i+size>d.length ||
-        !(type===18 && size===64 || type===19 && size>=80 && key(d,i+32).equals(mint))) return false;
+        !(type===18 && size===64 || type===19 && size>=80 && key(d,i+32).equals(mint) ||
+          extended && (type===1 && size===108 && rd(d,i+88,2)<=10000n && rd(d,i+106,2)<=10000n ||
+            type===14 && size===64))) return false;
     seen.add(type);
     i+=size;
   }
   return true;
 }
-/** Read at the selected mint. Mint and freeze authorities are permitted.
- * For Token-2022 reject any extension beyond pointer and token metadata. */
-export function quoteMintDecimals(quoteMint, account) {
+/** The extended release additionally accepts Token-2022 transfer fees and
+ * hooks. The original quote release still permits only display metadata. */
+export function quoteMintDecimals(quoteMint, account, {extendedQuote=false}={}) {
   const mint = customMint({quote:1,customQuote:true,quoteMint}), d = account?.data;
   const tp=account?.owner && P(account.owner);
   if (!tp || account.executable || !(d instanceof Uint8Array) ||
-      !(tp.equals(TOKEN) && d.length===82 || tp.equals(TOKEN_2022) && !mint.equals(mainUsdc) &&
-        (d.length===82 || metadataOnly(mint,d))) || d[45] !== 1 ||
+      typeof extendedQuote!=='boolean' ||
+      !(!extendedQuote && tp.equals(TOKEN) && d.length===82 || tp.equals(TOKEN_2022) && !mint.equals(mainUsdc) &&
+        (d.length===82 || mintExtensions(mint,d,extendedQuote))) || d[45] !== 1 ||
       !validDecimals(mint,d[44]) || rd(d,0,4)>1n || rd(d,46,4)>1n)
-    throw new Error('Expected an initialized SPL mint with no extensions beyond metadata.');
+    throw new Error(extendedQuote ? 'Expected a Token-2022 mint with only transfer fees, a hook or metadata.' :
+      'Expected an initialized SPL mint with no extensions beyond metadata.');
   return d[44];
+}
+// Token-2022 quote accounts permit only ImmutableOwner, TransferFeeAmount
+// and an idle TransferHookAccount. Never accept a duplicate or partial TLV.
+function quoteAccountExtensions(d) {
+  if (d.length<166 || d[165]!==2) return false;
+  const seen=new Set();
+  for(let i=166;i<d.length;) {
+    if(i+4>d.length) return false;
+    const type=Number(rd(d,i,2)),size=Number(rd(d,i+2,2));
+    i+=4;
+    if (i+size>d.length || seen.has(type) ||
+      !(type===7 && size===0 || type===2 && size===8 || type===15 && size===1 && d[i]===0)) return false;
+    seen.add(type);
+    i+=size;
+  }
+  return true;
 }
 /** Transfer account layout only. Callers also check its mint, owner and
  * any stricter custody requirements for vaults and fee destinations. */
-export function validQuoteAccount(account,tokenProgram=TOKEN) {
-  return quoteLayout(account,tokenProgram,false);
+export function validQuoteAccount(account,tokenProgram=TOKEN,{extendedQuote=false}={}) {
+  return quoteLayout(account,tokenProgram,false,extendedQuote);
 }
-function quoteLayout(account,tokenProgram,allowFrozen) {
+function quoteLayout(account,tokenProgram,allowFrozen,extendedQuote) {
   const tp=P(tokenProgram), d=account?.data;
   return !!account?.owner && P(account.owner).equals(tp) && !account.executable &&
-    (tp.equals(TOKEN) || tp.equals(TOKEN_2022)) && d instanceof Uint8Array &&
-    (d.length===165 || tp.equals(TOKEN_2022) && d.length===170 && d[165]===2 && rd(d,166,4)===7n) &&
+    typeof extendedQuote==='boolean' && (!extendedQuote && tp.equals(TOKEN) || tp.equals(TOKEN_2022)) && d instanceof Uint8Array &&
+    (d.length===165 || tp.equals(TOKEN_2022) &&
+      (extendedQuote ? quoteAccountExtensions(d) : d.length===170 && d[165]===2 && rd(d,166,4)===7n)) &&
     (d[108]===1 || allowFrozen && d[108]===2) && !rd(d,109,4);
 }
 /** On the custom quote release only, read vaultAccount at sale.quoteVault.
@@ -200,11 +223,12 @@ function quoteLayout(account,tokenProgram,allowFrozen) {
  * Verify SPL custody under the recorded Launch PDA before using its mint.
  * Opt in to a frozen vault only when inspecting a finalized sale or
  * claiming a receipt with no quote due. This never enables transfers. */
-export function bindQuote(sale, vaultAccount, program, {allowFrozenFinalized=false}={}) {
+export function bindQuote(sale, vaultAccount, program, {allowFrozenFinalized=false,extendedQuote=false}={}) {
   const d = vaultAccount?.data;
   const frozenOK = allowFrozenFinalized===true && sale?.state===FINALIZED;
   if (!sale?.key || !sale.quoteVault || !sale.mint || ![2,3,4,5].includes(sale.venue) ||
-      !vaultAccount?.owner || !quoteLayout(vaultAccount,vaultAccount.owner,frozenOK) || rd(d,72,4) ||
+      !vaultAccount?.owner || !quoteLayout(vaultAccount,vaultAccount.owner,frozenOK,extendedQuote) || rd(d,72,4) ||
+      (sale.extendedQuote!=null && sale.extendedQuote!==extendedQuote) ||
       rd(d,129,4) || (vaultAccount.pubkey && !P(vaultAccount.pubkey).equals(P(sale.quoteVault))))
     throw new Error('Invalid SPL quote vault.');
   const auth = authOf(sale,program);
@@ -213,7 +237,8 @@ export function bindQuote(sale, vaultAccount, program, {allowFrozenFinalized=fal
       (sale.quoteMint && !P(sale.quoteMint).equals(quoteMint)) ||
       (sale.quoteTokenProgram && !P(sale.quoteTokenProgram).equals(P(vaultAccount.owner))))
     throw new Error('Wrong SPL quote mint, decimals or vault authority.');
-  const result = {...sale, customQuote:true, quoteMint,quoteTokenProgram:P(vaultAccount.owner),quoteVaultFrozen:d[108]===2};
+  const result = {...sale, customQuote:true, ...(extendedQuote ? {extendedQuote} : {}),
+    quoteMint,quoteTokenProgram:P(vaultAccount.owner),quoteVaultFrozen:d[108]===2};
   customMint(result);
   quoteTokenProgram(result);
   return result;
@@ -500,8 +525,8 @@ export function effectiveMinimum(l) {
 export function walletCapAt(l, raised = l.raised) {
   return l.walletCapBps ? openingCap(B(raised) > B(l.soft) ? raised : l.soft,l.walletCapBps) : B(l.walletCap ?? 0n);
 }
-/** Preview the amount accepted into one wallet's receipt. Limits apply to gross deposits
- * after any global hard-cap clipping and before settlement or refunds. */
+/** Preview the credit to one wallet's receipt. For extended quotes pass
+ * the spendable net amount. A deposit that would clip is rejected in full. */
 export function contribution(L, request, previous = 0n) {
   const amount = B(request), old = B(previous), cap = walletCapAt(L);
   const minimum = effectiveMinimum(L);
@@ -509,7 +534,7 @@ export function contribution(L, request, previous = 0n) {
   const accepted = takes(L, amount);
   const error = amount <= 0n || amount >= 2n ** 64n || old < 0n ? 3 :
     remaining === 0n ? 23 : amount < minimum && amount !== remaining ? 8 :
-    accepted <= 0n ? 21 : remaining !== null && accepted > remaining ? 23 :
+    accepted <= 0n || L.extendedQuote && accepted!==amount ? 21 : remaining !== null && accepted > remaining ? 23 :
     old + accepted >= 2n ** 64n || L.raised + accepted >= 2n ** 64n ? 3 : null;
   const after = error ? 0n : accepted;
   return { amount, previous: old, accepted: after, remaining,
@@ -652,17 +677,31 @@ function receiptQuote(sale, contributor, {quoteMint, contributorQuote, usdc, con
 }
 /** Contribute in lamports or SPL base units. Legacy usdc and contributorUsdc
  * aliases still work. The default SPL account is the contributor's ATA. */
-export function contribute({program,L,receipt,contributor,amount,newReceipt=false,...quote}) {
+export function contribute({program,L,receipt,contributor,amount,minNet,newReceipt=false,...quote}) {
   const keys = [[L.key,0,1],[receipt,newReceipt,1],[contributor,1,!L.quote]];
   if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[quoteTokenProgram(L),0,0]);
   else keys.push([SYSTEM,0,0]);
+  if (L.extendedQuote) {
+    if (!L.quote || minNet==null || B(minNet)<=0n || B(minNet)>B(amount))
+      throw new RangeError('Specify a positive minimum net deposit no larger than the gross amount.');
+    return ix(program,keys,u8(3),u64(amount),u64(minNet));
+  }
   return ix(program,keys,u8(L.quote ? 3 : 2),u64(amount));
 }
 /** For the custom quote release pass the recorded receiptAmount to keep the
  * quote vault and ATA read-only when this receipt has no excess to return.
- * The program independently computes that amount. */
-export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, receiptAmount, ...quote }) {
+ * The program independently computes that amount. On extended mints only,
+ * acceptWithheldExcess requests the owner's signature to accept a fully
+ * taxed positive excess while receiving spendable sale tokens. */
+export function claim({ program, L, receipt, contributor, tokenAccount, tokenProgram = TOKEN, receiptAmount, acceptWithheldExcess=false, ...quote }) {
   const keys = [[L.key, 0, 1], [receipt, 0, 1], [contributor, 0, 1], [tokenAccount, 0, 1], [L.vault, 0, 1], [L.mint, 0, 0], [authOf(L, program), 0, 0], [tokenProgram, 0, 0]];
+  if (acceptWithheldExcess) {
+    const share=L.extendedQuote && L.state===FINALIZED && receiptAmount!=null &&
+      B(receiptAmount)>0n && B(receiptAmount)<=L.raised && shares(L,receiptAmount);
+    if (acceptWithheldExcess!==true || !share || share.tokens<=0n || share.back<=0n)
+      throw new Error('A signed excess waiver requires an extended quote claim with both tokens and excess.');
+    keys[2][1]=1;
+  }
   if (L.quote) {
     const zeroBack = L.customQuote===true && L.state===FINALIZED && L.raised>0n &&
       receiptAmount!=null && B(receiptAmount)>0n && B(receiptAmount)<=L.raised &&
@@ -670,7 +709,7 @@ export function claim({ program, L, receipt, contributor, tokenAccount, tokenPro
     if (L.quoteVaultFrozen && !zeroBack) throw new Error('Frozen quote vault. Only a receipt with zero quote back can be claimed.');
     keys.push(...receiptQuote(L,contributor,quote,!zeroBack),[quoteTokenProgram(L),0,0]);
   }
-  return ix(program, keys, u8(L.quote ? 6 : 5));
+  return ix(program, keys, L.extendedQuote ? Uint8Array.of(6,acceptWithheldExcess ? 0x80 : 0) : u8(L.quote ? 6 : 5));
 }
 /** Refund a receipt in full (refundable launches). */
 export function refund({program,L,receipt,contributor,...quote}) {

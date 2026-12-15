@@ -191,7 +191,8 @@ function mintInfo(tp, supply, decimals, authority) {
   if(d.length>82){d[165]=1;d[166]=18;d[168]=64;}
   return a;
 }
-function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,creator=false,fill=false,customQuote=false,qtp=L.TOKEN}={}) {
+function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpLock=0,fixedProgram,usdc=false,creator=false,fill=false,customQuote=false,qtp=L.TOKEN,extendedQuote=false}={}) {
+  if (extendedQuote) { customQuote=true; qtp=L.TOKEN_2022; }
   if (customQuote) { usdc=true;creator=true; }
   const fixture=fixtures(cluster,capped,fixedProgram), program=fixture.launch.program, net=L.NETS[cluster];
   const release={cluster,program,walletCaps:capped};
@@ -201,7 +202,8 @@ function finalized({cluster='mainnet',capped=false,tp=L.TOKEN,protocol=false,lpL
   }
   if (customQuote) {
     Object.assign(release,{customQuote:true,customSplit:true,instant:true});
-    fixture.launch=loaderSnapshot(program,'build/lean_launch_quote_creator.so',true);
+    if(extendedQuote) release.extendedQuote=true;
+    fixture.launch=loaderSnapshot(program,'build/lean_launch_'+(extendedQuote?'extended_':'')+'quote_creator.so',true);
   }
   const {args:saleArgs,settle:args}=sale(release);
   const [payer,pool,position,nft,wsol]=addresses;
@@ -883,4 +885,106 @@ test('public client reads arbitrary quote identity and routes v1 simulation with
   assert.equal(finish.stage,'finalize');
   assert(finish.v1 && finish.bytes.length);
   assert.equal(f.simulations.length,2);
+});
+
+function feeHook(f){
+  const {quoteMint,quoteVault,net,input:{args},get,put}=f, qtp=L.TOKEN_2022;
+  const [hook,list]=hookKeys(k(192),quoteMint);
+  const info=get(quoteMint);
+  info.data=Buffer.concat([info.data,Buffer.from([14,0,64,0]),Buffer.alloc(32),hook.toBuffer(),
+    Buffer.from([1,0,108,0]),Buffer.alloc(108)]);
+  const fee=306;
+  info.data.writeBigUInt64LE(50_000_000n,fee+80);
+  info.data.writeUInt16LE(100,fee+88);
+  info.data.writeBigUInt64LE(10n,fee+90);
+  info.data.writeBigUInt64LE(50_000_000n,fee+98);
+  info.data.writeUInt16LE(500,fee+106);
+  for(const address of [quoteVault,...[net.treasury,net.buyback].map(owner=>L.ata(owner,quoteMint,qtp))]) {
+    const a=get(address);
+    a.data=Buffer.concat([a.data,Buffer.from([15,0,1,0,0,2,0,8,0]),Buffer.alloc(8)]);
+    a.data.writeBigUInt64LE(102n,179);
+  }
+  const manifest=raw(hook,51);
+  manifest.data.set([105,37,101,197,75,251,102,26,39,0,0,0,1,0,0,0,1,3,0,3,2,2,8,8]);
+  put(list,manifest);
+  put(hook,{...raw(L.LOADER_UPG,36),executable:true});
+  args.quoteHookHint=hook;
+  return {hook,list,info,manifest};
+}
+
+const extensionBuild={skip:!existsSync(new URL('../../build/lean_launch_extended_quote_creator.so',import.meta.url))};
+test('only the extended mainnet release accepts the extended token instruction format',extensionBuild,async()=>{
+  const f=finalized({extendedQuote:true});
+  const base={...f.fixture,...f.input.release},pin=await verifyV2(base);
+  for(const bad of [{extendedQuote:false},{extendedQuote:'true'},{instant:false},{customQuote:false},{walletCaps:true}])
+    await assert.rejects(verifyV2({...base,...bad}));
+  const {args}=sale(pin);
+  const x={...args,quote:1,quoteMint:f.quoteMint,quoteTokenProgram:L.TOKEN_2022,extendedQuote:true,customQuote:true,
+    quoteDecimals:8,soft:106n,start:0,end:86400,walletCap:1n,terms:{...args.terms,ammV2Fees:L.decodeLaunch(f.data).terms.ammV2Fees}};
+  const ix=announceV2(pin,x);
+  assert.equal(ix.data[0],1);
+  assert(ix.keys[8].pubkey.equals(f.quoteVault) && ix.keys[9].pubkey.equals(f.quoteMint));
+  assert.throws(()=>announceV2(pin,{...x,quoteTokenProgram:L.TOKEN}));
+  assert.throws(()=>announceV2(pin,{...x,extendedQuote:false}));
+});
+
+test('extended quotes derive all six hook groups, debit gross amounts, and price pool funding net of epoch fees',extensionBuild,async t=>{
+  const saved=Date.now;t.after(()=>{Date.now=saved;});
+  const {f,args,connection,journal}=connected(false,true,false,{extendedQuote:true,tp:L.TOKEN_2022,protocol:true});
+  const {input,auth,data,quoteMint,quoteVault}=f;
+  Date.now=()=>input.now*1000;
+  attachHook(f);
+  const {hook,list}=feeHook(f);
+  for(const [off,n] of [[208,112n],[232,9_000_000n],[376,9_000_000n],[384,4n],[392,500_000n],[448,9000n],[456,500_000n]])
+    data.writeBigUInt64LE(n,off);
+  const release=input.release;
+  const review=await reviewVenue4(connection,args.launch,undefined,release);
+  assert.equal(review.currentQuote.transferHook,String(hook));
+  assert.equal(review.figures.poolQuoteCredit,'89100000');
+  assert.equal(review.figures.openingPrice,null);
+  assert.doesNotThrow(()=>JSON.stringify(review));
+  const prepare=await prepareVenue4Step(connection,{...args,simulateV1:input.simulate},journal,release);
+  assert.equal(prepare.quote.poolQuoteCredit,89_100_000n);
+  assert.equal(prepare.quote.finalizeRent,BigInt(rent(187)));
+  assert(prepare.finalizeRequiresV1);
+  f.land();f.clock.data.writeBigUInt64LE(10n,16);
+  const result=await prepareVenue4Step(connection,{...args,simulateV1:input.simulate},journal,release);
+  assert(result.v1);
+  assert.equal(result.quote.poolQuote,90_000_000n);
+  assert.equal(result.quote.poolQuoteCredit,85_500_000n);
+  assert.equal(result.quote.protocolQuoteCredit,4_750_000n);
+  assert.equal(result.quote.treasuryCredit,2_375_000n);
+  assert.equal(result.quote.buybackCredit,2_375_000n);
+  const step=settlementV2(result.pin,{...args,mintAccount:f.get(f.mint),hookRead:f.get}).finalize.at(-1);
+  assert.deepEqual([...step.data.slice(2)],[3,3,3,3,3,3]);
+  for(const [i,destination,amount] of [[33,16,90_000_000n],[39,29,5_000_000n],[42,10,2_500_000n],[45,11,2_500_000n]]) {
+    const token=step.keys[destination].pubkey;
+    const debit=Buffer.alloc(8);debit.writeBigUInt64LE(amount);
+    const expected=PublicKey.findProgramAddressSync([quoteVault.toBytes(),token.toBytes(),debit],hook)[0];
+    assert.deepEqual(step.keys.slice(i,i+3).map(k=>String(k.pubkey)),[expected,hook,list].map(String));
+  }
+  assert(step.keys[2].pubkey.equals(auth));
+  assert(step.keys[7].pubkey.equals(quoteMint));
+});
+
+test('extended settlement rejects unverified hook inputs and unusable credits before preparing',extensionBuild,async()=>{
+  for (const invalidate of [
+    (f,p)=>{f.get(p.hook).executable=false;},
+    (f,p)=>{p.manifest.owner=k(21);},
+    (f,p)=>{p.manifest.data[49]=1;},
+    (f,p)=>{p.info.data.writeUInt16LE(10000,394);p.info.data.writeBigUInt64LE(100_000_000n,386);},
+    (f,p)=>{p.info.data[234]=12;},
+    f=>{f.get(f.quoteVault).data[174]=1;},
+    f=>{f.get(f.quoteVault).data.writeBigUInt64LE(109999999n,64);},
+  ]) {
+    const f=finalized({extendedQuote:true});
+    invalidate(f,feeHook(f));
+    await assert.rejects(preflightSettlementV2(f.input));
+    assert.equal(f.simulations.length,0);
+  }
+  const f=finalized({extendedQuote:true});
+  feeHook(f);
+  const start=await preflightSettlementV2(f.input);
+  const step=settlementV2(start.pin,{...f.input.args,mintAccount:f.get(f.mint),hookRead:f.get}).finalize.at(-1);
+  assert.deepEqual([...step.data.slice(2)],[0,3,0,0,3,3]);
 });

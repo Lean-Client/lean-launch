@@ -370,3 +370,28 @@ quote-test: check-quote-built quote-proofs tests/fixtures/test_hook.so
 .PHONY: quote-proofs
 quote-proofs:
 	sh scripts/check-quote-proofs.sh
+
+# Lean AMM v2 only. A separate Token-2022 quote adapter for hooks and fees.
+EXTENDED_QUOTE = build/lean_launch_extended_quote_creator.so
+entry_extended_quote_creator = entrypointCreator
+
+.PHONY: extended-quote check-extended-quote-built extended-quote-test
+extended-quote: $(EXTENDED_QUOTE)
+$(EXTENDED_QUOTE): build/lean_launch_%.so: LeanLaunch/ExtendedQuote.lean LeanLaunch/Quote.lean LeanLaunch/Quote2022.lean LeanLaunch/Instant.lean LeanLaunch/Split.lean LeanLaunch/Dlmm.lean LeanLaunch/Creator.lean LeanLaunch/CreatorCap.lean LeanLaunch/CreatorToken.lean LeanLaunch/CreatorPool.lean LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.ExtendedQuote
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.ExtendedQuote LeanLaunch.ExtendedQuote.$(entry_$*) -o $@ > /dev/null
+
+check-extended-quote-built: $(EXTENDED_QUOTE)
+	sha256sum $(EXTENDED_QUOTE) | cmp - build/EXTENDED-QUOTE-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.ExtendedQuote
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.ExtendedQuote LeanLaunch.ExtendedQuote.entrypointCreator -o "$$tmp/creator.so" > /dev/null; \
+	cmp "$$tmp/creator.so" "$<"; echo "$< matches"
+
+.PHONY: extended-quote-proofs
+extended-quote-proofs:
+	sh scripts/check-extended-quote-proofs.sh
+
+extended-quote-test: check-extended-quote-built extended-quote-proofs tests/fixtures/test_hook.so
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test -j1 --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml extended_quote_ -- --ignored --test-threads=1

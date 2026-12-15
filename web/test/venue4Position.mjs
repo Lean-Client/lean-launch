@@ -207,3 +207,23 @@ test('post-settlement quote vault and LP inspection independently bind the SPL m
   t22.accounts.get(String(id(77))).owner=L.TOKEN;
   assert.throws(t22.inspect);
 });
+
+test('extended quote positions count spendable reserves and leave historical fee credit unspecified',
+  {skip:!existsSync(new URL('../../build/lean_launch_extended_quote_creator.so',import.meta.url))},async()=>{
+  const pin=await verifyV2({cluster:'mainnet',genesisHash:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+    slot:99,walletCaps:false,configurableFees:true,customSplit:true,instant:true,customQuote:true,extendedQuote:true,
+    launch:loader(id(20),'build/lean_launch_extended_quote_creator.so'),venue:loader(V2_AMM.mainnet,'tests/fixtures/lean_amm_v2.so',true)});
+  const f=fixture(pin,L.TOKEN,true,false,true,L.TOKEN_2022);
+  const mint=f.accounts.get(String(id(77)));
+  mint.data=Buffer.concat([mint.data,Buffer.alloc(83),Buffer.from([1,1,0,108,0]),Buffer.alloc(108)]);
+  for(const a of [f.vb,f.accounts.get(String(f.sale.quoteVault))]) {
+    a.data=Buffer.concat([a.data,Buffer.from([2,0,8,0]),Buffer.alloc(8)]);
+    a.data.writeBigUInt64LE(7000n,174);
+  }
+  const r=f.inspect();
+  assert.equal(r.original.liquidity,null);
+  assert.equal(r.liquidity.permanentFloorMet,null);
+  assert.equal(r.vaultB.margin,'5');
+  f.vb.data[170]=3;
+  assert.throws(f.inspect);
+});

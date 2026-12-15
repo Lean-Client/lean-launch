@@ -4,7 +4,9 @@ The `quote` programs let a creator choose which token contributors pay with. Tha
 
 All four venues accept USDC and other initialized mints owned by the original SPL Token program. **Lean AMM v2** also accepts Token-2022 mints with no extensions or only metadata pointer and token metadata. This lets a project use an existing community token created on Lean to fund its next launch. The sale and raise mints must differ. For SOL use an [instant launch](INSTANT.md). Both wrapped SOL mints are excluded.
 
-The Token-2022 raise path excludes transfer fees, hooks, permanent delegates, close authorities and every other extension outside the metadata allowlist. Token accounts may have only the immutable-owner extension or no extensions. These limits apply to the currency being raised. The **sale token** keeps its own [creator settings](CREATOR.md).
+For a raise token with a transfer fee or hook, use the [extended Lean AMM v2 release](EXTENDED-QUOTE.md).
+
+The four programs on this page exclude transfer fees, hooks, permanent delegates, close authorities and every other extension outside the metadata allowlist. Token accounts may have only the immutable-owner extension or no extensions. These limits apply to the currency being raised. The **sale token** keeps its own [creator settings](CREATOR.md).
 
 ## Mainnet programs
 

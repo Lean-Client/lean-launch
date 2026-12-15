@@ -12,3 +12,4 @@ web/node_modules
 !build/AMM-V2-SHA256SUMS
 !build/CREATOR-SHA256SUMS
 !build/DLMM-SHA256SUMS
+!build/SPLIT-SHA256SUMS

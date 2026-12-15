@@ -3,14 +3,17 @@ use super::wallet_cap::{deposit, fee_balances, sale_ix, unit};
 use super::*;
 use sha2::{Digest, Sha256};
 const DLMM: Address = address!("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
-const PD: Address = address!("HZcJwcJ2njPDxZtpPoKnF8v2w9QAx2rS7TdJPSRkbEhu");
+pub(super) const PD: Address = address!("HZcJwcJ2njPDxZtpPoKnF8v2w9QAx2rS7TdJPSRkbEhu");
 const BASE: Address = address!("MFGQxwAmB91SwuYX36okv2Qmdc9aMuHTwWGUrp4AtB1");
 fn pda(seeds: &[&[u8]]) -> Address {
     Address::find_program_address(seeds, &DLMM).0
 }
 fn chain() -> Chain {
+    chain_for("dlmm")
+}
+pub(super) fn chain_for(name: &str) -> Chain {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let bytes = std::fs::read(root.join("build/lean_launch_dlmm.so")).unwrap();
+    let bytes = std::fs::read(root.join(format!("build/lean_launch_{name}.so"))).unwrap();
     let mut c = Chain::with_venues(&bytes, Venue::Amm, &root, false, false);
     let elf = std::fs::read(
         std::env::var_os("DLMM_ELF").expect("set DLMM_ELF to a pinned public fixture"),
@@ -28,7 +31,22 @@ fn chain() -> Chain {
     c
 }
 fn round(q: u8, step: u16, fee: u16, locked: bool, cap: u64, kind: Tok) {
-    let mut c = chain();
+    round_allocation(q, step, fee, locked, cap, kind, None)
+}
+fn round_allocation(
+    q: u8,
+    step: u16,
+    fee: u16,
+    locked: bool,
+    cap: u64,
+    kind: Tok,
+    pool: Option<u64>,
+) {
+    let mut c = if pool.is_some() {
+        chain_for("split_dlmm")
+    } else {
+        chain()
+    };
     let u = unit(q);
     let protocol = fee == 77;
     let odd = if fee == 99 { 7u64 } else { 0 };
@@ -53,6 +71,9 @@ fn round(q: u8, step: u16, fee: u16, locked: bool, cap: u64, kind: Tok) {
     } else {
         None
     };
+    if let Some(tokens) = pool {
+        p.tpool = tokens;
+    }
     let mut l = prepare_with(&mut c, q, kind, p, proto);
     l.t.fill = 1;
     l.t.lp_lock = if locked { 0 } else { 1 };
@@ -209,11 +230,16 @@ fn round(q: u8, step: u16, fee: u16, locked: bool, cap: u64, kind: Tok) {
         )
     );
     assert_eq!(&c.data(&position(active))[40..72], l.auth.as_ref());
-    for user in [&alice, &bob] {
+    let mut claimed = 0;
+    for (user, amount) in [(&alice, 10 * u), (&bob, 10 * u + odd)] {
         let mut claim = claim_ix(&c, &l, user);
         claim.accounts[1] = w(super::wallet_cap::sale_receipt(&c, &l, user, cap));
         c.send(&[claim], &[]).unwrap();
+        let share = tok_of(amount, 20 * u + odd, p.tp);
+        assert_eq!(c.balance(&user.tok), share);
+        claimed += share;
     }
+    assert_eq!(c.balance(&l.vault), p.tp - claimed + p.tpool % 10);
     let who = l.launcher.pubkey();
     let ox = c.ata(&x, &who);
     let oy = c.ata(&y, &who);
@@ -271,6 +297,25 @@ fn dlmm_roundtrip() {
     round(1, 200, 1, true, 0, Tok::Spl);
     round(1, 100, 99, true, 0, Tok::Spl);
     round(0, 25, 99, true, 0, Tok::T22Meta);
+}
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires the pinned offline DLMM program"]
+fn split_bin_settlement() {
+    for q in [0, 1] {
+        round_allocation(q, 50, 35, false, 0, Tok::Spl, Some(100_000_000_000_000));
+        round_allocation(
+            q,
+            100,
+            77,
+            true,
+            10 * unit(q),
+            Tok::T22Meta,
+            Some(1_600_000_000_000_007),
+        );
+        round_allocation(q, 50, 30, true, 10 * unit(q), Tok::Spl, Some(5 * unit(q)));
+    }
 }
 
 #[test]

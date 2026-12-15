@@ -373,15 +373,27 @@ export function allocations(L) {
   const supply = L.tPresale + L.tPool + L.tTeam + L.tProtocol;
   return { supply, entries: L.table.map((e) => ({ ...e, bps: supply ? (e.amount * 10000n) / supply : 0n })) };
 }
+/** For the split programs only. The percentage applies to spendable units
+ * after team and protocol allocations. Send all remaining units to liquidity.
+ * checkTerms still checks minimums, the team ceiling and the quote split. */
+export function splitTable(supply, team, protocol, contributorBps) {
+  const s = B(supply), t = B(team), p = B(protocol), free = s - t - p;
+  if (s >= 1n << 64n || free <= 0n || t < 0n || p < 0n ||
+      !Number.isInteger(contributorBps) || contributorBps < 1 || contributorBps > 9999) return null;
+  const presale = free * BigInt(contributorBps) / 10000n;
+  if (!presale || presale === free) return null;
+  return { presale, pool:free - presale, team:t, protocol:p, supply:s, burn:0n };
+}
+
 /** Announce's rules on the terms, as the program checks them (null when they pass, else the error code). */
-export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol, protocolDataLen }) {
+export function checkTerms({ now, notice, start, end, soft, hard, poolBps, table, supply, protocol, protocolDataLen, customSplit = false }) {
   const t = { 1: 0n, 2: 0n, 3: 0n, 4: 0n };
   for (const [k, n] of table) { if (k === 0) { if (B(n) !== 0n) return 16; } else if (k > 4) return 16; else t[k] += B(n); }
   if (protocol && protocolDataLen !== undefined && (protocolDataLen < 45 || protocolDataLen - 45 > MAX_PROTO)) return 17;
   if (!(B(start) >= B(now) + B(notice) && B(end) > B(start) && B(start) - B(now) <= MAX_DELAY && B(end) - B(start) <= MAX_LEN)
     || !(B(soft) > 0n && B(soft) <= B(hard))) return 3;
   if (!(t[1] >= MIN_PRESALE && t[2] >= MIN_POOL) || t[1] + t[2] + t[3] + t[4] !== B(supply) || t[3] > B(supply) / 10n) return 16;
-  if (!(B(poolBps) > 0n && B(poolBps) <= 9500n && t[2] === (t[1] * B(poolBps)) / 10000n)) return 3;
+  if (!(B(poolBps) > 0n && B(poolBps) <= 9500n && (customSplit === true || t[2] === (t[1] * B(poolBps)) / 10000n))) return 3;
   if (!protocol && (t[4] !== 0n || B(poolBps) !== 9500n)) return 16;
   return null;
 }

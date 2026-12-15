@@ -1,5 +1,7 @@
 # Lean Launch
 
+[Choose a custom token split](SPLIT.md) between contributors and the liquidity pool. Compare the sale price and the estimated pool opening price before announcing or contributing.
+
 **[Create a Fair Launch](https://leanclient.app/presales/new)** with custom pool fees, token permissions and a 2% wallet limit that scales with deposits. Creators can change the percentage, set a fixed amount or turn it off. [Read the current release guide and replay the checks](CREATOR.md).
 
 [Meteora DLMM](DLMM.md) is a separate settlement option for SOL and USDC Fair Launches. Read the bin pricing, liquidity rights and upgrade assumptions before selecting it.

@@ -271,3 +271,36 @@ dlmm-proofs:
 dlmm-test: check-dlmm-built dlmm-proofs
 	node --test web/test/dlmm.mjs
 	$(RUN) env CARGO_BUILD_JOBS=1 cargo test --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml dlmm_ -- --ignored --test-threads=1
+
+# Separate programs for independent pool and contributor token allocations.
+SPLIT = $(addprefix build/lean_launch_split_,$(addsuffix .so,creator cpmm damm dlmm))
+entry_split_creator = entrypointCreator
+entry_split_cpmm = entrypointCpmm
+entry_split_damm = entrypointDamm
+entry_split_dlmm = entrypointDlmm
+
+.PHONY: split check-split-built split-test
+split: $(SPLIT)
+$(SPLIT): build/lean_launch_%.so: LeanLaunch/Split.lean LeanLaunch/Dlmm.lean LeanLaunch/Creator.lean LeanLaunch/CreatorCap.lean LeanLaunch/CreatorToken.lean LeanLaunch/CreatorPool.lean LeanLaunch/AmmV2.lean LeanLaunch/Scheduled.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Split
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Split LeanLaunch.Split.$(entry_$*) -o $@ > /dev/null
+
+check-split-built: $(SPLIT)
+	sha256sum $(SPLIT) | cmp - build/SPLIT-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Split
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for f in $(SPLIT); do \
+	  v=$${f#build/lean_launch_}; v=$${v%.so}; \
+	  e=$$($(MAKE) --no-print-directory -s print-entry V="$$v"); test -n "$$e"; \
+	  $(RUN) $(LAKE) exe lean-svm build LeanLaunch.Split LeanLaunch.Split.$$e -o "$$tmp/$$v.so" > /dev/null; \
+	  cmp "$$tmp/$$v.so" "$$f"; echo "$$f matches"; \
+	done
+
+# Offline, with the venue fixtures and DLMM_ELF available.
+split-test: check-split-built split-proofs tests/fixtures/test_hook.so
+	$(RUN) env CARGO_BUILD_JOBS=1 cargo test --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml split_ -- --ignored --test-threads=1
+
+.PHONY: split-proofs
+split-proofs:
+	sh scripts/check-split-proofs.sh

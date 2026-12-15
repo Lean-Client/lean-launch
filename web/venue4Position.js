@@ -120,7 +120,7 @@ export function inspectPositionV2(pin, sale, tokenProgram, accounts) {
   const { key:launch, pool, position, mint, lpKey, used, tPool } = fresh;
   check(used >= fresh.soft && used === (fresh.raised < fresh.hard ? fresh.raised : fresh.hard) &&
     tPool > 0n && fresh.poolBps > 0n && fresh.poolBps <= 9500n &&
-    (fresh.protocol || fresh.poolBps === 9500n) && tPool === fresh.tPresale * fresh.poolBps / 10000n,
+    (fresh.protocol || fresh.poolBps === 9500n) && (pin.customSplit || tPool === fresh.tPresale * fresh.poolBps / 10000n),
   'Inconsistent finalized presale amounts.');
   const fees = fresh.terms.ammV2Fees ?? FIXED_V2_FEES;
   check(Buffer.from(encodeV2Fees(fees)).equals(Buffer.from(encodeV2Fees(sale.terms.ammV2Fees ?? FIXED_V2_FEES))) &&

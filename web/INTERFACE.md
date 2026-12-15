@@ -1,5 +1,7 @@
 # Fair Launch interface
 
+For [custom contributor and pool allocations](../SPLIT.md), select the separate split program for your venue. The token amounts are independent of the quote share. Keep the original price constraint for older programs.
+
 For new Lean AMM v2 sales use [venue 4](#native-lean-amm-v2). Venue 1 is the original Lean AMM integration. Existing sales settle through the program that owns their record.
 
 For Raydium and Meteora first-come or mainnet USDC sales, select the matching [scheduled release](../SCHEDULED.md) for the venue and wallet-limit setting. Use `scheduledNet()` for its instructions, the original frozen lookup table for message compilation and `scheduled: true` on the decoded record passed to `phase`. Derive the flag from the verified owner program. When a scheduled sale is `filled`, wait for the recorded close before preparing Finalize. Existing programs retain their original timing.

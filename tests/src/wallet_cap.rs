@@ -671,3 +671,7 @@ mod profiles {
 #[cfg(feature = "scheduled")]
 #[path = "scheduled.rs"]
 mod scheduled;
+
+#[cfg(feature = "scheduled")]
+#[path = "split.rs"]
+mod split;

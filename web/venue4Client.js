@@ -27,6 +27,7 @@ const slotOf = (result, min=1) => {
 async function checkNetwork(connection, expected) {
   const release = expected === undefined ? null : {
     cluster:expected?.cluster, program:String(publicKey(expected?.program)), walletCaps:expected?.walletCaps,
+    ...(expected?.customSplit === true ? {customSplit:true} : {}),
     ...(expected?.configurableFees === undefined ? {} : {configurableFees:expected.configurableFees}),
   };
   if (release) check(release.cluster === 'mainnet' && typeof release.walletCaps === 'boolean',

@@ -1,13 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 import {compareBuild, releaseFor, replay, inspect} from "../../scripts/replay-fair-launch.mjs";
 import {PublicKey} from "@solana/web3.js";
 import * as L from "../launch.js";
-import {V2_GENESIS} from "../ammV2.js";
+import {V2_AMM,V2_GENESIS} from "../ammV2.js";
+import {splitBuilds} from "../splitBuilds.js";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const releases=JSON.parse(readFileSync(root+"scripts/fair-launch-releases.json","utf8"));
@@ -28,9 +31,95 @@ test("all pinned mainnet hashes, lengths and manifests belong to the specified r
     assert(show(p.manifest).toString().trim().split(/\r?\n/).some(row=>row.split(/\s+/).join(" ")===p.sha256+" "+p.file));
     assert.equal(p.proofs.length===0,family==="creator"&&!p.capped);
   }
-  assert.equal(distinct.size,17);
+  assert.equal(distinct.size,17+Object.keys(releases.split?.programs??{}).length);
   assert.throws(()=>releaseFor(address));
   assert.throws(()=>compareBuild(root,release,Buffer.alloc(bytes.length)));
+});
+
+// Use a local release list for the fixtures. Tests never register fixture
+// addresses with the real replay module, including before a deployment.
+test("independent splits bind the frozen build, cap policy, table and proof scope",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"lean-split-replay-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,"scripts"));
+  symlinkSync(join(root,"web"),join(dir,"web"),"dir");
+  const runner=join(dir,"scripts/replay-fair-launch.mjs");
+  copyFileSync(join(root,"scripts/replay-fair-launch.mjs"),runner);
+  const key=i=>new PublicKey(Buffer.alloc(32,i));
+  const programs={};
+  for(const venue of [2,3,4,5]) {
+    const [size,sha256]=splitBuilds[venue];
+    const file="build/lean_launch_split_"+({2:"cpmm",3:"damm",4:"creator",5:"dlmm"})[venue]+".so";
+    programs[key(venue)]={venue,size,sha256,file,capped:false};
+  }
+  const split={manifest:"build/SPLIT-SHA256SUMS",build:"check-split-built",proofs:["split-proofs"],programs};
+  const pins=join(dir,"scripts/fair-launch-releases.json");
+  writeFileSync(pins,JSON.stringify({split}));
+  const mock=await import(runner);
+  writeFileSync(pins,JSON.stringify({split:{...split,proofs:["creator-proofs"]}}));
+  const stale=await import(runner+"?stale");
+  assert.throws(()=>stale.releaseFor(String(key(4))));
+  const account=(owner,raw,executable=false)=>({owner:String(owner),data:[raw.toString("base64"),"base64"],executable});
+  const loader=(program,bytes,pad=false)=>{
+    const header=Buffer.alloc(36), data=Buffer.alloc(45+bytes.length*(pad?2:1));
+    header.writeUInt32LE(2);
+    header.set(L.programData(program).toBuffer(),4);
+    data.writeUInt32LE(3);
+    data.writeBigUInt64LE(program===L.DLMM_PROGRAM ? 423977638n : 1n,4);
+    data.set(bytes,45);
+    return [account(L.LOADER_UPG,header,true),account(L.LOADER_UPG,data)];
+  };
+  const context={slot:440000000}, clock=Buffer.alloc(40);
+  clock.writeBigUInt64LE(BigInt(context.slot));
+  clock.writeBigInt64LE(BigInt(Math.floor(Date.now()/1000)),32);
+  const ammFile=join(root,"tests/fixtures/lean_amm_v2.so");
+  for(const [id,{venue,file}] of Object.entries(programs)) {
+    assert.throws(()=>releaseFor(id));
+    const release=mock.releaseFor(id), elf=readFileSync(root+file);
+    assert.deepEqual(release.proofs,["split-proofs"]);
+    compareBuild(root,release,elf);
+    if((venue===4&&!existsSync(ammFile)) || (venue===5&&!process.env.DLMM_ELF)) {
+      t.diagnostic("Missing venue fixture, only the build was checked for venue "+venue);
+      continue;
+    }
+    const venueRows=venue===4 ? loader(V2_AMM.mainnet,readFileSync(ammFile),true) :
+      venue===5 ? loader(L.DLMM_PROGRAM,readFileSync(process.env.DLMM_ELF)) : [];
+    const sale=Buffer.alloc(L.LAUNCH_SIZE);
+    sale.write("LLAUNCH1");
+    sale.set([L.authority(address,id)[1],0,venue,L.ANNOUNCED,6,9],8);
+    sale.set(key(8).toBuffer(),16);
+    for(const [offset,value] of [[176,1],[184,86401],[192,86402],[200,259202],[208,1000000000],[216,2000000000],
+        [224,8000000],[232,2000000],[352,1],[360,8000000],[368,2],[376,2000000],[448,9500]])
+      sale.writeBigUInt64LE(BigInt(value),offset);
+    sale.set(key(10).toBuffer(),644);
+    if(venue===2) sale.set(key(11).toBuffer(),676);
+    if(venue===3) sale.writeBigUInt64LE(1000000n,606);
+    if(venue===4) sale.writeUInt32LE(3000000,606);
+    if(venue===5){sale.writeUInt16LE(50,602);sale.writeUInt16LE(35,604);}
+    const read=()=>mock.inspect(address,async method=>{
+      if(method==="getGenesisHash")return V2_GENESIS.mainnet;
+      if(method==="getAccountInfo")return {context,value:{owner:id}};
+      assert.equal(method,"getMultipleAccounts");
+      return {context,value:[account("Sysvar1111111111111111111111111111111111111",clock),
+        account(id,sale),...loader(id,elf),...venueRows]};
+    });
+    const {observation}=await read();
+    assert.equal(observation.wallet_limit,null);
+    assert.deepEqual(observation.token_units,{contributors:"8000000",pool:"2000000",team:"0",protocol:"0"});
+    sale.writeUInt32LE(1,356);
+    await assert.rejects(read());
+    sale.writeUInt32LE(20000000,356);
+    assert.deepEqual((await read()).observation.wallet_limit,{fixed_units:"20000000"});
+    sale.writeUInt16LE(200,14);
+    if(venue>=4) assert.deepEqual((await read()).observation.wallet_limit,{bps:200});
+    else await assert.rejects(read());
+    sale.writeUInt16LE(0,14);
+    sale[360]^=1;
+    await assert.rejects(read());
+    sale[360]^=1;
+    elf[0]^=1;
+    await assert.rejects(read());
+  }
 });
 test("no command when evidence is missing, identities conflict or check-only was specified",async()=>{
   let ran=0;

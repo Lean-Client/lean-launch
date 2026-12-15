@@ -10,7 +10,8 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const {PublicKey}=createRequire(new URL("../web/package.json",import.meta.url))("@solana/web3.js");
 import * as L from "../web/launch.js";
-import {verifyV2, V2_AMM, V2_GENESIS} from "../web/ammV2.js";
+import {decodeLaunchV2, verifyV2, V2_AMM, V2_GENESIS} from "../web/ammV2.js";
+import {splitBuilds} from "../web/splitBuilds.js";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const pins=JSON.parse(readFileSync(new URL("fair-launch-releases.json",import.meta.url),"utf8"));
@@ -24,10 +25,43 @@ export function releaseFor(program) {
     if(Object.hasOwn(p.programs,program)) {
       const {programs,...terms}=p;
       const r={family,program,...terms,...programs[program]};
+      if(family==="split") {
+        // One pinned executable per venue. Optional limits live in each sale.
+        const expected=splitBuilds[r.venue];
+        requireThat(expected && r.capped===false && r.size===expected[0] && r.sha256===expected[1] &&
+          r.manifest==="build/SPLIT-SHA256SUMS" && r.build==="check-split-built" &&
+          r.proofs.length===1 && r.proofs[0]==="split-proofs");
+      }
       return {...r,proofs:family==="creator" && !r.capped ? [] : r.proofs};
     }
   }
   throw Error("Unrecognized release");
+}
+
+// Read every allocation slot, including unused slots omitted by decodeLaunch.
+// These amounts are the recorded partition. Replay does not prove the original
+// mint supply, transfer tax or the number of tokens any one wallet will receive.
+function splitEvidence(l,raw) {
+  const minimum=l.quote ? L.MIN_USDC : L.MIN_SOL;
+  const {notice,window}=L.NETS.mainnet;
+  requireThat(l.quote<=1 && l.deadline===l.end+window && !L.checkPoolTerms(l.venue,l.terms) &&
+    (l.venue>=4 || raw.readUInt16LE(14)===0) &&
+    (l.walletCapBps || !l.walletCap || (l.walletCap>=minimum && l.walletCap<=l.hard)));
+  const table=[], totals=[0n,0n,0n,0n,0n];
+  for(let i=0;i<6;i++) {
+    const k=raw[352+16*i], n=raw.readBigUInt64LE(360+16*i);
+    requireThat(k<=4 && (k || !n));
+    table.push([k,n]);
+    totals[k]+=n;
+  }
+  const supply=l.tPresale+l.tPool+l.tTeam+l.tProtocol;
+  requireThat(supply<(1n<<64n) && totals[1]===l.tPresale && totals[2]===l.tPool &&
+    totals[3]===l.tTeam && totals[4]===l.tProtocol &&
+    !L.checkTerms({...l,now:l.announced,notice,supply,table,customSplit:true}));
+  if(l.venue===5) requireThat(l.tPool>=1000000n && l.soft*l.poolBps/10000n>=900000n);
+  return {token_units:{contributors:String(l.tPresale),pool:String(l.tPool),
+    team:String(l.tTeam),protocol:String(l.tProtocol)},
+    wallet_limit:l.walletCapBps ? {bps:l.walletCapBps} : l.walletCap ? {fixed_units:String(l.walletCap)} : null};
 }
 
 async function rpc(method,params) {
@@ -62,8 +96,10 @@ export async function inspect(address,query=rpc) {
     Number(ck.data.readBigUInt64LE(0))===slot && Math.abs(Number(ck.data.readBigInt64LE(32))-Date.now()/1000)<100);
   requireThat(!sale.executable && sale.owner===program);
   const l=L.decodeLaunch(sale.data,address);
-  requireThat(l && l.venue===release.venue && (release.family==="dlmm" || !!l.walletCap===release.capped));
-  if(l.venue===4) L.checkV2Sale(l,release.family==="creator");
+  const customSplit=release.family==="split";
+  requireThat(l && l.venue===release.venue && (customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
+  const evidence=customSplit ? splitEvidence(l,sale.data) : {};
+  if(l.venue===4 && !customSplit) L.checkV2Sale(l,release.family==="creator");
   const p=executable.data,d=programData.data;
   requireThat(executable.executable && !programData.executable && executable.owner===String(L.LOADER_UPG) &&
     programData.owner===String(L.LOADER_UPG) && p.length===36 && p.readUInt32LE()===2 &&
@@ -85,12 +121,13 @@ export async function inspect(address,query=rpc) {
   }
   if(l.venue===4){
     const pin=await verifyV2({cluster:"mainnet",slot,genesisHash,walletCaps:release.capped,
-      configurableFees:release.family==="creator",launch:{program,executable,programData},
+      configurableFees:customSplit || release.family==="creator",customSplit,launch:{program,executable,programData},
       venue:{program:amm,executable:venueExe,programData:venueData}});
+    if(customSplit) decodeLaunchV2(pin,address,sale);
     settlement={program:amm,frozen:pin.venueFrozen,pinned_build:true};
   }
   return {release,bytes,observation:{address,mint:String(l.mint),program,slot,sale_sha256:sha(sale.data),
-    frozen:true,build_sha256:release.sha256,settlement}};
+    frozen:true,build_sha256:release.sha256,settlement,...evidence}};
 }
 
 // Keep credentials and inherited Make overrides out of all build subprocesses.
@@ -143,7 +180,9 @@ export async function replay(address,{checkOnly=false,program,mint}={},read=insp
   requireThat((!program || program===r.program) && (!mint || mint===before.mint));
   const report={family:r.family,revision:r.revision,release_file:r.file,initial:before,
     rebuild:"not_run",source_proofs:r.proofs.length?"not_run":"not_applicable",
-    scope:"Release-specific source results under assumptions. Review the separate token, custody and settlement risks again before signing."};
+    scope:r.family==="split"
+      ? "Split.terms source checks and client allocation arithmetic under stated assumptions. This excludes the full announcement, executable equivalence and settlement."
+      : "Release-specific source results under assumptions. Review the separate token, custody and settlement risks again before signing."};
   if(checkOnly) return report;
   const dir=mkdtempSync(join(tmpdir(),"lean-replay-"));
   try {

@@ -70,14 +70,17 @@ fn check_hook(c: &Chain, extras: &[AccountMeta], count: u64, amount: u64) {
 }
 
 fn load_release(capped: bool, dev: bool, creator: bool) -> Chain {
+    let suffix = if capped { "_capped" } else { "" };
+    let name = if creator { "creator" } else { "amm_v2" };
+    load_program(&format!("{name}{suffix}"), dev, creator)
+}
+
+fn load_program(name: &str, dev: bool, creator: bool) -> Chain {
     let (amm_id, pd) = ids(dev);
     let network = if dev { "_devnet" } else { "" };
     assert!(std::env::var_os("FIXTURES").is_none() && std::env::var_os("LOGS").is_none());
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let suffix = if capped { "_capped" } else { "" };
-    let name = if creator { "creator" } else { "amm_v2" };
-    let bytes =
-        std::fs::read(root.join(format!("build/lean_launch_{name}{suffix}{network}.so"))).unwrap();
+    let bytes = std::fs::read(root.join(format!("build/lean_launch_{name}{network}.so"))).unwrap();
     let mut c = Chain::with_venues(&bytes, Venue::Amm, &root, dev, false);
     if creator && !dev {
         c.creator_table = Some(vec![
@@ -153,9 +156,30 @@ fn run_sale(
     strict: bool,
     profile: Option<u8>,
 ) {
+    run_allocation(
+        capped, locked, kind, protocol, dev, q, strict, profile, None,
+    )
+}
+
+fn run_allocation(
+    capped: bool,
+    locked: bool,
+    kind: Tok,
+    protocol: bool,
+    dev: bool,
+    q: u8,
+    strict: bool,
+    profile: Option<u8>,
+    pool: Option<u64>,
+) {
     let u = unit(q);
     let (amm_id, pd) = ids(dev);
-    let mut c = load_release(capped, dev, profile.is_some());
+    let mut c = if pool.is_some() {
+        assert!(!dev && profile.is_some());
+        load_program("split_creator", false, true)
+    } else {
+        load_release(capped, dev, profile.is_some())
+    };
     let mut p = params(&c, u, 20 * u, 400_000_000_000_000, 0);
     let proto = if protocol {
         let mut x = make_protocol(&mut c, 60000, None);
@@ -167,6 +191,9 @@ fn run_sale(
     } else {
         None
     };
+    if let Some(tokens) = pool {
+        p.tpool = tokens;
+    }
     let tax = if matches!(kind, Tok::T22Fee | Tok::T22Hook(_)) {
         1000
     } else {
@@ -710,6 +737,49 @@ fn permissionless_refund() {
                 assert_eq!(purse(&c, &l), 0);
             }
         }
+    }
+}
+
+#[cfg(feature = "scheduled")]
+#[test]
+#[ignore = "requires offline venue ELFs"]
+fn split_native_settlement() {
+    for q in [0, 1] {
+        // 80% of distributable tokens to buyers, then 20%. Exercise both
+        // receipt types and a taxed mint with an independent protocol share.
+        run_allocation(
+            false,
+            false,
+            Tok::Spl,
+            false,
+            false,
+            q,
+            false,
+            Some(0),
+            Some(100_000_000_000_000),
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Meta,
+            false,
+            false,
+            q,
+            true,
+            Some(1),
+            Some(1_600_000_000_000_000),
+        );
+        run_allocation(
+            true,
+            true,
+            Tok::T22Hook(Address::new_unique()),
+            true,
+            false,
+            q,
+            false,
+            Some(2),
+            Some(150_000_000_000_007),
+        );
     }
 }
 

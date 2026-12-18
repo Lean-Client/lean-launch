@@ -202,6 +202,13 @@ covering the refund, at least one open receipt and room for the credit. The theo
 open-receipt count across every sequence. [Witness.lean](LeanLaunch/Proofs/Witness.lean) evaluates one
 SOL refund through Lean's kernel.
 
+[RefundHistory.lean](LeanLaunch/Proofs/RefundHistory.lean) models one SOL launch from an empty receipt
+book. Deposits, top-ups and refunds in arbitrary order preserve unique receipt keys, the open count,
+outstanding principal and its backing. External credits are allowed. Given loaded records matching that
+book, `refund_of_history` derives the balance and counter premises of F8r and applies the v5 dispatcher
+theorem. This leaves the connection from every possible runtime history to the modeled transitions,
+eligibility, valid account layout, credit headroom and transaction inclusion as separate obligations.
+
 The byte comparison establishes build identity. The proofs do not cover compilation to sBPF, entrypoint
 account parsing, external programs or general transaction liveness. [LeanLaunch.lean](LeanLaunch.lean)
 lists the proof imports for this replay.

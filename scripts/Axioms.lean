@@ -27,6 +27,9 @@ open LeanLaunch LeanLaunch.Proofs FairPresale
 #print axioms f8f
 #print axioms f8h
 #print axioms f8r
+#print axioms LeanLaunch.Proofs.RefundHistory.unique
+#print axioms LeanLaunch.Proofs.RefundHistory.conserved
+#print axioms LeanLaunch.Proofs.RefundHistory.refund_of_history
 #print axioms LeanLaunch.Proofs.announce_terms
 #print axioms f10
 #print axioms f12

@@ -288,11 +288,22 @@ export function quoteCurrency(sale) {
   if (!validDecimals(mint,decimals)) throw new Error('Invalid quote decimals.');
   return {currency:mint.equals(mainUsdc)?'USDC':'SPL', quoteMint:String(mint),quoteTokenProgram:String(quoteTokenProgram(sale)),decimals};
 }
-/** A protocol's destination: [seed, [bump]] under the protocol program (null if those seeds give a point on the curve,
- * which the program does not test; read it from the record then). */
+// The frozen programs hash these seeds. Solana additionally requires
+// the resulting address to be off curve for invoke_signed.
 export const destination = (seed, bump, protocolProgram) => {
+  if (!Number.isInteger(bump) || bump < 0 || bump > 255 ||
+      !(seed instanceof Uint8Array || Array.isArray(seed)) || seed.length > 32 ||
+      !seed.every(b => Number.isInteger(b) && b >= 0 && b <= 255)) return null;
   try { return PublicKey.createProgramAddressSync([Uint8Array.from(seed), Uint8Array.of(bump)], P(protocolProgram)); } catch { return null; }
 };
+export const HANDOVER_ERROR = 'Invalid protocol destination. The recorded program cannot sign for this address with the stated seeds. Contributions are blocked.';
+/** Check an existing record independently of the frozen program's hash check.
+ * Keep records readable so refunds and claims remain available. */
+export function validHandover(protocol) {
+  if (protocol == null) return true;
+  const derived = destination(protocol.seed, protocol.destBump, protocol.program);
+  try { return !!derived && derived.equals(P(protocol.destination)); } catch { return false; }
+}
 // a seed is a label (a short string) or a key
 const pda = (seeds, prog) => PublicKey.findProgramAddressSync(seeds.map((s) => (typeof s === 'string' && s.length < 32 ? enc.encode(s) : P(s).toBytes())), P(prog))[0];
 
@@ -609,6 +620,11 @@ export function announce(a) {
   const bump = a.bump ?? authority(a.launch, a.program)[1];
   const auth = authOf({key:a.launch,bump},a.program);
   const tp = P(a.tokenProgram ?? TOKEN), x = a.protocol;
+  if (x) {
+    const derived = destination(x.seed,x.bump,x.program);
+    if (!derived || (x.destination != null && !derived.equals(P(x.destination))))
+      throw new Error('Invalid protocol destination. Review the program, seed and bump before announcing.');
+  }
   const vault = a.vault ?? ata(auth, a.mint, tp);
   const table = [...a.table]; while (table.length < 6) table.push([0, 0]);
   if (table.length > 6) throw new RangeError('six allocations at most');
@@ -678,6 +694,7 @@ function receiptQuote(sale, contributor, {quoteMint, contributorQuote, usdc, con
 /** Contribute in lamports or SPL base units. Legacy usdc and contributorUsdc
  * aliases still work. The default SPL account is the contributor's ATA. */
 export function contribute({program,L,receipt,contributor,amount,minNet,newReceipt=false,...quote}) {
+  if (!validHandover(L.protocol)) throw new Error(HANDOVER_ERROR);
   const keys = [[L.key,0,1],[receipt,newReceipt,1],[contributor,1,!L.quote]];
   if (L.quote) keys.push(...receiptQuote(L,contributor,quote),[quoteTokenProgram(L),0,0]);
   else keys.push([SYSTEM,0,0]);

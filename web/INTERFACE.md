@@ -425,7 +425,14 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
   program in the transaction that announces the launch or makes the first contribution on the receipt.
 - For a pinned protocol the destination uses `createProgramAddress([seed, [destBump]], protocolProgram)`.
   The on-chain derivation uses the first `seedLen` bytes, omits the off-curve test and stores the result
-  at offset 536.
+  at offset 536. Before Announce, derive a canonical address and bump with
+  `PublicKey.findProgramAddressSync([seed], protocolProgram)`. The SDK checks that the
+  given bump is a byte and the derived address is off curve. Before contributing, pass the
+  full decoded record to `contribute`. It calls `validHandover(record.protocol)` to rederive
+  and compare the stored destination, including for launches built by other clients.
+  Invalid destinations block deposits in this SDK. Claims and refunds remain available
+  under the original rules. This check establishes address derivability only. Review the
+  receiving program separately to see whether it actually uses these seeds to sign.
 - Derive the CPMM pool with `["pool", config, mint0, mint1]`. Sort the mints by bytes. Other seeds are
   `["pool_lp_mint", pool]` for the LP mint, `["pool_vault", pool, mint]` for each vault and
   `["observation", pool]` for the observation. The authority uses its associated LP token account.

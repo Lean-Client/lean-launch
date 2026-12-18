@@ -37,6 +37,9 @@ function fixtures(cluster = 'mainnet', walletCaps = false, fixedProgram = k(14))
   return { cluster, genesisHash, walletCaps, launch, venue, slot: 10 };
 }
 
+const protocolSeed = Buffer.from('vault');
+const [protocolDest, protocolBump] = PublicKey.findProgramAddressSync([protocolSeed], k(7));
+
 function sale(pin, proto = false) {
   const args = { venue: 4, quote: 0, launch: k(2), mint: k(3), launcher: k(4), launcherToken: k(5), team: k(4),
     terms: { lpLock: 0, lpDest: k(6) }, start: 123456, end: 123999, soft: L.MIN_SOL, hard: 100000000n,
@@ -53,7 +56,10 @@ function sale(pin, proto = false) {
   data.writeUInt32LE(Number(args.walletCap), 356);
   if (proto) {
     data.set(k(7).toBytes(), 472);
-    data.set(k(8).toBytes(), 536);
+    data.set(protocolDest.toBytes(), 536);
+    data[466] = protocolSeed.length;
+    data[467] = protocolBump;
+    data.set(protocolSeed, 568);
     data[464] = 1;
   }
   data.set(L.encodeTerms(args.terms), 600);
@@ -99,7 +105,7 @@ for (const cluster of clusters) for (const capped of [false, true]) {
         args.terms.lpDest, L.ata(args.terms.lpDest, settle.nft), L.programData(pin.amm), SYSVAR_CLOCK_PUBKEY,
       ].map(String));
       if (proto) assert.deepEqual(last.keys.slice(24).map(m => String(m.pubkey)), [
-        k(7), L.programData(k(7)), k(8), L.ata(k(8), args.mint, tp), L.RENT_SYSVAR,
+        k(7), L.programData(k(7)), protocolDest, L.ata(protocolDest, args.mint, tp), L.RENT_SYSVAR,
       ].map(String));
       settle.account.data[11] = L.FINALIZED;
       settle.account.data.set(settle.position.toBytes(), 80);
@@ -162,9 +168,9 @@ test('detect conflicting settlement accounts before Announce or Prepare and allo
     assert.doesNotThrow(() => announceV2(pin, lp(settle.payer)));
     assert.doesNotThrow(() => settlementV2(pin, withRecipient(settle.payer)));
     const proto = sale(pin, true).settle;
-    proto.account.data.set(args.terms.lpDest.toBytes(), 536);
+    proto.account.data.set(L.encodeTerms(lp(protocolDest).terms), 600);
     assert.doesNotThrow(() => settlementV2(pin, proto));
-    assert.throws(() => settlementV2(pin, { ...proto, payer: args.terms.lpDest }), /Conflicting/);
+    assert.throws(() => settlementV2(pin, { ...proto, payer: protocolDest }), /Conflicting/);
     assert.throws(() => settlementV2(pin, { ...settle, table: { ...settle.table, state:
       { ...settle.table.state, deactivationSlot: 1n } } }), /table/);
   }
@@ -439,6 +445,14 @@ test('every plan rechecks sale, allocations, custody, token program, fee account
   const changed=finalized();
   changed.put(changed.input.args.launch,{...changed.input.args.account,data:Buffer.from(changed.data)});
   await refused(changed,f=>{f.get(f.input.args.launch).data[11]=L.RECLAIMED;},/reclaimed/);
+});
+
+test('the standalone settlement builder also checks the recorded handover', async () => {
+  const pin = await verifyV2(fixtures());
+  const { settle } = sale(pin, true);
+  assert.doesNotThrow(() => settlementV2(pin, settle));
+  settle.account.data[536] ^= 1;
+  assert.throws(() => settlementV2(pin, settle), /Invalid protocol destination/);
 });
 
 test('LP conflicts and unverified protocol handovers are refused before preparation',async()=>{

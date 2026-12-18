@@ -430,7 +430,7 @@ The shared program addresses include SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
   given bump is a byte and the derived address is off curve. Before contributing, pass the
   full decoded record to `contribute`. It calls `validHandover(record.protocol)` to rederive
   and compare the stored destination, including for launches built by other clients.
-  Invalid destinations block deposits in this SDK. Claims and refunds remain available
+  Invalid destinations block deposits and settlement in this SDK. Claims and refunds remain available
   under the original rules. This check establishes address derivability only. Review the
   receiving program separately to see whether it actually uses these seeds to sign.
 - Derive the CPMM pool with `["pool", config, mint0, mint1]`. Sort the mints by bytes. Other seeds are

@@ -33,5 +33,6 @@ test('a matching raw hash on curve blocks announcement and contributions without
   assert.equal(L.destination(seed,bump,program),null);
   assert.throws(()=>L.announce({launch:k(6),program:k(3),protocol:{...bad,bump}}),/Invalid protocol destination/);
   assert.throws(()=>L.contribute(sale(bad)),/Invalid protocol destination/);
+  assert.throws(()=>L.finalize(sale(bad)),/Invalid protocol destination/);
   assert.doesNotThrow(()=>L.refund(sale(bad)));
 });

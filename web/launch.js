@@ -801,6 +801,7 @@ export function lockLp({ program, net, L, payer, nftMint, unused }) {
  * accounts). On CPMM, `lockLp` follows in the same transaction. `quoteSource`: SOL, the
  * fresh wSOL account of the authority; SPL, omitted (the quote vault). */
 export function finalize({ program, net, L, finalizer, tokenProgram = TOKEN, quoteSource, venue, protocol, liquidity, sqrtPrice }) {
+  if (!validHandover(L.protocol)) throw new Error('Invalid protocol destination. Settlement was not built.');
   if (L.venue !== 5 && !Object.values(VENUE).includes(L.venue)) throw new Error('Use a supported venue or settlementV2.');
   const auth = authOf(L, program), {mint:q,treasury,buyback} = quoteAccounts(L,net);
   const mm = L.protocol?.mintMode === 1;

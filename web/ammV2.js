@@ -240,6 +240,7 @@ const validTable = (release,table) => {
 };
 export function settlementV2(pin, { launch, account, payer, pool, position, nft, wsol, tokenProgram, rent, table, mintAccount, hookRead, quoteVaultAccount }) {
   const sale = decodeLaunchV2(pin, launch, account, quoteVaultAccount);
+  if (!L.validHandover(sale.protocol)) throw new Error('Invalid protocol destination. Settlement was not built.');
   const net = L.NETS[pin.cluster], tp = P(tokenProgram);
   if (sale.state !== L.ANNOUNCED || sale.raised < sale.soft || sale.paidBack) throw new Error('Sale cannot settle.');
   if (!tp.equals(L.TOKEN) && !tp.equals(L.TOKEN_2022)) throw new Error('Wrong token program.');

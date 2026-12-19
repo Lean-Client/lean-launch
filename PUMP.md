@@ -2,6 +2,13 @@
 
 This SOL-only venue (6) creates a new Pump.fun token and buys on its fresh bonding curve in the same settlement transaction. Contributors share one purchase price. There is no independent LP, creator allocation or team vesting. For a project with an existing mint, a custom quote token or an explicit LP split, use a [pool launch](README.md#planning-a-fair-launch).
 
+## Mainnet release
+
+- [Fair Launch program](https://explorer.solana.com/address/5VPphVmfguUSQP5qL3CWnxRZWmZZXxGw8ThZWgComMjX) `5VPphVmfguUSQP5qL3CWnxRZWmZZXxGw8ThZWgComMjX`
+- Frozen with no upgrade authority. Deployed at slot 483342068.
+- [Source and proof revision](https://github.com/Lean-Client/lean-launch/tree/6336c53035839d27d588bab7361b10e0d1a5a0bf) `6336c53035839d27d588bab7361b10e0d1a5a0bf`
+- The 43,608-byte executable has SHA-256 `54d841b9823d034ea0e3c888efdb25ead3e09979a41993c17019dd5caf3c6ca6`.
+
 ## From announcement to claim
 
 1. The creator fixes the name, symbol, metadata URI, funding window, caps, allocation policy and initial curve parameters. The mint address is derived from the sale. The mint and token vault do not exist yet. Off-chain metadata can still change if its host allows edits.

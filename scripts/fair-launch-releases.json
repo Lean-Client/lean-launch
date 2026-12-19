@@ -309,5 +309,23 @@
         "file": "build/lean_launch_extended_quote_creator.so"
       }
     }
+  },
+  "pump": {
+    "revision": "6336c53035839d27d588bab7361b10e0d1a5a0bf",
+    "manifest": "build/PUMP-SHA256SUMS",
+    "build": "check-pump-built",
+    "proofs": [
+      "pump-proofs"
+    ],
+    "programs": {
+      "5VPphVmfguUSQP5qL3CWnxRZWmZZXxGw8ThZWgComMjX": {
+        "venue": 6,
+        "capped": false,
+        "slot": 483342068,
+        "size": 43608,
+        "sha256": "54d841b9823d034ea0e3c888efdb25ead3e09979a41993c17019dd5caf3c6ca6",
+        "file": "build/lean_launch_pump.so"
+      }
+    }
   }
 }

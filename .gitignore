@@ -16,3 +16,5 @@ web/node_modules
 !build/INSTANT-SHA256SUMS
 !build/QUOTE-SHA256SUMS
 !build/EXTENDED-QUOTE-SHA256SUMS
+!build/PUMP-SHA256SUMS
+tests/fixtures/pump/

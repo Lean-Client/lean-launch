@@ -14,6 +14,7 @@ import {splitBuilds} from "../splitBuilds.js";
 import {instantBuilds} from "../instantBuilds.js";
 import {quoteBuilds} from "../quoteBuilds.js";
 import {extendedQuoteBuilds} from "../extendedQuoteBuilds.js";
+import {PUMP, PUMP_ID, PUMP_DATA, PUMP_SLOT, GLOBAL, CONFIG, pumpAddresses, pumpQuote} from "../pump.js";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const releases=JSON.parse(readFileSync(root+"scripts/fair-launch-releases.json","utf8"));
@@ -34,7 +35,8 @@ test("all pinned mainnet hashes, lengths and manifests belong to the specified r
     assert(show(p.manifest).toString().trim().split(/\r?\n/).some(row=>row.split(/\s+/).join(" ")===p.sha256+" "+p.file));
     assert.equal(p.proofs.length===0,family==="creator"&&!p.capped);
   }
-  assert.equal(distinct.size,21+["instant","quote","extended-quote"].reduce((n,k)=>n+Object.keys(releases[k]?.programs??{}).length,0));
+  assert.equal(distinct.size,21+["instant","quote","extended-quote","pump"].reduce((n,k)=>n+Object.keys(releases[k]?.programs??{}).length,0));
+  if(releases.pump) assert.deepEqual(Object.values(releases.pump.programs).map(p=>p.venue),[PUMP]);
   if(releases.quote) assert.deepEqual(Object.values(releases.quote.programs).map(p=>p.venue).sort(),[2,3,4,5]);
   if(releases["extended-quote"]) assert.deepEqual(Object.values(releases["extended-quote"].programs).map(p=>p.venue),[4]);
   assert.throws(()=>releaseFor(address));
@@ -220,4 +222,143 @@ test("dispatch the approved local sequence, fail closed after an error or mismat
   let n=0;
   const change=async()=>{const f=await fixture(); if(n++)f.observation.mint=address;return f};
   await assert.rejects(replay(address,{},change,run));
+});
+
+// Synthetic launch, sale, and release registry. The production registry is
+// unchanged. PUMP_FIXTURES additionally exercises the pinned external ELF.
+test("Pump replay binds the frozen launch, canonical sale and external deployment",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"lean-pump-replay-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,"scripts"));
+  symlinkSync(join(root,"web"),join(dir,"web"),"dir");
+  const runner=join(dir,"scripts/replay-fair-launch.mjs");
+  copyFileSync(join(root,"scripts/replay-fair-launch.mjs"),runner);
+  const key=n=>new PublicKey(Buffer.alloc(32,n));
+  const id=String(key(31)), launch=String(key(32)), creator=key(33);
+  const file="build/lean_launch_pump.so", elf=readFileSync(join(root,file));
+  const sha256=createHash("sha256").update(elf).digest("hex");
+  const release={venue:PUMP,slot:483337100,capped:false,size:elf.length,sha256,file};
+  const group={revision:"a".repeat(40),manifest:"build/PUMP-SHA256SUMS",build:"check-pump-built",
+    proofs:["pump-proofs"],programs:{[id]:release}};
+  const register=async (pin,label)=>{
+    writeFileSync(join(dir,"scripts/fair-launch-releases.json"),JSON.stringify({pump:pin}));
+    return import(runner+"?"+label);
+  };
+  const mock=await register(group,"local");
+  assert.throws(()=>releaseFor(id));
+  compareBuild(root,mock.releaseFor(id),elf);
+  for(const [i,change] of [{build:"check-built"},{proofs:["proofs"]},{revision:"main"},
+      {programs:{[id]:{...release,slot:0}}},{programs:{[id]:{...release,sha256:"0".repeat(64)}}}].entries()) {
+    const wrong=await register({...group,...change},i);
+    assert.throws(()=>wrong.releaseFor(id));
+  }
+
+  const account=(owner,data,executable=false)=>({owner:String(owner),data:[data.toString("base64"),"base64"],executable});
+  const executable=(program,slot,bytes,upgradeable=false)=>{
+    const header=Buffer.alloc(36), data=Buffer.alloc(45+bytes.length);
+    header.writeUInt32LE(2);
+    header.set(L.programData(program).toBuffer(),4);
+    data.writeUInt32LE(3);
+    data.writeBigUInt64LE(BigInt(slot),4);
+    data[12]=Number(upgradeable);
+    data.set(bytes,45);
+    return [account(L.LOADER_UPG,header,true),account(L.LOADER_UPG,data)];
+  };
+  const context={slot:483338000}, clock=Buffer.alloc(40);
+  clock.writeBigUInt64LE(BigInt(context.slot));
+  clock.writeBigInt64LE(BigInt(Math.floor(Date.now()/1000)),32);
+  const a=pumpAddresses(launch,id);
+  const terms={virtualTokens:1073000000000000n,virtualSol:30000000000n,
+    realTokens:793100000000000n,supply:1000000000000000n,protocolBps:195n,creatorBps:30n};
+  const sale=Buffer.alloc(L.LAUNCH_SIZE);
+  sale.write("LLAUNCH1");
+  sale.set([a.bump,0,PUMP,L.ANNOUNCED,6,9],8);
+  sale.set(a.mint.toBytes(),16);
+  sale.set(a.vault.toBytes(),48);
+  sale.set(a.auth.toBytes(),80);
+  sale.set(creator.toBytes(),112);
+  const put=(offset,n)=>sale.writeBigUInt64LE(BigInt(n),offset);
+  for(const [off,n] of [[176,1],[184,1],[192,86401],[200,259201],[208,1000000000],
+    [216,91492610144],[256,100000000000],[264,2]])put(off,n);
+  sale.set([4,2,11],376);
+  sale.write("Test",379);
+  sale.write("LL",411);
+  sale.write("ipfs://sale",421);
+  sale[601]=a.mintBump;
+  Object.values(terms).forEach((n,i)=>put(608+8*i,n));
+  const frozen=executable(id,release.slot,elf);
+  const upgraded=executable(PUMP_ID,release.slot+100,Buffer.from("later release"),true);
+  const read=(venue,settings=[null,null],lean=frozen)=>mock.inspect(launch,async (method,[keys,opts])=>{
+    if(method==="getGenesisHash")return V2_GENESIS.mainnet;
+    assert.equal(opts.commitment,"finalized");
+    if(method==="getAccountInfo") {
+      assert.equal(keys,launch);
+      return {context,value:account(id,sale)};
+    }
+    assert.equal(method,"getMultipleAccounts");
+    assert.equal(opts.minContextSlot,context.slot);
+    assert.deepEqual(keys.slice(1),[launch,id,String(L.programData(id)),PUMP_ID,PUMP_DATA,GLOBAL,CONFIG]);
+    return {context,value:[account("Sysvar1111111111111111111111111111111111111",clock),
+      account(id,sale),...lean,...venue,...settings]};
+  });
+  const sameSlotWrongBytes=executable(PUMP_ID,PUMP_SLOT,Buffer.from("wrong bytes"),true);
+  await assert.rejects(read(upgraded));
+  await assert.rejects(read(sameSlotWrongBytes));
+  let pinned;
+  if(process.env.PUMP_FIXTURES) {
+    const load=file=>readFileSync(join(process.env.PUMP_FIXTURES,file));
+    pinned=executable(PUMP_ID,PUMP_SLOT,load("pump.so"),true);
+    const global=load("global.bin"), fees=load("fee_config.bin");
+    const settings=()=>[account(PUMP_ID,global),account("pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",fees)];
+    const {observation:pending}=await read(pinned,settings());
+    assert.equal(pending.settlement.pinned_build,true);
+    assert.equal(pending.settlement.frozen,false);
+    assert.equal(pending.mint,String(a.mint));
+    assert.equal(pending.pump.mint_role,"planned_pda");
+    assert.equal(pending.pump.purchase,null);
+    assert.equal(pending.pump.curve,null);
+    assert.equal(pending.token_units,undefined);
+    assert.equal(pending.pump.terms.maxGross,"91492610144");
+    assert.equal(pending.funding_window.duration_seconds,"86400");
+    fees[93]^=1;
+    await assert.rejects(read(pinned,settings()));
+    fees[93]^=1;
+    global[1096]^=1;
+    await assert.rejects(read(pinned,settings()));
+  } else t.diagnostic("Set PUMP_FIXTURES for the pinned Pump executable and mutable fee checks.");
+
+  // The recorded purchase remains replayable after a Pump upgrade even
+  // if the old settings accounts have since disappeared.
+  const q=pumpQuote(terms,91492610144n);
+  sale[11]=L.FINALIZED;
+  put(224,q.tokens); put(272,q.used); put(280,86401);
+  sale.set(a.curve.toBytes(),320);
+  if(pinned) assert.equal((await read(pinned)).observation.settlement.pinned_build,true);
+  const result=await read(upgraded);
+  const {pump,settlement}=result.observation;
+  assert.equal(settlement.pinned_build,false);
+  assert.equal(result.observation.deployment_slot,String(release.slot));
+  assert.equal(settlement.deployment_slot,String(release.slot+100));
+  assert.equal(settlement.pinned_slot,String(PUMP_SLOT));
+  assert.equal(pump.state,"finalized");
+  assert.equal(pump.curve,String(a.curve));
+  assert.deepEqual(pump.purchase,{contributor_token_units:"793100000000000",
+    used_lamports:"91492610144",lean_fee_lamports:"4574630507",pump_cost_lamports:"86917979637",
+    excess_lamports:"8507389856",curve_completed:true});
+  const report=await mock.replay(launch,{checkOnly:true,program:id,mint:String(a.mint)},async()=>result);
+  assert.equal(report.family,"pump");
+  assert.equal(report.source_proofs,"not_run");
+  assert.doesNotThrow(()=>JSON.stringify(report));
+  await assert.rejects(read(sameSlotWrongBytes));
+  await assert.rejects(read(executable(PUMP_ID,PUMP_SLOT-1n,Buffer.from("older release"),true)));
+  await assert.rejects(read(executable(PUMP_ID,PUMP_SLOT+1n,Buffer.from("predates launch"),true)));
+  await assert.rejects(read(upgraded,[null,null],executable(id,release.slot+1,elf)));
+  await assert.rejects(read(upgraded,[null,null],executable(id,release.slot,elf,true)));
+  for(const offset of [8,16,48,80,200,224,272,280,320,601,612,640]) {
+    sale[offset]^=1;
+    await assert.rejects(read(upgraded));
+    sale[offset]^=1;
+  }
+  put(288,8507389857n);
+  await assert.rejects(read(upgraded));
 });

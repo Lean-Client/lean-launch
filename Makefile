@@ -395,3 +395,25 @@ extended-quote-proofs:
 
 extended-quote-test: check-extended-quote-built extended-quote-proofs tests/fixtures/test_hook.so
 	$(RUN) env CARGO_BUILD_JOBS=1 cargo test -j1 --features scheduled --release --offline --locked --manifest-path tests/Cargo.toml extended_quote_ -- --ignored --test-threads=1
+
+# Pump.fun SOL launches. Offline replay after preparing PUMP_FIXTURES.
+PUMP = build/lean_launch_pump.so
+.PHONY: pump check-pump-built pump-proofs pump-test
+pump: $(PUMP)
+$(PUMP): LeanLaunch/Pump.lean LeanLaunch/PumpMath.lean LeanLaunch/PumpCpi.lean LeanLaunch/CreatorCap.lean LeanLaunch/Capped.lean LeanLaunch/Program.lean LeanLaunch/Calls.lean LeanLaunch/Keys.lean lakefile.toml lean-toolchain | mainnet-keys
+	$(RUN) $(LAKE) build LeanLaunch.Pump
+	mkdir -p build
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Pump LeanLaunch.Pump.entrypoint -o $@ > /dev/null
+
+check-pump-built: $(PUMP)
+	sha256sum $(PUMP) | cmp - build/PUMP-SHA256SUMS
+	$(RUN) $(LAKE) build LeanLaunch.Pump
+	@set -eu; tmp=$$(mktemp -d build/replay.XXXXXXXX); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(RUN) $(LAKE) exe lean-svm build LeanLaunch.Pump LeanLaunch.Pump.entrypoint -o "$$tmp/pump.so" > /dev/null; \
+	cmp "$$tmp/pump.so" "$<"; echo "$< matches"
+
+pump-proofs:
+	sh scripts/check-pump-proofs.sh
+
+pump-test: check-pump-built pump-proofs
+	$(RUN) env CARGO_BUILD_JOBS=1 PUMP_WEB=1 cargo test -j1 --release --locked --offline --manifest-path tests/Cargo.toml --features scheduled pump:: -- --include-ignored --test-threads=1

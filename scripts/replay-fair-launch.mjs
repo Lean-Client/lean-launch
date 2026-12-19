@@ -16,6 +16,7 @@ import {instantBuilds} from "../web/instantBuilds.js";
 import {quoteBuilds} from "../web/quoteBuilds.js";
 import {extendedQuoteBuilds} from "../web/extendedQuoteBuilds.js";
 import {quotePolicy} from "../web/creatorHook.js";
+import {PUMP, PUMP_ID, PUMP_DATA, PUMP_SLOT, GLOBAL, CONFIG, parsePumpAccounts, pumpRecord, samePump} from "../web/pump.js";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const pins=JSON.parse(readFileSync(new URL("fair-launch-releases.json",import.meta.url),"utf8"));
@@ -23,12 +24,22 @@ const clock="SysvarC1ock11111111111111111111111111111111";
 const sha=data=>createHash("sha256").update(data).digest("hex");
 const requireThat=x=>{ if (!x) throw Error("Invalid release or chain evidence"); };
 const canonical=s=>typeof s==="string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s) && String(new PublicKey(s))===s;
+const pumpHash="ab497fa0c0194a80337ac4fe532753e5a363ff451d5278077782e07f9cb25bfe";
 
 export function releaseFor(program) {
   for(const [family,p] of Object.entries(pins)) {
     if(Object.hasOwn(p.programs,program)) {
       const {programs,...terms}=p;
       const r={family,program,...terms,...programs[program]};
+      requireThat((family==="pump")===(r.venue===PUMP));
+      if(family==="pump") {
+        requireThat(canonical(program) && r.program===program && r.family===family &&
+          /^[0-9a-f]{40}$/.test(r.revision) && Number.isSafeInteger(r.slot) && BigInt(r.slot)>PUMP_SLOT &&
+          r.capped===false && r.file==="build/lean_launch_pump.so" && r.size===43608 &&
+          r.sha256==="54d841b9823d034ea0e3c888efdb25ead3e09979a41993c17019dd5caf3c6ca6" &&
+          r.manifest==="build/PUMP-SHA256SUMS" && r.build==="check-pump-built" &&
+          Array.isArray(r.proofs) && r.proofs.length===1 && r.proofs[0]==="pump-proofs");
+      }
       if(["split","instant","quote","extended-quote"].includes(family)) {
         // One pinned executable per venue. Optional limits live in each sale.
         const expected=({instant:instantBuilds,split:splitBuilds,quote:quoteBuilds,"extended-quote":extendedQuoteBuilds})[family][r.venue];
@@ -85,6 +96,46 @@ const accountInfo=a=>{
   requireThat(a?.data?.[1]==="base64" && typeof a.data[0]==="string");
   return {...a,data:Buffer.from(a.data[0],"base64")};
 };
+
+// A completed launch is a record of a prior purchase. The current Pump
+// deployment and mutable settings cannot attest to historical CPI execution.
+function pumpEvidence(l,raw,address,release,slot,exe,pd,settings) {
+  const {params,quote}=pumpRecord(raw,address,release.program);
+  const settled=l.state===L.FINALIZED;
+  requireThat(exe.executable && !pd.executable && exe.owner===String(L.LOADER_UPG) &&
+    pd.owner===String(L.LOADER_UPG) && exe.data.length===36 && exe.data.readUInt32LE()===2 &&
+    exe.data.subarray(4).equals(L.programData(PUMP_ID).toBuffer()) &&
+    String(L.programData(PUMP_ID))===PUMP_DATA && pd.data.length>45 && pd.data.readUInt32LE()===3 &&
+    pd.data[12]<=1);
+  const deployment=pd.data.readBigUInt64LE(4), hash=sha(pd.data.subarray(45));
+  const pinned=deployment===PUMP_SLOT && hash===pumpHash;
+  // A replacement predating the launch program cannot have occurred after
+  // that sale. Its exact settlement slot is not recorded by the launch.
+  requireThat(deployment<BigInt(slot) && (pinned || (settled && deployment>BigInt(release.slot))));
+  if(!settled) {
+    const [global,config]=settings.map(accountInfo);
+    requireThat(samePump(params,parsePumpAccounts(global,config)));
+  }
+  requireThat((l.walletCapBps || !l.walletCap || (l.walletCap>=L.MIN_SOL && l.walletCap<=l.hard)) &&
+    l.paidBack<=l.raised-l.used && l.claimed<=(settled ? quote.tokens : 0n));
+  return {
+    deployment_slot:String(release.slot),
+    settlement:{program:PUMP_ID,program_data:PUMP_DATA,frozen:pd.data[12]===0,
+      deployment_slot:String(deployment),sha256:hash,pinned_build:pinned,
+      pinned_slot:String(PUMP_SLOT),pinned_sha256:pumpHash},
+    funding_window:{announced:String(l.announced),start:String(l.start),end:String(l.end),
+      duration_seconds:String(l.end-l.start),settlement_deadline:String(l.deadline)},
+    wallet_limit:l.walletCapBps ? {bps:l.walletCapBps} : l.walletCap ? {fixed_units:String(l.walletCap)} : null,
+    pump:{state:settled?"finalized":"announced",mint_role:settled?"settlement_mint":"planned_pda",
+      curve:settled?String(l.pool):null,creator:String(l.launcher),raised_lamports:String(l.raised),
+      soft_cap_lamports:String(l.soft),hard_cap_lamports:String(l.hard),stop_at_cap:!!l.terms.fill,
+      terms:Object.fromEntries(Object.entries(params).map(([key,value])=>[key,String(value)])),
+      purchase:settled?{contributor_token_units:String(quote.tokens),used_lamports:String(l.used),
+        lean_fee_lamports:String(quote.fee),pump_cost_lamports:String(quote.spent),
+        excess_lamports:String(l.raised-l.used),curve_completed:quote.complete}:null}
+  };
+}
+
 function quoteEvidence(l,account,vault) {
   const {mint,tokenProgram,treasury,buyback}=L.quoteAccounts(l);
   const decimals=L.quoteMintDecimals(mint,account,l);
@@ -112,6 +163,8 @@ export async function inspect(address,query=rpc) {
   const keys=[clock,address,program,String(L.programData(program))];
   if(release.venue===5) keys.push(String(L.DLMM_PROGRAM),String(L.DLMM_DATA));
   if(release.venue===4) keys.push(amm,String(L.programData(amm)));
+  const pump=release.family==="pump";
+  if(pump) keys.push(PUMP_ID,PUMP_DATA,GLOBAL,CONFIG);
   const extendedQuote=release.family==="extended-quote",customQuote=extendedQuote || release.family==="quote";
   let minContextSlot=first.context.slot;
   if(customQuote) {
@@ -126,14 +179,16 @@ export async function inspect(address,query=rpc) {
   const {context,value}=await query("getMultipleAccounts",[keys,{...opts,minContextSlot}]);
   const slot=context.slot;
   requireThat(Number.isSafeInteger(slot) && slot>=minContextSlot && keys.length===value.length);
-  const rows=value.map(accountInfo);
+  // Mutable settings can disappear on a later Pump upgrade. Only a pending
+  // purchase depends on those accounts at the time of inspection.
+  const rows=(pump?value.slice(0,6):value).map(accountInfo);
   const [ck,sale,executable,programData,venueExe,venueData]=rows;
   requireThat(ck.owner==="Sysvar1111111111111111111111111111111111111" && ck.data.length===40 &&
     Number(ck.data.readBigUInt64LE(0))===slot && Math.abs(Number(ck.data.readBigInt64LE(32))-Date.now()/1000)<100);
   requireThat(!sale.executable && sale.owner===program);
   let l=L.decodeLaunch(sale.data,address);
   const instant=customQuote || release.family==="instant", customSplit=instant || release.family==="split";
-  requireThat(l && l.venue===release.venue && (customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
+  requireThat(l && l.venue===release.venue && (pump || customSplit || release.family==="dlmm" || !!l.walletCap===release.capped));
   if(customQuote) {
     l=L.bindQuote(l,rows.at(-2),program,{allowFrozenFinalized:true,extendedQuote});
     requireThat(String(l.quoteVault)===keys.at(-2) && String(l.quoteMint)===keys.at(-1));
@@ -148,6 +203,10 @@ export async function inspect(address,query=rpc) {
     d.readBigUInt64LE(4)>0n && d.readBigUInt64LE(4)<BigInt(slot));
   const bytes=d.subarray(45,45+release.size);
   requireThat(bytes.length===release.size && sha(bytes)===release.sha256 && !d.subarray(45+release.size).some(Boolean));
+  if(pump) {
+    requireThat(d.readBigUInt64LE(4)===BigInt(release.slot));
+    Object.assign(evidence,pumpEvidence(l,sale.data,address,release,slot,venueExe,venueData,value.slice(6)));
+  }
   let settlement=null;
   if (l.venue===5) {
     requireThat(venueExe.executable && !venueData.executable &&
@@ -222,7 +281,9 @@ export async function replay(address,{checkOnly=false,program,mint,quoteMint}={}
     (!quoteMint || quoteMint===before.quote?.mint));
   const report={family:r.family,revision:r.revision,release_file:r.file,initial:before,
     rebuild:"not_run",source_proofs:r.proofs.length?"not_run":"not_applicable",
-    scope:r.family==="extended-quote"
+    scope:r.family==="pump"
+      ? "Source checks cover purchase arithmetic, fee accounting and pro rata limits. The mint address is planned until settlement. Pump deployment evidence describes the current bank only. This replay does not verify historical CPI execution, migration, future payouts or executable equivalence."
+      : r.family==="extended-quote"
       ? "Release-specific source checks only. Quote fees, issuer controls and hook programs may change. Replaying does not verify hook behavior, future payouts or executable equivalence."
       : r.family==="quote"
       ? "Source checks for SPL mint, custody, fee owners and liquidity bounds. These do not freeze the issuer's authorities or prove executable equivalence or full settlement."

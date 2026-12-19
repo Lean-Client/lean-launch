@@ -4,6 +4,7 @@
 // take numbers, BigInts or decimal strings. web/test/launch.mjs checks this file against the LiteSVM run of the builds.
 import { PublicKey, Keypair, TransactionInstruction, AddressLookupTableProgram, SystemProgram } from '@solana/web3.js';
 import { Buffer } from 'buffer';
+import { PUMP, decodePump, pumpQuote } from './pump.js';
 import { decodeV2Fees, encodeV2Fees, validateV2Fees, validateV2Reserves } from './ammV2Fees.js';
 
 const P = (k) => (k instanceof PublicKey ? k : new PublicKey(k));
@@ -337,10 +338,28 @@ const MAGIC_L = 0x3148434e55414c4cn, MAGIC_R = 0x3130545043524c4cn;
 export function decodeLaunch(data, k = null) {
   const d = Uint8Array.from(data);
   if (d.length !== LAUNCH_SIZE || rd(d, 0) !== MAGIC_L) return null;
+  let pump;
+  if (d[10]===PUMP) {
+    try {
+      pump={...decodePump(d),auth:key(d,80).toBase58(),mintBump:d[601]};
+      const soft=rd(d,208), hard=rd(d,216), raised=rd(d,256);
+      if(![ANNOUNCED,FINALIZED].includes(d[11]) || soft<MIN_SOL || hard<soft || hard>pump.maxGross ||
+        !validInstantWindow(rd(d,176),rd(d,184),rd(d,192)) || rd(d,200)!==rd(d,192)+172800n ||
+        rd(d,232) || rd(d,240))return null;
+      if(d[11]===FINALIZED){
+        const q=pumpQuote(pump,raised<hard?raised:hard);
+        if(raised<soft || rd(d,272)!==q.accepted || rd(d,224)!==q.tokens || zero(d,320))return null;
+      }else if(rd(d,272) || rd(d,224) || !zero(d,320))return null;
+      // Pump metadata occupies the legacy table, protocol and LP fields.
+      // Decode the cap bytes but never interpret a URI as an authority.
+      d.fill(0,376,600);
+      d.fill(0,601,708);
+    } catch {return null;}
+  }
   const table = [];
   for (let i = 0; i < 6; i++) { const kind = d[352 + 16 * i]; if (kind) table.push({ kind, amount: rd(d, 360 + 16 * i) }); }
   const hasProto = !zero(d, 472);
-  const walletCapBps = [4,5].includes(d[10]) ? Number(rd(d,14,2)) : 0;
+  const walletCapBps = [4,5,PUMP].includes(d[10]) ? Number(rd(d,14,2)) : 0;
   const storedCap = rd(d,356,4) | (rd(d,372,4) << 32n);
   const soft = rd(d,208), raised = rd(d,256);
   if (walletCapBps && (walletCapBps > 10000 || !storedCap || storedCap !== openingCap(soft,walletCapBps))) return null;
@@ -365,8 +384,9 @@ export function decodeLaunch(data, k = null) {
     mint: key(d, 16), vault: key(d, 48), quoteVault: d[9] ? key(d, 80) : null, launcher: key(d, 112), team: key(d, 144),
     announced: rd(d, 176), start: rd(d, 184), end: rd(d, 192), deadline: rd(d, 200), soft: rd(d, 208), hard: rd(d, 216),
     walletCap: walletCapBps ? openingCap(raised > soft ? raised : soft,walletCapBps) : storedCap,
-    ...([4,5].includes(d[10]) ? {walletCapBps} : {}), projectRef: hasProto ? null : profileOf(d),
-    tPresale: rd(d, 224), tPool: rd(d, 232), tTeam: rd(d, 240), vest: rd(d, 248), raised: rd(d, 256), open: rd(d, 264),
+    ...([4,5,PUMP].includes(d[10]) ? {walletCapBps} : {}), projectRef: hasProto || pump ? null : profileOf(d),
+    ...(pump ? {pump,scheduled:true,instant:true} : {}),
+    tPresale: pump && d[11]===ANNOUNCED ? pumpQuote(pump,rd(d,216)).tokens : rd(d,224), tPool: rd(d, 232), tTeam: rd(d, 240), vest: rd(d, 248), raised: rd(d, 256), open: rd(d, 264),
     used: rd(d, 272), opened: rd(d, 280), paidBack: rd(d, 288), claimed: rd(d, 296), teamClaimed: rd(d, 304), base: rd(d, 312),
     pool: zero(d, 320) ? null : key(d, 320), table, poolBps: rd(d, 448), tProtocol: rd(d, 456),
     protocol: hasProto ? { program: key(d, 472), hash: d.slice(504, 536), destination: key(d, 536), seed: d.slice(568, 568 + d[466]),
@@ -464,7 +484,8 @@ export const receiptFilters = (launch, contributor) => [{ dataSize: RECEIPT_SIZE
 
 const B = (v) => BigInt(v);
 const min = (a, b) => (a < b ? a : b);
-export const usedOf = (L) => (L.state === FINALIZED ? L.used : min(L.raised, L.hard));
+export const usedOf = (L) => L.state===FINALIZED ? L.used :
+  L.pump ? pumpQuote(L.pump,min(L.raised,L.hard)).accepted : min(L.raised,L.hard);
 export const fee = (used) => B(used) / 20n;
 export const treasuryCut = (used) => fee(used) / 2n;
 export const buybackCut = (used) => fee(used) - treasuryCut(used);
@@ -475,11 +496,13 @@ export const protocolQuote = (L, used = usedOf(L)) => B(used) - fee(used) - pool
 export function shares(L, amount, used = usedOf(L)) {
   const a = B(amount);
   if (L.raised === 0n) return { tokens: 0n, back: 0n, used: 0n };
-  const tokens = (a * L.tPresale) / L.raised, back = (a * (L.raised - B(used))) / L.raised;
+  const purchased = L.pump && L.state!==FINALIZED ? pumpQuote(L.pump,min(L.raised,L.hard)).tokens : L.tPresale;
+  const tokens = (a * purchased) / L.raised, back = (a * (L.raised - B(used))) / L.raised;
   return { tokens, back, used: a - back };
 }
 /** The team's vested tokens at `now`, and what is claimable. */
 export function vested(L, now) {
+  if(L.pump)return {vested:0n,claimable:0n,fullAt:L.opened};
   const el = B(now) <= L.opened ? 0n : B(now) - L.opened;
   const v = L.state === FINALIZED ? (L.tTeam * min(el, L.vest)) / L.vest : 0n;
   return { vested: v, claimable: v > L.teamClaimed ? v - L.teamClaimed : 0n, fullAt: L.opened + L.vest };

@@ -30,6 +30,8 @@ mod wallet_cap;
 mod amm_v2;
 #[cfg(test)]
 mod dlmm;
+#[cfg(test)]
+mod pump;
 use chain::*;
 use venues::*;
 
